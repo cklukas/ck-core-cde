@@ -1,4 +1,8 @@
 2026-11-29
+- Guard `OAuthBuf`, `json_extract_string`, and `json_extract_long` in
+  `programs/dtmail/dtmail/OAuth2Client.C` under `#if defined(HAVE_LIBCURL) && HAVE_LIBCURL`
+  to avoid `-Werror=unused-function` when building without `libcurl`, and
+  advance CK Core Motif pin to `1a17a24b5ded`.
 - Fix two host-dependent `make check` regressions in `dtpad` and `dtwm` tests:
   - Size path buffers in `programs/dtpad/tests/pad-features-test.c` to
     `PATH_MAX + 64` so GCC 14 `-Werror=format-truncation=` accepts appending

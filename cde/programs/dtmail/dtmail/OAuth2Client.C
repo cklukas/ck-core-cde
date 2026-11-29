@@ -356,13 +356,13 @@ int dtmail_oauth2_loopback_wait_code(int listen_fd,
     return rc;
 }
 
+#if defined(HAVE_LIBCURL) && HAVE_LIBCURL
 typedef struct {
     char  *data;
     size_t len;
     size_t cap;
 } OAuthBuf;
 
-#if defined(HAVE_LIBCURL) && HAVE_LIBCURL
 static size_t oauth_write_cb(char *ptr, size_t size, size_t nmemb, void *ud)
 {
     OAuthBuf *b = (OAuthBuf *)ud;
@@ -381,7 +381,6 @@ static size_t oauth_write_cb(char *ptr, size_t size, size_t nmemb, void *ud)
     b->data[b->len] = '\0';
     return total;
 }
-#endif
 
 static int json_extract_string(const char *json, const char *key, char *out, size_t out_len)
 {
@@ -413,6 +412,7 @@ static long json_extract_long(const char *json, const char *key, long fallback)
     if (!isdigit((unsigned char)*p)) return fallback;
     return strtol(p, NULL, 10);
 }
+#endif
 
 static int oauth_post_token(const char *token_url, const char *post_fields,
                             DtMailOAuthTokens *out_tokens, char *errbuf, size_t errlen)
