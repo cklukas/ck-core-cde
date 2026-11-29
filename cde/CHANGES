@@ -1,4 +1,7 @@
 2026-11-29
+- Set `ASAN_OPTIONS=detect_leaks=0` in `programs/dtmail/tests/check-oauth2-pkce.py`
+  (matching the other `libcurl`-linked `dtmail` ASan tests) so static
+  constructor allocations in system `libp11-kit.so.0` do not fail LeakSanitizer.
 - Gate `lib/DtPrint` `TESTS = tests/check-dtprint-pdf-cups.py` on
   `if HAVE_DTPRINT_PDF` so `make check` does not fail when CDE is built without
   Cairo/Pango PDF development packages.

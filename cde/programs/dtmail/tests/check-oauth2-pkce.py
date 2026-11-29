@@ -267,7 +267,9 @@ def main():
 
         home_dir = os.path.join(td, "home")
         os.makedirs(home_dir, exist_ok=True)
-        subprocess.run([bin_path, f"http://127.0.0.1:{tport}/token", home_dir], check=True)
+        run_env = os.environ.copy()
+        run_env["ASAN_OPTIONS"] = "detect_leaks=0"
+        subprocess.run([bin_path, f"http://127.0.0.1:{tport}/token", home_dir], env=run_env, check=True)
 
     srv.shutdown()
 
