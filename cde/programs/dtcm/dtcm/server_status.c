@@ -179,6 +179,13 @@ resolve_ipv4(const char *host, struct sockaddr_in *sin_out, char *ip_str, size_t
     return 0;
 }
 
+static bool_t
+xdr_void_adapter(XDR *xdrs, ...)
+{
+    (void)xdrs;
+    return xdr_void();
+}
+
 static int
 probe_cmsd_unix_nullproc(const char *sock_path, unsigned long *vers_out)
 {
@@ -201,8 +208,8 @@ probe_cmsd_unix_nullproc(const char *sock_path, unsigned long *vers_out)
         CLIENT *cl = clntunix_create(&sun, CMSD_RPC_PROG, versions[i], &sock, 0, 0);
         if (!cl)
             continue;
-        enum clnt_stat st = clnt_call(cl, NULLPROC, (xdrproc_t)xdr_void, nullptr,
-                                      (xdrproc_t)xdr_void, nullptr, tv);
+        enum clnt_stat st = clnt_call(cl, NULLPROC, xdr_void_adapter, nullptr,
+                                      xdr_void_adapter, nullptr, tv);
         clnt_destroy(cl);
         if (st == RPC_SUCCESS) {
             if (vers_out)
@@ -230,8 +237,8 @@ probe_cmsd_nullproc(const char *host, const char *proto, unsigned long *vers_out
         CLIENT *cl = clnt_create(host, CMSD_RPC_PROG, versions[i], proto);
         if (!cl)
             continue;
-        enum clnt_stat st = clnt_call(cl, NULLPROC, (xdrproc_t)xdr_void, nullptr,
-                                      (xdrproc_t)xdr_void, nullptr, tv);
+        enum clnt_stat st = clnt_call(cl, NULLPROC, xdr_void_adapter, nullptr,
+                                      xdr_void_adapter, nullptr, tv);
         clnt_destroy(cl);
         if (st == RPC_SUCCESS) {
             if (vers_out)

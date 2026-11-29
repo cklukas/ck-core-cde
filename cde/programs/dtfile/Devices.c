@@ -946,6 +946,10 @@ static void udisks_mount_reply_cb(DBusPendingCall *pending, void *user_data) {
     }
 }
 
+static void dbus_xt_free(void *ptr) {
+    XtFree((char *)ptr);
+}
+
 static void start_udisks_filesystem_mount(Widget parent, FileMgrData *fmd, const char *block_obj_path) {
     if (!g_udisks_conn || !block_obj_path || block_obj_path[0] != '/')
         return;
@@ -964,7 +968,7 @@ static void start_udisks_filesystem_mount(Widget parent, FileMgrData *fmd, const
 
     DBusPendingCall *pending = nullptr;
     if (dbus_connection_send_with_reply(g_udisks_conn, msg, &pending, 60000) && pending) {
-        dbus_pending_call_set_notify(pending, udisks_mount_reply_cb, ctx, (DBusFreeFunction)XtFree);
+        dbus_pending_call_set_notify(pending, udisks_mount_reply_cb, ctx, dbus_xt_free);
         dbus_connection_flush(g_udisks_conn);
     } else {
         XtFree((char *)ctx);
@@ -1134,7 +1138,7 @@ static void submit_luks_unlock(
             owner->busy = true;
             owner->active_pending = pctx;
         }
-        dbus_pending_call_set_notify(pending, udisks_unlock_reply_cb, pctx, (DBusFreeFunction)XtFree);
+        dbus_pending_call_set_notify(pending, udisks_unlock_reply_cb, pctx, dbus_xt_free);
         dbus_connection_flush(g_udisks_conn);
     } else {
         XtFree((char *)pctx);

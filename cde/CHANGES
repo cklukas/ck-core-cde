@@ -1,4 +1,13 @@
 2026-11-29
+- Eliminate remaining `-Wcast-function-type` / `-Wcast-function-type-strict`
+  diagnostics in `dtcm/server_status.c` and `dtfile/Devices.c`:
+  - Replace `(xdrproc_t)xdr_void` in `programs/dtcm/dtcm/server_status.c` with
+    a typed `xdr_void_adapter(XDR *, ...)` wrapper so GCC 14 and Clang C23
+    builds pass without function-pointer casts.
+  - Replace `(DBusFreeFunction)XtFree` in `programs/dtfile/Devices.c` with a
+    typed `dbus_xt_free(void *)` wrapper.
+  - Ignore third-party `/usr/include/` system header diagnostics in
+    `scripts/check-clang-cast-warnings.py` (e.g. `glib-autocleanups.h`).
 - Add missing X11 extension headers (`libxrandr-dev`, `libxcursor-dev`,
   `libxfixes-dev`, `libxtst-dev`) to `.github/workflows/build.yml` for
   `dtstyle/Display.c` and advance CK Core Motif pin to `09cfbe046bc5`.

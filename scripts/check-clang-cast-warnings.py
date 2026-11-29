@@ -42,6 +42,10 @@ def main() -> int:
             continue
 
         source_path = Path(match.group("path"))
+        # Ignore third-party system headers (e.g. glib-2.0 autocleanup macros)
+        # pulled in via pkg-config -I flags outside the repository.
+        if source_path.is_absolute() and str(source_path).startswith("/usr/include/"):
+            continue
         try:
             # Compiler line numbers count newline characters, while
             # str.splitlines() also treats form feeds in old C sources as
