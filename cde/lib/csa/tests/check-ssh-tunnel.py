@@ -15,9 +15,6 @@ import subprocess
 import sys
 import tempfile
 
-MOCK_SSH = r"""#!/usr/bin/env python3
-import os, signal, socket, sys
-
 def _ck_sanitize_list() -> str:
     import os, shlex, subprocess, tempfile
     override = os.environ.get("CK_SANITIZE_LIST", "").strip()
@@ -45,6 +42,9 @@ def _ck_sanitize_list() -> str:
 
 _CK_SANITIZE_LIST = _ck_sanitize_list()
 
+
+MOCK_SSH = r"""#!/usr/bin/env python3
+import os, signal, socket, sys
 
 # Parse -L <local_sock>:<remote_sock>
 local_sock = None

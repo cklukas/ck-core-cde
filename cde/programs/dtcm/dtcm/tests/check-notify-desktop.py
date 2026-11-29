@@ -8,9 +8,6 @@ import sys
 import tempfile
 import time
 
-MOCK_NOTIFY = r"""#!/usr/bin/env python3
-import json, os, sys
-
 def _ck_sanitize_list() -> str:
     import os, shlex, subprocess, tempfile
     override = os.environ.get("CK_SANITIZE_LIST", "").strip()
@@ -38,6 +35,9 @@ def _ck_sanitize_list() -> str:
 
 _CK_SANITIZE_LIST = _ck_sanitize_list()
 
+
+MOCK_NOTIFY = r"""#!/usr/bin/env python3
+import json, os, sys
 out = os.environ["MOCK_NOTIFY_OUT"]
 with open(out, "w", encoding="utf-8") as f:
     json.dump(sys.argv[1:], f)
