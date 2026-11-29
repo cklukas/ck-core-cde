@@ -1,4 +1,9 @@
 2026-11-29
+- Probe-execute `-fsanitize=address,undefined` with fallback to
+  `-fsanitize=undefined` in the remaining 12 Python test harnesses
+  (`lib/csa/tests/check-ssh-tunnel.py`, `programs/dtcm/dtcm/tests/check-*.py`,
+  `programs/dtmail/tests/check-*.py`) and `scripts/check-cross-distro-packaging.py`
+  so `make check` passes on 39-bit VA ARM64 kernels (`rpi4` `rpt-rpi-v8`).
 - Accept exit code `77` (`SKIP`) from `check-archive-safety.py` inside
   `programs/dtfile/Makefile.am`'s `check-local` target when `libarchive`
   development files are not installed.
