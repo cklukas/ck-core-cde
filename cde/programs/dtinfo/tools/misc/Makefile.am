@@ -2,6 +2,9 @@ MAINTAINERCLEANFILES = Makefile.in
 
 noinst_PROGRAMS = dfiles pmaker msgsets
 
+AM_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
+AM_CXXFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
+
 noinst_SCRIPTS = treeres
 
 LOCAL_SED_DEFINES = -e 's|PERL|$(PERL)|g'

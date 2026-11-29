@@ -1,4 +1,21 @@
 2026-11-29
+- Harden remaining Phase 3 first-party helper subdirectories and fix
+  `dtfile/OpenWith.c` `realloc`/`strdup` leak path:
+  - Wired `$(CK_HARDENING_PHASE2_FLAGS)` (`-Werror=sign-compare
+    -Werror=missing-field-initializers`) into the remaining first-party
+    subdirectories `programs/dtfile/dtsync`, `programs/dthelp/dthelpdemo`,
+    `programs/dtinfo/clients/dtinfo_start`, and `programs/dtinfo/tools/misc`.
+  - Fixed a `realloc` leak and unchecked `strdup` null-dereference in
+    `programs/dtfile/OpenWith.c`, removed a redundant tautological
+    `(size_t)len < 0` check in `programs/dtfile/dtcopy/sharedFuncs.c`,
+    replaced `(Cardinal)i` with `(unsigned int)i` in `programs/dtcm/dtcm/dnd.c`
+    and `programs/dtcm/dtcm/dtcm_editor.c` so the standalone
+    `check-temp-file-create.py` regression test builds without
+    `<X11/Intrinsic.h>`, and formatted pointer addresses via integer
+    casts in `programs/dtmail/libDtMail/RFC/RFCMessage.C` to clear `cppcheck`
+    `sprintfOverlappingData`.
+  - Updated `docs/hardening.md` audit ledger entries across all 13 Phase 3
+    modules.
 - Complete CK Core CDE Hardening Ratchet Phase 3, first-party `cppcheck`
   error burndown to 0, full-desktop ASan+UBSan live Wayland smoke qualification,
   and advance CK Core Motif pin to `d4ada18740ae`:

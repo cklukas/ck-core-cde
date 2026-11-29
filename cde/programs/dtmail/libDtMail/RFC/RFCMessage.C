@@ -1609,7 +1609,9 @@ RFCMessage::extractBoundary(const char * content_type)
 	char * new_bdry = (char *)malloc(78);
 	if (!new_bdry)
 	    return(NULL);
-	snprintf(new_bdry, 78, "%p-%08lx-%p", (void *)new_bdry, (long)time(NULL), (void *)&new_bdry);
+	unsigned long bdry_addr = (unsigned long)(size_t)new_bdry;
+	unsigned long stack_addr = (unsigned long)(size_t)&new_bdry;
+	snprintf(new_bdry, 78, "0x%lx-%08lx-0x%lx", bdry_addr, (long)time(NULL), stack_addr);
 	return(new_bdry);
     }
 

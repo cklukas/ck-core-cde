@@ -256,7 +256,7 @@ generate_NewPath(String newPath, String oldPath)
    len = lastDot - oldPath;
    if ( lastDot != nullptr &&            /* no dot */
         lastDot > lastSlash+1 &&      /* dot is in filename, not directory name */
-        len < 0 || (size_t)len < 0 || (size_t)len != strlen(oldPath)-1 )    /* dot is not last character of filename */
+        len < 0 || (size_t)len != strlen(oldPath)-1 )    /* dot is not last character of filename */
    {
       /* sequence number will be inserted before filename suffix */
       memcpy(firstPart,oldPath,len);

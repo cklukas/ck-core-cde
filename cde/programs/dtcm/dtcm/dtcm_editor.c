@@ -1032,7 +1032,7 @@ handle_drop_cb(
 
 	transfer_info->status = DtDND_SUCCESS;
 
-	for (i = 0; (Cardinal)i < transfer_info->dropData->numItems; i++) {
+	for (i = 0; (unsigned int)i < transfer_info->dropData->numItems; i++) {
 		switch(transfer_info->dropData->protocol) {
 		case DtDND_FILENAME_TRANSFER:
 			/* REMIND -- handle multiple filenames */

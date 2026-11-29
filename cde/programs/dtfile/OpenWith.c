@@ -318,10 +318,25 @@ bool DtfileSetMimeAppsDefault(const char *mime_type, const char *desktop_id) {
             size_t len = strlen(buf);
             while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r')) buf[--len] = '\0';
             if (line_cnt >= line_cap) {
-                line_cap = line_cap ? line_cap * 2 : 64;
-                lines = (char **)realloc(lines, line_cap * sizeof(char *));
+                size_t new_cap = line_cap ? line_cap * 2 : 64;
+                char **new_lines = (char **)realloc(lines, new_cap * sizeof(char *));
+                if (!new_lines) {
+                    fclose(in);
+                    for (size_t i = 0; i < line_cnt; ++i) free(lines[i]);
+                    free(lines);
+                    return false;
+                }
+                lines = new_lines;
+                line_cap = new_cap;
             }
-            lines[line_cnt++] = strdup(buf);
+            char *line_copy = strdup(buf);
+            if (!line_copy) {
+                fclose(in);
+                for (size_t i = 0; i < line_cnt; ++i) free(lines[i]);
+                free(lines);
+                return false;
+            }
+            lines[line_cnt++] = line_copy;
         }
         fclose(in);
     }

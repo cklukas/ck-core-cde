@@ -3,6 +3,8 @@ MAINTAINERCLEANFILES = Makefile.in
 startinstdir = $(CDE_INSTALLATION_TOP)/infolib/etc
 startinst_PROGRAMS = dtinfo_start
 
+AM_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
+
 BUILT_SOURCES = dtinfo_start.opnums
 
 dtinfo_start_LDADD = $(DTCLIENTLIBS) $(XTOOLLIB)
