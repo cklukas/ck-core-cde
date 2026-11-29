@@ -117,7 +117,7 @@ int dtpad_recent_load(const char *store_path,
         while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
             line[--len] = '\0';
         }
-        if (len == 0) continue;
+        if (len == 0 || len >= PATH_MAX) continue;
         int dup = 0;
         for (int j = 0; j < count; ++j) {
             if (strcmp(out_paths[j], line) == 0) {
@@ -126,7 +126,8 @@ int dtpad_recent_load(const char *store_path,
             }
         }
         if (!dup) {
-            snprintf(out_paths[count++], PATH_MAX, "%s", line);
+            memcpy(out_paths[count], line, len + 1);
+            count++;
         }
     }
     fclose(fp);

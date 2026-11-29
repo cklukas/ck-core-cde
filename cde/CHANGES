@@ -1,4 +1,7 @@
 2026-11-29
+- Reject over-length (`>= PATH_MAX`) recent-file entries and copy with `memcpy`
+  in `programs/dtpad/padFeatures.c` (`dtpad_recent_load`) so GCC 14
+  `-Werror=format-truncation=` passes `check-pad-features.py`.
 - Guard `OAuthBuf`, `json_extract_string`, and `json_extract_long` in
   `programs/dtmail/dtmail/OAuth2Client.C` under `#if defined(HAVE_LIBCURL) && HAVE_LIBCURL`
   to avoid `-Werror=unused-function` when building without `libcurl`, and
