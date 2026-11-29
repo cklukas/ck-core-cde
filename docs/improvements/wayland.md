@@ -887,6 +887,9 @@ atomically once the compositor session is ready.
   `ext-session-lock-v1`, `ext-idle-notify-v1`, `dtsession --wayland`, `dtstyle`
   IPC), `check-wayland-dtlogin.py` (`WP-07` `_dtgreeter`, `.desktop`
   session discovery, Wayland/X11 seat handoff),
+  `check-wayland-greeter-noxwayland.py` (100% XWayland-free `dtlogin` +
+  `dtwm-wayland --greeter --no-xwayland` + native `CK_MOTIF_BACKEND=wayland`
+  `libXm.so.9` `dtgreet` login screen verification),
   `check-dtwm-wayland-wp09.py` (`WP-09` central Switch notification lamp,
   `SystemSubpanel` + `Copy To Main Panel` persistence, live `ck-status-gauge`
   embedding, `StatusNotifier` tray, and toast banner),

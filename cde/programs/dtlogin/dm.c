@@ -1176,8 +1176,13 @@ StartDisplay(
 #endif
         }
 
-	if (!WaitForServer (d))
-	    exit (OPENFAILED_DISPLAY);
+#ifdef DTLOGIN_WAYLAND_SEAT
+	if (!d->isWaylandSeat || (d->xwaylandDisplay && d->xwaylandDisplay[0]))
+#endif
+	{
+	    if (!WaitForServer (d))
+		exit (OPENFAILED_DISPLAY);
+	}
 
 	/*
 	 * start the fallback console, if the display is local..

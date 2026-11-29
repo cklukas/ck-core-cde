@@ -9995,6 +9995,22 @@ static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
 
     view->workspace_mask = 1u << view->server->current_workspace;
     place_initial_view(view);
+    if (view->server->greeter_mode) {
+        struct wlr_box obox = {0};
+        wlr_output_layout_get_box(view->server->output_layout, nullptr, &obox);
+        if (obox.width > 0 && obox.height > 0 &&
+            view->client_w >= obox.width && view->client_h >= obox.height) {
+            /* dtgreet's full-screen native Wayland login_shell maps frameless at (0, 0) */
+            view->decorated = false;
+            view->has_title = false;
+            view->has_resize_handles = false;
+            view->has_menu_btn = false;
+            view->has_min_btn = false;
+            view->has_max_btn = false;
+            view->x = obox.x;
+            view->y = obox.y;
+        }
+    }
     try_apply_wayland_session_rule(view);
     dtwm_toplevel_drag_on_view_mapped(view);
     if (view->xdg_toplevel->requested.fullscreen) {

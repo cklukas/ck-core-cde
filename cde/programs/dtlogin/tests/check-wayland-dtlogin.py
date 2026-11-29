@@ -756,6 +756,7 @@ exit 0
                 f"LD_LIBRARY_PATH={ld_lib_path}",
                 f"DTLOGIN_WAYLAND_RUNTIME_BASE={rt_base}",
                 f"DTLOGIN_USER_RUNTIME_BASE={user_rt_base}",
+                "DTLOGIN_GREETER_XWAYLAND=1",
                 f"DTLOGIN_WAYLAND_SESSIONS_DIR={wl_sess_dir}",
                 f"DTLOGIN_XSESSIONS_DIR={x11_sess_dir}",
                 "DTLOGIN_X11_SERVER_CMD=Xvfb -screen 0 1280x800x24 -nolisten tcp",

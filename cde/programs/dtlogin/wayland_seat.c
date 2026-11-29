@@ -193,6 +193,7 @@ static int read_status_env(const char *path, char *wl_out, size_t wl_sz, char *x
     if (!fp) return 0;
     wl_out[0] = '\0';
     x11_out[0] = '\0';
+    int no_xwayland = 0;
     char line[512];
     while (fgets(line, sizeof(line), fp)) {
         size_t len = strlen(line);
@@ -200,13 +201,21 @@ static int read_status_env(const char *path, char *wl_out, size_t wl_sz, char *x
             line[--len] = '\0';
         }
         if (strncmp(line, "WAYLAND_DISPLAY=", 16) == 0) {
-            snprintf(wl_out, wl_sz, "%s", line + 16);
+            snprintf(wl_out, wl_sz, "%.*s", (int)(wl_sz > 0 ? wl_sz - 1 : 0), line + 16);
         } else if (strncmp(line, "DISPLAY=", 8) == 0) {
-            snprintf(x11_out, x11_sz, "%s", line + 8);
+            snprintf(x11_out, x11_sz, "%.*s", (int)(x11_sz > 0 ? x11_sz - 1 : 0), line + 8);
+        } else if (strcmp(line, "NO_XWAYLAND=1") == 0) {
+            no_xwayland = 1;
         }
     }
     fclose(fp);
-    return (wl_out[0] != '\0' && x11_out[0] != '\0' && strcmp(x11_out, "(none)") != 0);
+    if (strcmp(x11_out, "(none)") == 0) {
+        x11_out[0] = '\0';
+    }
+    if (no_xwayland) {
+        return wl_out[0] != '\0';
+    }
+    return (wl_out[0] != '\0' && x11_out[0] != '\0');
 }
 
 static void clean_directory_contents(const char *dir_path)
@@ -297,10 +306,14 @@ int DtloginStartWaylandGreeter(struct display *d)
 
     char **cmd_argv = nullptr;
     int has_greeter_flag = 0;
+    int has_xwayland_flag = 0;
     if (d->argv && d->argv[0]) {
         for (int i = 0; d->argv[i]; ++i) {
             if (strcmp(d->argv[i], "--greeter") == 0 || strcmp(d->argv[i], "-g") == 0) {
                 has_greeter_flag = 1;
+            }
+            if (strcmp(d->argv[i], "--no-xwayland") == 0 || strcmp(d->argv[i], "--xwayland") == 0) {
+                has_xwayland_flag = 1;
             }
             if (!appendArg(&cmd_argv, d->argv[i])) {
                 freeEnv(cmd_argv);
@@ -315,6 +328,13 @@ int DtloginStartWaylandGreeter(struct display *d)
     if (!has_greeter_flag && !appendArg(&cmd_argv, "--greeter")) {
         freeEnv(cmd_argv);
         return FALSE;
+    }
+    const char *want_xwl = getenv("DTLOGIN_GREETER_XWAYLAND");
+    if (!has_xwayland_flag && !(want_xwl && strcmp(want_xwl, "1") == 0)) {
+        if (!appendArg(&cmd_argv, "--no-xwayland")) {
+            freeEnv(cmd_argv);
+            return FALSE;
+        }
     }
     if (!appendArg(&cmd_argv, "--status-file") || !appendArg(&cmd_argv, status_path)) {
         freeEnv(cmd_argv);
@@ -466,10 +486,10 @@ int DtloginStartWaylandGreeter(struct display *d)
             free(d->xwaylandDisplay);
             d->waylandRuntimeDir = strdup(rt_dir);
             d->waylandSocket = strdup(wl_sock);
-            d->xwaylandDisplay = strdup(x11_dpy);
+            d->xwaylandDisplay = x11_dpy[0] ? strdup(x11_dpy) : nullptr;
             d->serverPid = sup_pid;
             Debug("Wayland greeter ready on %s: pid=%d WAYLAND_DISPLAY=%s DISPLAY=%s\n",
-                  d->name, (int)sup_pid, wl_sock, x11_dpy);
+                  d->name, (int)sup_pid, wl_sock, x11_dpy[0] ? x11_dpy : "(none)");
             return TRUE;
         }
         sleep_ms(25);
@@ -500,6 +520,15 @@ void DtloginPrepareWaylandGreeterChild(struct display *d)
             d->name = new_name;
         }
         setenv("DISPLAY", d->xwaylandDisplay, 1);
+    } else {
+        unsetenv("DISPLAY");
+        setenv("CK_MOTIF_BACKEND", "wayland", 1);
+        if (d->waylandRuntimeDir && d->waylandRuntimeDir[0]) {
+            setenv("XDG_RUNTIME_DIR", d->waylandRuntimeDir, 1);
+        }
+        if (d->waylandSocket && d->waylandSocket[0]) {
+            setenv("WAYLAND_DISPLAY", d->waylandSocket, 1);
+        }
     }
     if (d->waylandRuntimeDir && d->waylandRuntimeDir[0]) {
         setenv("DTLOGIN_GREETER_RUNTIME_DIR", d->waylandRuntimeDir, 1);

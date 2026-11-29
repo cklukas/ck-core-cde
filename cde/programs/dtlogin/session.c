@@ -499,6 +499,21 @@ WaitForSession( struct display *d )
     }
 }
 
+#ifdef DTLOGIN_WAYLAND_SEAT
+static int is_native_wayland_greeter(const struct display *d)
+{
+    return (d && d->isWaylandSeat &&
+            d->waylandSocket && d->waylandSocket[0] &&
+            (!d->xwaylandDisplay || !d->xwaylandDisplay[0]));
+}
+#else
+static int is_native_wayland_greeter(const struct display *d)
+{
+    (void)d;
+    return 0;
+}
+#endif
+
 void
 ManageSession( struct display *d )
 {
@@ -542,51 +557,59 @@ ManageSession( struct display *d )
     {
 	int i;
 
-	(void)XSetIOErrorHandler(IOErrorHandler);
-	(void)XSetErrorHandler(ErrorHandler);
 	SetTitle(d->name, (char *) 0);
 
-	/*
-	 * set root background to black...
-	 */
-
-	dpy = XOpenDisplay(d->name);
-	for (i = ScreenCount(dpy) - 1; i >= 0; i--)
-	{
-	    Window	tmproot = RootWindow(dpy, i);
-
-	    if (i == DefaultScreen(dpy))
-	      root = tmproot;
-	    
-	    XSetWindowBackground(dpy, tmproot, BlackPixel(dpy, i));
-	    XClearWindow(dpy, tmproot);
-	}
-	XFlush(dpy);
-
-	/*
-	** Step 5:  
-	** Invoke Greet program, wait for completion.
-	** If this routine returns, the user will have been
-	** verified, otherwise the routine will exit inter-
-	** nally with an appropriate exit code for the master
-	** Dtlogin process.
-	*/
-     
-
-	greet.name = greet.string = nullptr;
-
-	while (greet.name == nullptr) {
-	    SetHourGlassCursor(dpy, root);
-	    LoadXloginResources (d);
-	    SetupDisplay(d);
-	    ApplyFontPathMods(d, dpy);
+	if (is_native_wayland_greeter(d)) {
+	    dpy = nullptr;
+	    greet.name = greet.string = nullptr;
+	    while (greet.name == nullptr) {
+		RunGreeter(d, &greet, &verify);
+	    }
+	} else {
+	    (void)XSetIOErrorHandler(IOErrorHandler);
 	    (void)XSetErrorHandler(ErrorHandler);
-	    RunGreeter(d, &greet, &verify);
 
-	    DeleteXloginResources (d, dpy);
+	    /*
+	     * set root background to black...
+	     */
+
+	    dpy = XOpenDisplay(d->name);
+	    for (i = ScreenCount(dpy) - 1; i >= 0; i--)
+	    {
+		Window	tmproot = RootWindow(dpy, i);
+
+		if (i == DefaultScreen(dpy))
+		  root = tmproot;
+		
+		XSetWindowBackground(dpy, tmproot, BlackPixel(dpy, i));
+		XClearWindow(dpy, tmproot);
+	    }
+	    XFlush(dpy);
+
+	    /*
+	    ** Step 5:  
+	    ** Invoke Greet program, wait for completion.
+	    ** If this routine returns, the user will have been
+	    ** verified, otherwise the routine will exit inter-
+	    ** nally with an appropriate exit code for the master
+	    ** Dtlogin process.
+	    */
+
+	    greet.name = greet.string = nullptr;
+
+	    while (greet.name == nullptr) {
+		SetHourGlassCursor(dpy, root);
+		LoadXloginResources (d);
+		SetupDisplay(d);
+		ApplyFontPathMods(d, dpy);
+		(void)XSetErrorHandler(ErrorHandler);
+		RunGreeter(d, &greet, &verify);
+
+		DeleteXloginResources (d, dpy);
+	    }
+	    XSetInputFocus(dpy, root, RevertToNone, CurrentTime);
+	    XCloseDisplay(dpy);
 	}
-        XSetInputFocus(dpy, root, RevertToNone, CurrentTime);
-	XCloseDisplay(dpy);
     }
 
 #ifdef DTLOGIN_WAYLAND_SEAT
@@ -2139,6 +2162,17 @@ RunGreeter( struct display *d, struct greet_info *greet,
 		env = setEnv(env, SESSION, d->defaultWaylandSession);
 		env = setEnv(env, SESSION_SET, "True");
 	    }
+	    if (is_native_wayland_greeter(d)) {
+		env = setEnv(env, "CK_MOTIF_BACKEND", "wayland");
+		if (d->waylandRuntimeDir && d->waylandRuntimeDir[0])
+		    env = setEnv(env, "XDG_RUNTIME_DIR", d->waylandRuntimeDir);
+		if (d->waylandSocket && d->waylandSocket[0])
+		    env = setEnv(env, "WAYLAND_DISPLAY", d->waylandSocket);
+		if (d->resources && d->resources[0] && access(d->resources, R_OK) == 0)
+		    env = setEnv(env, "XENVIRONMENT", d->resources);
+		if ((path = getenv("LD_LIBRARY_PATH")) != nullptr && path[0])
+		    env = setEnv(env, "LD_LIBRARY_PATH", path);
+	    }
 #endif
 
             if (d->pmSearchPath)
@@ -2249,7 +2283,11 @@ RunGreeter( struct display *d, struct greet_info *greet,
 		exit (NOTIFY_ABORT_DISPLAY);
 	    }
 
-	    execle(msg, "dtgreet", "-display", d->name, (char *)0, env);
+	    if (is_native_wayland_greeter(d)) {
+		execle(msg, "dtgreet", "-nograb", (char *)0, env);
+	    } else {
+		execle(msg, "dtgreet", "-display", d->name, (char *)0, env);
+	    }
 	    LogError(ReadCatalog(
 		MC_LOG_SET,MC_LOG_NO_DTGREET,MC_DEF_LOG_NO_DTGREET),
 		 msg, d->name);

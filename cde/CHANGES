@@ -1,4 +1,17 @@
 2026-11-29
+- Make the `dtlogin` Wayland greeter XWayland-free by default (`dtgreet` on
+  native `CK_MOTIF_BACKEND=wayland` `libXm.so.9`, `cde/programs/dtlogin/wayland_seat.c`,
+  `session.c`, `dm.c`, `cde/programs/dtwm/wayland/dtwm_wayland_main.c`):
+  - `DtloginStartWaylandGreeter` launches `dtwm-wayland --greeter --no-xwayland`
+    by default (with `DTLOGIN_GREETER_XWAYLAND=1` or explicit `--xwayland`
+    preserved as an opt-in fallback) and accepts `NO_XWAYLAND=1` in `status.env`.
+  - `ManageSession`, `WaitForServer`, and `StartGreet` bypass `XOpenDisplay` and
+    `xrdb` on native Wayland greeter seats, launching `dtgreet -nograb` with
+    `CK_MOTIF_BACKEND=wayland`, `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, and
+    `XENVIRONMENT` pointing at `Xresources`.
+  - `dtwm-wayland` `xdg_toplevel_map` maps `dtgreet`'s full-screen `login_shell`
+    frameless at `(0, 0)` in `--greeter` mode.
+  - Added `cde/programs/dtlogin/tests/check-wayland-greeter-noxwayland.py`.
 - Add newer upstream Wayland protocols to `dtwm-wayland`
   (`cde/programs/dtwm/wayland/cde_output_mgmt.c`, `dtwm_wayland_main.c`,
   `dtwm_wayland.h`, `cde/programs/dtwm/Makefile.am`):
