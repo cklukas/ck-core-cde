@@ -73,10 +73,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            autoconf automake bison build-essential clang cmake fakeroot flex gcc-14 g++-14 ksh libatspi2.0-dev \
-            libdbus-1-dev libharfbuzz-dev libicu-dev libjpeg-dev liblmdb-dev libpam0g-dev libpng-dev \
-            librsvg2-dev libssl-dev libtirpc-dev libtool libutempter-dev libxaw7-dev \
-            libxft-dev libxinerama-dev libxmu-dev libxpm-dev libxrender-dev libxss-dev \
+            autoconf automake bison build-essential clang cmake fakeroot flex gcc-14 g++-14 ksh \
+            libarchive-dev libatspi2.0-dev libcairo2-dev libcups2-dev libcurl4-openssl-dev \
+            libdbus-1-dev libharfbuzz-dev libicu-dev libjpeg-dev liblmdb-dev libpam0g-dev \
+            libpango1.0-dev libpixman-1-dev libpng-dev librsvg2-dev libssl-dev libtirpc-dev \
+            libtool libutempter-dev libxaw7-dev libxft-dev libxinerama-dev libxml2-dev \
+            libxmu-dev libxpm-dev libxrender-dev libxss-dev \
             m4 ncompress opensp pkg-config python3 rpcbind rpcsvc-proto tcl-dev x11-xserver-utils \
             xbitmaps xfonts-utils curl patch xvfb xauth
       - name: Build CK Core Motif ABI 9
@@ -232,10 +234,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            autoconf automake bison build-essential clang-19 cmake fakeroot flex gcc-14 g++-14 ksh libatspi2.0-dev \
-            libclang-rt-19-dev libdbus-1-dev libharfbuzz-dev libicu-dev libjpeg-dev liblmdb-dev libpam0g-dev libpng-dev \
-            librsvg2-dev libssl-dev libtirpc-dev libtool libutempter-dev libxaw7-dev \
-            libxft-dev libxinerama-dev libxmu-dev libxpm-dev libxrender-dev libxss-dev \
+            autoconf automake bison build-essential clang-19 cmake fakeroot flex gcc-14 g++-14 ksh \
+            libarchive-dev libatspi2.0-dev libcairo2-dev libclang-rt-19-dev libcups2-dev \
+            libcurl4-openssl-dev libdbus-1-dev libharfbuzz-dev libicu-dev libjpeg-dev liblmdb-dev \
+            libpam0g-dev libpango1.0-dev libpixman-1-dev libpng-dev librsvg2-dev libssl-dev \
+            libtirpc-dev libtool libutempter-dev libxaw7-dev libxft-dev libxinerama-dev libxml2-dev \
+            libxmu-dev libxpm-dev libxrender-dev libxss-dev \
             llvm-19 m4 ncompress opensp pkg-config python3 rpcbind rpcsvc-proto tcl-dev x11-xserver-utils \
             xbitmaps xfonts-utils curl patch xvfb xauth
       - name: Configure the sanitizer runtime

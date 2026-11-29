@@ -118,6 +118,10 @@ def main() -> int:
     cc_cmd = shlex.split(cc_str)
     pkg_cfg = os.environ.get("PKG_CONFIG", "pkg-config").strip() or "pkg-config"
 
+    if subprocess.run([pkg_cfg, "--exists", "libarchive"]).returncode != 0:
+        print("SKIP: libarchive development files not found (pkg-config libarchive)")
+        return 77
+
     cflags = shlex.split(subprocess.check_output(
         [pkg_cfg, "--cflags", "libarchive"], text=True).strip())
     libs = shlex.split(subprocess.check_output(

@@ -104,14 +104,15 @@ dtfile_CPPFLAGS = -I./dtcopy -I$(srcdir)/dtcopy \
 		-DSHAPE -D_ILS_MACROS -DSUN_PERF \
 		-DCDE_INSTALLATION_TOP=\"$(CDE_INSTALLATION_TOP)\" \
 		-DCDE_CONFIGURATION_TOP=\"$(CDE_CONFIGURATION_TOP)\" \
-		$(shell $(PKG_CONFIG) --cflags dbus-1 libarchive 2>/dev/null)
+		$(shell $(PKG_CONFIG) --cflags dbus-1 2>/dev/null) \
+		$(LIBARCHIVE_CFLAGS) -DHAVE_LIBARCHIVE=$(HAVE_LIBARCHIVE)
 
 nodist_dtfile_SOURCES = SyncFeature.h
 
 dtfile_LDADD = dtcopy/sharedFuncs.o \
 	dtcopy/fsrtns.o \
 	$(DTCLIENTLIBS) $(TIRPCLIB) $(XTOOLLIB) \
-	-ldbus-1 -larchive
+	-ldbus-1 $(LIBARCHIVE_LIBS)
 
 if HAVE_CK_CORE_FS
 dtfile_CPPFLAGS += $(CK_CORE_FS_CFLAGS)

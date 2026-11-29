@@ -43,7 +43,7 @@ oauth2_free_wl_token_dl(char *tok)
         fn(tok);
 }
 
-#ifdef HAVE_LIBCURL
+#if defined(HAVE_LIBCURL) && HAVE_LIBCURL
 #include <curl/curl.h>
 #endif
 
@@ -362,7 +362,7 @@ typedef struct {
     size_t cap;
 } OAuthBuf;
 
-#ifdef HAVE_LIBCURL
+#if defined(HAVE_LIBCURL) && HAVE_LIBCURL
 static size_t oauth_write_cb(char *ptr, size_t size, size_t nmemb, void *ud)
 {
     OAuthBuf *b = (OAuthBuf *)ud;
@@ -417,7 +417,7 @@ static long json_extract_long(const char *json, const char *key, long fallback)
 static int oauth_post_token(const char *token_url, const char *post_fields,
                             DtMailOAuthTokens *out_tokens, char *errbuf, size_t errlen)
 {
-#ifndef HAVE_LIBCURL
+#if !defined(HAVE_LIBCURL) || !HAVE_LIBCURL
     (void)token_url; (void)post_fields; (void)out_tokens;
     if (errbuf && errlen) snprintf(errbuf, errlen, "libcurl support not enabled");
     return -1;

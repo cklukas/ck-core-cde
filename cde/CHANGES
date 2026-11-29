@@ -1,4 +1,24 @@
 2026-11-29
+- Gate optional `libcurl` and `libarchive` dependencies cleanly in autotools
+  and CI workflows, and advance CK Core Motif pin to `2a635edc8071`:
+  - Added `HAVE_LIBCURL` `AM_CONDITIONAL` and `PKG_CHECK_MODULES([LIBARCHIVE], [libarchive])`
+    (`HAVE_LIBARCHIVE`) in `cde/configure.ac`.
+  - Gated `-DHAVE_LIBCURL=1` / `$(LIBCURL_LIBS)` in `programs/dtmail/dtmail/Makefile.am`
+    on `HAVE_LIBCURL`, and switched `CurlMailEngine.C` / `OAuth2Client.C` to
+    `#if defined(HAVE_LIBCURL) && HAVE_LIBCURL` so `dtmail` builds cleanly
+    both with and without `libcurl` development headers.
+  - Replaced hardcoded `-larchive` in `programs/dtfile/Makefile.am` with
+    `$(LIBARCHIVE_CFLAGS) -DHAVE_LIBARCHIVE=$(HAVE_LIBARCHIVE)` / `$(LIBARCHIVE_LIBS)`,
+    guarded `programs/dtfile/Archive.c` with `#if HAVE_LIBARCHIVE` (returning
+    `DTFILE_ARCHIVE_ERR_UNSUPPORTED_ENTRY` when built without `libarchive`),
+    and taught `programs/dtfile/tests/check-archive-safety.py` to skip cleanly
+    (exit 77) when `libarchive` is unavailable.
+  - Added `libarchive-dev`, `libcairo2-dev`, `libcups2-dev`,
+    `libcurl4-openssl-dev`, `libpango1.0-dev`, `libpixman-1-dev`, and
+    `libxml2-dev` to both `linux-arm64-c23` and `sanitizers` jobs in
+    `.github/workflows/build.yml`.
+  - Updated `.ckgit/motif-revision` and `.ckgit/ci.yml` to CK Core Motif
+    `2a635edc8071a8cf04748216c916ec03a03e5d46`.
 - Harden remaining Phase 3 first-party helper subdirectories and fix
   `dtfile/OpenWith.c` `realloc`/`strdup` leak path:
   - Wired `$(CK_HARDENING_PHASE2_FLAGS)` (`-Werror=sign-compare

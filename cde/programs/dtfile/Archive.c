@@ -4,8 +4,21 @@
  */
 
 #define _GNU_SOURCE
+#ifndef HAVE_LIBARCHIVE
+#  if defined(__has_include)
+#    if __has_include(<archive.h>)
+#      define HAVE_LIBARCHIVE 1
+#    else
+#      define HAVE_LIBARCHIVE 0
+#    endif
+#  else
+#    define HAVE_LIBARCHIVE 0
+#  endif
+#endif
+#if HAVE_LIBARCHIVE
 #include <archive.h>
 #include <archive_entry.h>
+#endif
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -47,6 +60,7 @@
 #include "Help.h"
 #endif
 
+#if HAVE_LIBARCHIVE
 #define ARCHIVE_MAX_PATH_DEPTH 128
 
 typedef struct {
@@ -76,6 +90,7 @@ static void leave_utf8_thread_locale(ScopedUtf8Locale *s) {
     freelocale(s->utf8_loc);
     s->active = false;
 }
+#endif /* HAVE_LIBARCHIVE */
 
 static void arc_set_err(char *err_out, size_t err_sz, const char *msg) {
     if (!err_out || err_sz == 0)
@@ -133,6 +148,7 @@ const char *DtfileArchiveFormatExtension(DtfileArchiveFormat fmt) {
     }
 }
 
+#if HAVE_LIBARCHIVE || !defined(DTFILE_ARCHIVE_CORE_ONLY)
 static void strip_archive_stem(const char *archive_path, char *stem_out, size_t stem_sz) {
     const char *base = strrchr(archive_path, '/');
     base = base ? (base + 1) : archive_path;
@@ -154,7 +170,9 @@ static void strip_archive_stem(const char *archive_path, char *stem_out, size_t 
     if (stem_out[0] == '\0' || strcmp(stem_out, ".") == 0 || strcmp(stem_out, "..") == 0)
         snprintf(stem_out, stem_sz, "Archive");
 }
+#endif
 
+#if HAVE_LIBARCHIVE
 /*
  * Normalize and strictly validate an archive entry relative path:
  * - Reject empty, leading '/', Windows drive prefix ("C:..."), '.' or '..' components,
@@ -1054,6 +1072,41 @@ DtfileArchiveStatus DtfileArchiveCreate(
     RETURN_CREATE(DTFILE_ARCHIVE_OK);
 #undef RETURN_CREATE
 }
+#else /* !HAVE_LIBARCHIVE */
+DtfileArchiveStatus DtfileArchiveExtract(
+    const char *archive_path,
+    const char *dest_dir,
+    int smart_subfolder,
+    char *created_path_out,
+    size_t created_path_sz,
+    char *err_out,
+    size_t err_sz)
+{
+    (void)archive_path;
+    (void)dest_dir;
+    (void)smart_subfolder;
+    if (created_path_out && created_path_sz > 0)
+        created_path_out[0] = '\0';
+    arc_set_err(err_out, err_sz, "Archive support requires libarchive (not enabled in this build).");
+    return DTFILE_ARCHIVE_ERR_UNSUPPORTED_ENTRY;
+}
+
+DtfileArchiveStatus DtfileArchiveCreate(
+    const char *const *input_paths,
+    int input_count,
+    const char *output_archive_path,
+    DtfileArchiveFormat fmt,
+    char *err_out,
+    size_t err_sz)
+{
+    (void)input_paths;
+    (void)input_count;
+    (void)output_archive_path;
+    (void)fmt;
+    arc_set_err(err_out, err_sz, "Archive support requires libarchive (not enabled in this build).");
+    return DTFILE_ARCHIVE_ERR_UNSUPPORTED_ENTRY;
+}
+#endif /* HAVE_LIBARCHIVE */
 
 /* =========================================================================
  * Motif UI Callbacks (Extract Here, Extract To..., Compress...)

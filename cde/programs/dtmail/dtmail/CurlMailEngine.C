@@ -20,7 +20,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifdef HAVE_LIBCURL
+#if defined(HAVE_LIBCURL) && HAVE_LIBCURL
 #include <curl/curl.h>
 #endif
 
@@ -105,7 +105,7 @@ dtmail_mbox_append_rfc5322(const char *mbox_path,
     return (fclose(fp) == 0) ? 0 : -1;
 }
 
-#ifdef HAVE_LIBCURL
+#if defined(HAVE_LIBCURL) && HAVE_LIBCURL
 
 typedef struct {
     char  *data;

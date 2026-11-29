@@ -12,14 +12,18 @@ dtmail_CXXFLAGS = -I../include -I../include/MotifApp -I../include/utils \
 		  -I$(srcdir)/lib -I../../dthelp -DRELEASE_NOTES \
 		  -I$(top_srcdir)/programs/dthelp \
 		  -DDTMAIL_TOOLTALK -DDTEDITOR \
-		  $(LIBCURL_CFLAGS) -DHAVE_LIBCURL=1 \
 		  $(DTMAIL_CARDDAV_CFLAGS) -DDTMAIL_CARDDAV_ENABLED=$(DTMAIL_CARDDAV_ENABLED) \
 		  $(DTMAIL_GMIME_CFLAGS) -DDTMAIL_GMIME_ENABLED=$(DTMAIL_GMIME_ENABLED) \
 		  $(DTMAIL_BODY_INDEX_CFLAGS) -DDTMAIL_BODY_INDEX_ENABLED=$(DTMAIL_BODY_INDEX_ENABLED)
 
 dtmail_LDADD = ../libDtMail/libDtMail.a ../MotifApp/libMotifApp.a \
-		$(DTCLIENTLIBS) $(XTOOLLIB) $(TIRPCLIB) $(LIBCURL_LIBS) \
+		$(DTCLIENTLIBS) $(XTOOLLIB) $(TIRPCLIB) \
 		$(DTMAIL_CARDDAV_LIBS) $(DTMAIL_GMIME_LIBS) $(DTMAIL_BODY_INDEX_LIBS)
+
+if HAVE_LIBCURL
+dtmail_CXXFLAGS += $(LIBCURL_CFLAGS) -DHAVE_LIBCURL=1
+dtmail_LDADD += $(LIBCURL_LIBS)
+endif
 
 dtmail_SOURCES = AccountSetupDialog.C            AccountSetupDialog.h \
 		 AddressAutocomplete.C           AddressAutocomplete.h \
