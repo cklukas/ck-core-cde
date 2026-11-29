@@ -20,3 +20,5 @@ libRFC_a_SOURCES = AliasExpand.C           MailboxFiles.C \
 		    RFCMailValues.C         RFCMessage.C \
 		    RFCTransport.C          SunV3.C \
 		    V3BodyPart.C
+
+libRFC_a_CXXFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

@@ -2068,7 +2068,7 @@ void
 SendMsgDialog::add_att(char *name, DtMailBuffer buf)
 {
     if (_confirm_attachment_threshold &&
-	_confirm_attachment_threshold < buf.size)
+	(unsigned long)_confirm_attachment_threshold < buf.size)
     {
         if (! confirm_add_attachment("", buf.size)) return;
     }
@@ -2734,7 +2734,7 @@ SendMsgDialog::aliasMenuButtonHandler(
     XButtonEvent	*be = (XButtonEvent *) event;
 
     if (event->xany.type != ButtonPress) return;
-    if(be->button == theApplication->bMenuButton())
+    if((int)be->button == theApplication->bMenuButton())
     {
         XmMenuPosition(menu, (XButtonEvent *)event);
         XtManageChild(menu);

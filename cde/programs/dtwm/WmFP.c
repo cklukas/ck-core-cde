@@ -874,7 +874,7 @@ WmPanelistShow (Widget w)
    vHints.attachWindow = XtWindow (panel.shell);
 
    for (i = 0, widget_list = M_PopupList (panel.shell); 
-        i < M_NumPopups (panel.shell); i++)
+        (Cardinal)i < M_NumPopups (panel.shell); i++)
    {
       cw = (CompositeWidget) widget_list[i];
 

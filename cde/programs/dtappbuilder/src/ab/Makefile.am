@@ -450,3 +450,6 @@ textf_ui.c textf_ui.h textf_stubs.c: $(PROJFILE).bip textf.bil
 textp_ui.c textp_ui.h textp_stubs.c: $(PROJFILE).bip textp.bil
 	$(DTCODEGEN) -changed -merge -p $(PROJFILE).bip textp.bil
 endif
+
+
+dtbuilder_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

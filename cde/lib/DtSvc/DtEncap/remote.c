@@ -69,11 +69,11 @@ void remote_channel_class_init(object_clasp t)
 }
 
 static struct remote_channel_class remote_channel_class_struct = {
-  (channel_clasp) &channel_class, /* base class pointer */
-  "remote_channel",         /* class name */
-  remote_channel_class_init,/* class initialize function */
-  sizeof(SPC_Channel),      /* size */
-  0
+  .base = (channel_clasp) &channel_class, /* base class pointer */
+  .name = "remote_channel",         /* class name */
+  .class_init = remote_channel_class_init,/* class initialize function */
+  .object_size = sizeof(SPC_Channel),      /* size */
+  .init = 0
   };
 
 remote_channel_clasp remote_channel_class = &remote_channel_class_struct;

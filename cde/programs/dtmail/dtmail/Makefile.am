@@ -68,3 +68,6 @@ dtmail_SOURCES = AccountSetupDialog.C            AccountSetupDialog.h \
 		 XmTextEditor.C                  XtArgCollector.C \
 		 dtb_utils.C                     options_stubs.C \
 		 options_ui.C                    options_util.C
+
+dtmail_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
+dtmail_CXXFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

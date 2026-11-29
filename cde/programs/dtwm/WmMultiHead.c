@@ -114,8 +114,8 @@ WmHeadInfo_t *GetHeadInfo(const ClientData *pcd) {
 
         if (pcd->clientX >= WmHI->x_org &&
             pcd->clientY >= WmHI->y_org &&
-            pcd->clientX <= WmHI->x_org + WmHI->width &&
-            pcd->clientY <= WmHI->y_org + WmHI->height)
+            pcd->clientX <= WmHI->x_org + (int)WmHI->width &&
+            pcd->clientY <= WmHI->y_org + (int)WmHI->height)
 
             return WmHI;
     }

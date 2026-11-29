@@ -345,7 +345,7 @@ SetupLockingModifierMask(void)
 
     int kc;
 
-    for (i=0; i<NUM_LOCKING_MODS; i++)
+    for (i=0; (size_t)i<NUM_LOCKING_MODS; i++)
     {
 	pkcLockingMods[i] = XKeysymToKeycode(dpy, pksLockingMods[i]);
     }
@@ -366,7 +366,7 @@ SetupLockingModifierMask(void)
         kc = modifier_map->modifiermap[i];
         if (kc)
 	{
-	    for (j=0; j<NUM_LOCKING_MODS; j++)
+	    for (j=0; (size_t)j<NUM_LOCKING_MODS; j++)
 	    {
 		if (pkcLockingMods[j] == kc)
 		{
@@ -2371,12 +2371,12 @@ GetReplacementList(
   kc_count *= ks_per_kc ;
 
   i = 0 ;
-  while(    i < count    )
+  while(    (int)i < count    )
     {
       KeySym ks = XStringToKeysym( std_xref[i].default_name) ;
       unsigned j = 0 ;
 
-      while(    j < kc_count    )
+      while(    (int)j < kc_count    )
         {
           if(    key_map[j] == ks    )
             {
@@ -2387,7 +2387,7 @@ GetReplacementList(
             }
           ++j ;
         }
-      if(    j == kc_count    )
+      if(    (int)j == kc_count    )
         {
           /* Didn't find keysym of virtkey table, so add record to
            *   returned list which will later cause replacement in

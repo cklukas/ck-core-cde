@@ -39,6 +39,7 @@ bin_PROGRAMS = dtksh
 
 BUILT_SOURCES = ksh-work/.built
 
+dtksh_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
 dtksh_CPPFLAGS = -I$(KSH93SRC)/include/ast -I$(KSH93SRC)/src/cmd/ksh93/include \
 		 -I$(KSH93SRC)/src/cmd/ksh93 -I$(top_srcdir)/lib/DtPrint \
 		 -I$(top_srcdir)/lib/DtHelp -I$(top_srcdir)/include \

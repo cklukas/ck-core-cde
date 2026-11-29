@@ -403,7 +403,7 @@ LocateTheControl(
     comp_widget = (CompositeWidget)widget;
     
     /*  look for gadgets at this point  */
-    for (i = 0; i < comp_widget->composite.num_children; i++) 
+    for (i = 0; (Cardinal)i < comp_widget->composite.num_children; i++) 
     {
         child = comp_widget->composite.children[i];
 

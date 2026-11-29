@@ -200,7 +200,7 @@ Bool _DtPerfChkpntMsgReceive(DtChkpntMsg *dtcp_msg, Bool bBlock)
 				     event.xselectionrequest.property);
 		    XTextPropertyToStringList(&tp, &Stringlist, &numfields);
 		    XFree(tp.value);
-		    for (i = 0; i < DT_PERF_CHKPNT_MSG_SIZE; i++)
+		    for (i = 0; (size_t)i < DT_PERF_CHKPNT_MSG_SIZE; i++)
 			dtcp_msg->array[i] = (Stringlist)[i];
 
 		    /* End? Destroy the, RetainPermanent client window */

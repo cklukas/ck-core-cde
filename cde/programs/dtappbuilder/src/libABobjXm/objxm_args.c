@@ -339,7 +339,7 @@ objxm_set_arg(
     Arg             *oldarg;
     Arg             newarg;
 
-    if (argtype == -1)
+    if ((int)argtype == -1)
         argtype = objxm_get_res_type(name);
 
     XtSetArg(newarg, name, (XtArgVal)value);
@@ -862,7 +862,7 @@ objxm_comp_set_icon_args(
         }
         if (status == OK)
             objxm_obj_set_ui_arg(shobj, AB_ARG_PIXMAP, XmNiconPixmap,
-                ctype == OBJXM_CONFIG_CODEGEN? (XtArgVal)istr_create(icon) : icon_pm);
+                ctype == OBJXM_CONFIG_CODEGEN? (XtArgVal)istr_create(icon) : (XtArgVal)icon_pm);
     }
     else if (ctype == OBJXM_CONFIG_BUILD)
 	objxm_obj_set_ui_arg(shobj, AB_ARG_PIXMAP, XmNiconPixmap, NULL);
@@ -877,7 +877,7 @@ objxm_comp_set_icon_args(
         }
         if (status == OK)
             objxm_obj_set_ui_arg(shobj, AB_ARG_PIXMAP, XmNiconMask,
-                ctype == OBJXM_CONFIG_CODEGEN? (XtArgVal)istr_create(mask) : mask_pm);
+                ctype == OBJXM_CONFIG_CODEGEN? (XtArgVal)istr_create(mask) : (XtArgVal)mask_pm);
     }
     else if (ctype == OBJXM_CONFIG_BUILD) 
         objxm_obj_set_ui_arg(shobj, AB_ARG_PIXMAP, XmNiconMask, NULL); 

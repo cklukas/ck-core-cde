@@ -143,7 +143,7 @@ long	hilite_cleartext (int parse_type, char *stems, int stemcount)
 	}
 
 	/* HIT!  Add to hitwords table. */
-	if (hitwcount >= hitwords_size) {
+	if (hitwcount >= 0 && (size_t)hitwcount >= hitwords_size) {
 	    if (hitwords_size == 0) {
 		hitwords_size = 200;
 		hitwords = calloc(hitwords_size, sizeof(DtSrHitword) + 16);

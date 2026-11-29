@@ -67,11 +67,11 @@ void pipe_channel_class_init(object_clasp t)
 }
 
 static struct pipe_channel_class pipe_channel_class_struct = {
-  (channel_clasp) &channel_class, /* base class pointer */
-  "pipe_channel",           /* class name */
-  pipe_channel_class_init,  /* class initialize function */
-  sizeof(SPC_Channel),      /* size */
-  0
+  .base = (channel_clasp) &channel_class, /* base class pointer */
+  .name = "pipe_channel",           /* class name */
+  .class_init = pipe_channel_class_init,  /* class initialize function */
+  .object_size = sizeof(SPC_Channel),      /* size */
+  .init = 0
   };
 
 pipe_channel_clasp pipe_channel_class = &pipe_channel_class_struct;

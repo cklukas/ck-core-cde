@@ -277,7 +277,7 @@ static int	read_jchar (void)
 	return jstate = JS_ETX;
     readcount++;
 
-    for (jcharlen = 1; jcharlen < MB_CUR_MAX; ++jcharlen) {
+    for (jcharlen = 1; (size_t)jcharlen < MB_CUR_MAX; ++jcharlen) {
 	jchar[jcharlen] = 0;
 	if (mblen ((char *) jchar, MB_CUR_MAX) != -1) break;
 	if ((jchar[jcharlen] = readchar (nullptr))) readcount++;
@@ -286,7 +286,7 @@ static int	read_jchar (void)
     /* If jchar is an invalid multibyte sequence,
      * discard it until we get back into sync.
      */
-    if (jcharlen == MB_CUR_MAX) return jstate = JS_DISCARD;
+    if ((size_t)jcharlen == MB_CUR_MAX) return jstate = JS_DISCARD;
 
     if (jcharlen == 1) return jstate = JS_ASCII;
 

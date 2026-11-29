@@ -680,7 +680,7 @@ find_appts(Widget widget, XtPointer client_data, XtPointer call_data)
                 	return;
         	}
 
-		for (i = 0; i < num_entries; i++) {
+		for (i = 0; (CSA_uint32)i < num_entries; i++) {
 			stat = query_appt_struct(c->cal_handle, entries[i], appt);
                 	if (stat != CSA_SUCCESS) {
 				free_appt_struct(&appt);

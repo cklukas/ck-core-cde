@@ -618,7 +618,7 @@ Attachment::saveToFile(DtMailEnv &, char *filename)
 	return;
     }
 
-    if (SafeWrite(fd, _myContents, (unsigned int)_myContentsSize) < _myContentsSize) {
+    if (SafeWrite(fd, _myContents, (unsigned int)_myContentsSize) < (ssize_t)_myContentsSize) {
 	sprintf(buf, CATGETS(DT_catd, 3, 45, "Unable to create %s."),
 		filename);
         helpId = DTMAILHELPNOCREATE;

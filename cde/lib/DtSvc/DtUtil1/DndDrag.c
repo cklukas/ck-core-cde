@@ -292,7 +292,7 @@ DtDndDragStart(
 	 */
 	nn = 0;
 
-	for (ii = 0; ii < argCount; ii++) {
+	for (ii = 0; (Cardinal)ii < argCount; ii++) {
         	XtSetArg(args[nn], argList[ii].name, argList[ii].value); nn++;
 	}
 
@@ -552,7 +552,7 @@ dndConvertProc(
 		numAllTargets = numAvailTargets + LIBRARY_TARGETS;
 		allTargets    = (Atom *)XtCalloc(numAllTargets, sizeof(Atom));
 
-		for (ii = 0; ii < numAvailTargets; ii++) {
+		for (ii = 0; (Cardinal)ii < numAvailTargets; ii++) {
 			allTargets[ii] = availTargets[ii];
 		}
 

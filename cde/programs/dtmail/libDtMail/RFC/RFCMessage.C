@@ -634,7 +634,7 @@ RFCMessage::pinMessageDown(char ** msgHeaderStart, long & msgHeaderLen,
 
   // Make sure we did not overflow the allocated area
   //
-  assert(msgHeaderLen < msgNewHeaderSize);
+  assert(msgHeaderLen >= 0 && (size_t)msgHeaderLen < msgNewHeaderSize);
 
   // As of this implementation, body parts can never change, so we do not have to
   // worry about the body part needing reconstruction
@@ -1607,7 +1607,10 @@ RFCMessage::extractBoundary(const char * content_type)
 
     if (!content_type) {
 	char * new_bdry = (char *)malloc(78);
-	sprintf(new_bdry, "%p-%08lx-%p", new_bdry, (long)time(NULL), &new_bdry);
+	if (!new_bdry)
+	    return(NULL);
+	snprintf(new_bdry, 78, "%p-%08lx-%p", (void *)new_bdry, (long)time(NULL), (void *)&new_bdry);
+	return(new_bdry);
     }
 
     // We will need the boundary to find the message boundaries.

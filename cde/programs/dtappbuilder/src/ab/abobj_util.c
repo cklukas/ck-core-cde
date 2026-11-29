@@ -721,7 +721,7 @@ abobj_comp_rename(
 	{
 	    old_subname = obj_get_name(subobj);
 	    sfx_index = strlen(oldname) + 1;
-	    if (sfx_index < strlen(old_subname)) 
+	    if (sfx_index >= 0 && (size_t)sfx_index < strlen(old_subname)) 
 	    {
 	    	sfx = &(old_subname[sfx_index]);
 	    	new_subname = ab_ident_from_name_and_label(newname, sfx);

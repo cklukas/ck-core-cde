@@ -140,11 +140,11 @@ void pty_channel_class_init(object_clasp t)
 }
 
 static struct pty_channel_class pty_channel_class_struct = {
-  (channel_clasp) &channel_class, /* base class pointer */
-  "pty_channel",           /* class name */
-  pty_channel_class_init,  /* class initialize function */
-  sizeof(SPC_Channel),      /* size */
-  0
+  .base = (channel_clasp) &channel_class, /* base class pointer */
+  .name = "pty_channel",           /* class name */
+  .class_init = pty_channel_class_init,  /* class initialize function */
+  .object_size = sizeof(SPC_Channel),      /* size */
+  .init = 0
   };
 
 pty_channel_clasp pty_channel_class = &pty_channel_class_struct;

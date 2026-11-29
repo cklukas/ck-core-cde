@@ -4,7 +4,7 @@ bin_PROGRAMS = dtsrcreate dtsrdbrec dtsrhan dtsrload dtsrindex dtsrdelete \
 	       huffcode dtsrkdump dtsrclean
 
 AM_CFLAGS = -I../../lib/DtSearch -I../../lib/DtSearch/raima	\
-	$(DT_INCDIR) -DMAIN_PROGRAM -DNO_XLIB
+	$(DT_INCDIR) -DMAIN_PROGRAM -DNO_XLIB $(CK_HARDENING_PHASE2_FLAGS)
 
 BUILT_SOURCES = MsgCat.c
 CLEANFILES = MsgCat.c

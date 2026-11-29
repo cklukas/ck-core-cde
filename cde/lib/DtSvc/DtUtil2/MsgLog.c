@@ -133,7 +133,9 @@ static const char * copy_message_string (
 {
 	char		* copy = strdup (message);
 
-	return copy ? copy : fallback;
+	if (copy != nullptr)
+		return copy;
+	return fallback;
 }
 
 /*
@@ -535,7 +537,9 @@ static void msglog_trim_path_if_needed (
 	tail_buf = malloc(to_read + 1U);
 	if (!tail_buf) {
 		/* Fallback under extreme memory pressure: truncate directly */
-		(void) ftruncate(fd, 0);
+		if (ftruncate(fd, 0) != 0) {
+			/* best-effort trim */
+		}
 		fl.l_type = F_UNLCK;
 		(void) fcntl(fd, F_SETLK, &fl);
 		close(fd);
@@ -584,7 +588,9 @@ static void msglog_trim_path_if_needed (
 	if (lseek(fd, 0, SEEK_SET) != (off_t)-1 &&
 	    write_all_fd(fd, hdr, (size_t)hdr_len) == 0 &&
 	    write_all_fd(fd, tail_buf + start_idx, kept_len) == 0) {
-		(void) ftruncate(fd, (off_t)((size_t)hdr_len + kept_len));
+		if (ftruncate(fd, (off_t)((size_t)hdr_len + kept_len)) != 0) {
+			/* best-effort trim */
+		}
 	}
 
 	free(tail_buf);
@@ -952,7 +958,7 @@ void DtMsgLogMessage (
 {
 	va_list args;
 
-	Va_start (args, format);
+	va_start (args, format);
 #ifndef MSGLOG_CLIENT_ONLY
 	_DtSvcProcessLock();
 	if (saved_msglog_handler != nullptr) {

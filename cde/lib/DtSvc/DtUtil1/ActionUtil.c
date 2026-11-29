@@ -796,7 +796,7 @@ _DtActGenerateTmpFile(char *dir,char *format,mode_t mode,int *fd)
                  */
 		myassert(free_d == 0);
 
-		for ( i= 0; i < sizeof(AltTmpDirs)/sizeof(char *); i++ )
+		for ( i= 0; (size_t)i < sizeof(AltTmpDirs)/sizeof(char *); i++ )
                 {
 			if ( !(d = AltTmpDirs[i]) )
 				continue;

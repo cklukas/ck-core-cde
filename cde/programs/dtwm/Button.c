@@ -222,6 +222,9 @@ externaldef (dtbuttongadgetclassrec)
       0,				   /* num get_resources  	*/
       nullptr,                                /* class_cache_part     	*/
       nullptr,         			   /* extension                 */
+   },
+   {
+      nullptr				   /* extension                 */
    }
 
 };
@@ -603,7 +606,7 @@ Arm(
    B_Armed (bg) = True;
 
    if ((event->xbutton.time - bg->button.armTimeStamp) >
-       XtGetMultiClickTime(XtDisplay(bg)))
+       (Time)XtGetMultiClickTime(XtDisplay(bg)))
    {
       bg -> button.armTimeStamp = event->xbutton.time;
       B_Expose ( w, event, nullptr);
@@ -656,7 +659,7 @@ Activate(
       return;
 
    if ((event->xbutton.time - bg->button.activateTimeStamp) >
-       XtGetMultiClickTime(XtDisplay(bg)))
+       (Time)XtGetMultiClickTime(XtDisplay(bg)))
    {
       bg -> button.activateTimeStamp = event->xbutton.time;
       bg->button.click_count = 1;

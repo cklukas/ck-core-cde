@@ -599,7 +599,7 @@ rb_enumerate_down(Rb_tree *tree, _DtCmsEnumerateProc proc)
 /* --------------------DEBUGGING-------------------------*/
 
 static int 
-assert(int p)
+rb_assert(int p)
 {
 	return(p);
 }
@@ -623,11 +623,11 @@ check1(Tree_node *x, caddr_t max, Tree_node *z, Rec *rec, Private *private)
 	max = localp->max;
 	dl = localp->i;
 	redchild = localp->red_child;
-	if (!assert (!(redchild && (x->color == red)))) {
+	if (!rb_assert (!(redchild && (x->color == red)))) {
 		private->status = rb_badtable;
 	  	return;
 	} 
-	if (!assert (private->compare(max, x->data) ==
+	if (!rb_assert (private->compare(max, x->data) ==
 		     (private->count == 0 ? _DtCmsIsEqual : _DtCmsIsLess))) {
 		private->status = rb_badtable;
 	  	return;
@@ -638,11 +638,11 @@ check1(Tree_node *x, caddr_t max, Tree_node *z, Rec *rec, Private *private)
 	max = localp->max;
 	dr = localp->i;
 	redchild = localp->red_child;
-	if (!assert (!(redchild && (x->color == red)))) {
+	if (!rb_assert (!(redchild && (x->color == red)))) {
 		private->status = rb_badtable;
 	  	return;
 	}
-	if (!assert (dl == dr)) {
+	if (!rb_assert (dl == dr)) {
 	  	private->status = rb_badtable;
 	  	return;
 	}
@@ -654,11 +654,11 @@ check1(Tree_node *x, caddr_t max, Tree_node *z, Rec *rec, Private *private)
 static void
 check_tree_callback(Private *private, Tree_node *y, Tree_node *z, Tree_node *root)
 {
-	if (!assert (z->llink == y)) {
+	if (!rb_assert (z->llink == y)) {
 		private->status = rb_badtable;
 		return;
 	}
-	if (!assert (z->rlink == y)) {
+	if (!rb_assert (z->rlink == y)) {
 		private->status = rb_badtable;
 		return;
 	}

@@ -117,7 +117,7 @@ Xe_new_symtab(unsigned int  hashsize)
 
     t->list     = (XeSymtabList *)XeMalloc( sizeof( XeSymtabList ) * hashsize );
    
-    for (i = 0; i < hashsize; i++)
+    for (i = 0; (unsigned int)i < hashsize; i++)
 	t->list[i] = (XeSymtabList)nullptr;
 
     t->curr_list = XE_END_OF_HASH_TABLE;

@@ -243,6 +243,7 @@ XmPrimitiveClassExtRec tabButtonPrimClassExtRec =
   sizeof (XmPrimitiveClassExtRec),
   XmInheritBaselineProc,                  /* widget_baseline */
   XmInheritDisplayRectProc,               /* widget_display_rect */
+  XmInheritMarginsProc,                   /* widget_margins */
 };
 
 XyzTabButtonClassRec xyzTabButtonClassRec =
@@ -300,6 +301,11 @@ XyzTabButtonClassRec xyzTabButtonClassRec =
     /* menu procedures         */	   XmInheritMenuProc,
     /* menu traversal xlation  */	   XtInheritTranslations,
     /* extension	       */	   nullptr,
+  },
+
+  {
+    /* -------- TabButton class record. -------- */
+    /* dummy		       */	   0,
   }
 };
 

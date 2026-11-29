@@ -44,3 +44,5 @@ libCommon_a_SOURCES = APOPServer.C \
 		      Threads.C \
 		      md5.C \
 		      str_utils.C
+
+libCommon_a_CXXFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

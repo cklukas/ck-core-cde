@@ -549,7 +549,7 @@ RoamMenuWindow::smpSaveSessionLocal(void)
 				display, XtWindow(_w),
                                 &ws_presence, &num_workspaces) == Success)
     {
-         for (int j = 0; j < num_workspaces; j++)
+         for (unsigned long j = 0; j < num_workspaces; j++)
          {
             workspace_name = XGetAtomName (display, ws_presence[j]);
 	    if (j == 0)
@@ -800,7 +800,7 @@ SendMsgDialog::smpSaveSessionLocal(void)
 				display, XtWindow (_w),
                                 &ws_presence, &num_workspaces) == Success)
     {
-        for (j = 0; j < num_workspaces; j++)
+        for (j = 0; (unsigned long)j < num_workspaces; j++)
         {
             workspace_name = XGetAtomName (display, ws_presence[j]);
 	    if (j == 0)

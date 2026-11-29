@@ -24,3 +24,5 @@ libMotifApp_a_SOURCES = Application.C           AskFirstCmd.C \
 			UndoCmd.C               WarnNoUndoCmd.C \
 			WorkingDialogManager.C
 
+
+libMotifApp_a_CXXFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

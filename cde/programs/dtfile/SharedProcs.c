@@ -1431,7 +1431,7 @@ _DtBuildActionArgsWithDroppedFiles(
                          _DtGetSelectedFilePath(dropped_on_obj);
       }
 
-      for(i = 0; i < drop_parameters->dropData->numItems; i++)
+      for(i = 0; (Cardinal)i < drop_parameters->dropData->numItems; i++)
       {
          ((*action_args)[(*arg_count)]).argClass = DtACTION_FILE;
          ((*action_args)[(*arg_count)++]).u.file.name =
@@ -1476,7 +1476,7 @@ _DtBuildActionArgsWithDroppedBuffers(
                          _DtGetSelectedFilePath(dropped_on_obj);
       }
 
-      for(i = 0; i < drop_parameters->dropData->numItems; i++)
+      for(i = 0; (Cardinal)i < drop_parameters->dropData->numItems; i++)
       {
          buffer_arg.bp = drop_parameters->dropData->data.buffers[i].bp;
          buffer_arg.size = drop_parameters->dropData->data.buffers[i].size;

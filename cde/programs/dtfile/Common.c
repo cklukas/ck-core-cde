@@ -152,7 +152,7 @@ CvtStringListToString(
    {
       for (i = 0, offset = 0; i < count; i++)
       {
-         if ((offset + strlen(list[i]) + 3) >= stringSize)
+         if (stringSize <= 0 || (offset + strlen(list[i]) + 3) >= (size_t)stringSize)
          {
             /* Grow the buffer */
             if ((strlen(list[i]) + 3) > 1024)

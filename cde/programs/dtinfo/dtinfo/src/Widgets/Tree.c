@@ -595,7 +595,7 @@ static void Redisplay (Widget gw, XEvent *event, Region region)
 	Display *dpy = XtDisplay (tw);
 	Window w = XtWindow (tw);
 
-	for (i = 0; i < tw->composite.num_children; i++) {
+	for (i = 0; (Cardinal)i < tw->composite.num_children; i++) {
 	    Widget child = tw->composite.children[i];
 	    TreeConstraints tc = TREE_CONSTRAINT(child);
 

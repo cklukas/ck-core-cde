@@ -801,7 +801,7 @@ TemplateCmd::doit()
 	    return;
 	}
 
-	if (SafeRead(fd, mbuf.buffer, (unsigned int)mbuf.size) < mbuf.size) {
+	if (SafeRead(fd, mbuf.buffer, (unsigned int)mbuf.size) < (ssize_t)mbuf.size) {
 	    dialog->setToErrorDialog(CATGETS(DT_catd, 1, 217, "Mailer"),
 				     CATGETS(DT_catd, 1, 218, "The template appears to be corrupt."));
 	    char * helpId = DTMAILHELPERROR;

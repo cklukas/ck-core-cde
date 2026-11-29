@@ -1328,7 +1328,7 @@ prop_menuname_init(
     /* Build Menu and Setup Callbacks */
     XtVaGetValues(menubutton, XmNsubMenuId, &submenu, nullptr);
 
-    for (i=0; i < XtNumber(menu_items); i++)
+    for (i=0; (Cardinal)i < XtNumber(menu_items); i++)
     {
     	menu_items[i] = XtVaCreateManagedWidget(menu_names[i],
                         xmCascadeButtonWidgetClass,

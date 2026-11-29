@@ -813,7 +813,7 @@ static void register_all_subpanel_contexts(void) {
     if (!panel.shell) return;
     CompositeWidget cw;
     Widget *widget_list = M_PopupList(panel.shell);
-    for (int i = 0; i < M_NumPopups(panel.shell); ++i) {
+    for (Cardinal i = 0; i < M_NumPopups(panel.shell); ++i) {
         cw = (CompositeWidget)widget_list[i];
         if (XtIsRealized((Widget)cw)) {
             ensure_shell_context((Widget)cw, DtWM_BEHAVIOR_PANEL | DtWM_BEHAVIOR_SUBPANEL);

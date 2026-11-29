@@ -367,7 +367,7 @@ int _DtMBStrchr (
           }
         else
           {
-            if (mbstowcs (&wcs, p1, 1) == value)
+            if (value >= 0 && mbstowcs (&wcs, p1, 1) == (size_t)value)
               {
                 *ret_ptr = p1;
                 return 0;
@@ -435,7 +435,7 @@ int _DtMBStrrchr (
           }
         else
           {
-            if (mbstowcs (&wcs, p1, 1) == value)   *ret_ptr = p1;
+            if (value >= 0 && mbstowcs (&wcs, p1, 1) == (size_t)value)   *ret_ptr = p1;
             p1 += len;
           }
       }
@@ -785,7 +785,7 @@ Boolean CheckForMatchall(
    /* matchall occurred; save the matching string if valid ref num */
    if (   refNum != -1 
        && refNum >= 0 
-       && refNum < XtNumber(srchData->curSpecRefs) )
+       && (size_t)refNum < XtNumber(srchData->curSpecRefs) )
    {
       /* Don't store the string if it is just a matchall */
       /* This allows a replacement ref to be deleted on a match 
@@ -1156,7 +1156,7 @@ Boolean CheckSearchOpValueMatchesSpec(
 
             /* NOTE: this scoring code should be identical in the 
                Sun-specific and non-Sun code blocks */
-            if (matchSize == strlen(srchData->opValue))
+            if (matchSize >= 0 && (size_t)matchSize == strlen(srchData->opValue))
             {
                /* if the matchSize is the length of srchData->opValue,
                   then we have a complete match.  In this case, use the
@@ -1212,7 +1212,7 @@ Boolean CheckSearchOpValueMatchesSpec(
 
             /* NOTE: this scoring code should be identical in the 
                Sun-specific and non-Sun code blocks */
-            if (matchSize == strlen(srchData->opValue))
+            if (matchSize >= 0 && (size_t)matchSize == strlen(srchData->opValue))
             {
                /* if the matchSize is the length of srchData->opValue,
                   then we have a complete match.  In this case, use the
@@ -2057,8 +2057,8 @@ int _DtXlateOpToStdValue(
          strLen = strlen(str);
          if (stdValue != lhs) 
              {*stdValue++ = STDVALUE_SEPARATOR; stdValueLen++; }
-         if ((stdValueLen + strLen) > sizeof(lhs) )
-             strLen = sizeof(lhs)-stdValueLen;
+         if ((size_t)(stdValueLen + strLen) > sizeof(lhs) )
+             strLen = (int)(sizeof(lhs) - (size_t)stdValueLen);
          strncpy(stdValue,str,strLen);
          stdValueLen += strLen;
          stdValue += strLen;

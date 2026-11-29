@@ -1842,7 +1842,7 @@ write_create_all_items(GenCodeInfo genCodeInfo, ABObj obj)
 	     * Create the items in a loop
 	     */
             strcpy(widgetArrayName,  abmfP_get_c_array_of_widgets_name(firstItem));
-            abio_printf(codeFile, "for (i = 0; i < XtNumber(%s); i++)\n",
+            abio_printf(codeFile, "for (i = 0; (Cardinal)i < XtNumber(%s); i++)\n",
                     abmfP_get_c_array_of_strings_name(firstItem));
             abio_printf(codeFile, "{\n");
             abio_indent(codeFile);

@@ -1747,7 +1747,7 @@ GrowBuffer(
         int *size,
         int extra )
 {
-   if (strlen (buf) + 1 + extra >= *size)
+   if (*size <= 0 || strlen (buf) + 1 + extra >= (size_t)*size)
    {
       *size = strlen(buf) + extra + 1025;
       buf = XtRealloc (buf, *size);

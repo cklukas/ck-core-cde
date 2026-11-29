@@ -332,7 +332,7 @@ paint_day_entries(
 	   associated. */
 
 	for (loop = 0; loop < 2; loop++) {
-		for (i = 0; i < appt_total; i++) {
+		for (i = 0; (CSA_uint32)i < appt_total; i++) {
 			if (!dtcm_filter_matches(cache[i].summary))
 				continue;
 			if (is_multiday_event(cache[i].start_time, cache[i].end_time))
@@ -607,7 +607,7 @@ paint_month(Calendar *c, Tick key, XRectangle *rect)
 		Tick row_day6_end = next_ndays(row_day0, 7) - 1;
 
 		/* Primary calendar multi-day events */
-		for (CSA_uint32 ci = 0; ci < c->paint_cache_size && nspans < 64; ci++) {
+		for (CSA_uint32 ci = 0; c->paint_cache_size > 0 && ci < (CSA_uint32)c->paint_cache_size && nspans < 64; ci++) {
 			Paint_cache *pc = &c->paint_cache[ci];
 			if (!dtcm_filter_matches(pc->summary))
 				continue;

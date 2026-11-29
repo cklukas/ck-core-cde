@@ -140,7 +140,7 @@ _GetMwmWindow(
 	    {
 		int i;
 
-		for (i = 0; (i < nchildren) && (rcode != Success); i++)
+		for (i = 0; ((unsigned int)i < nchildren) && (rcode != Success); i++)
 		{
 		    if (pchildren[i] == pWmInfo->wmWindow)
 		    {

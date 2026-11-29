@@ -84,7 +84,7 @@ _DtShmFindIntTabEntry(DtShmInttab inttab, unsigned int key)
 
   i = ptr[key % ptr->key + 1].first;
   
-  while(i && key != ptr[i].key)
+  while(i && (int)key != ptr[i].key)
     i = ptr[i].next;
   
   return(i?(&ptr[i].data):(const int *)nullptr);

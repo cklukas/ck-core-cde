@@ -214,7 +214,7 @@ str_to_class(
          XtInitializeWidgetClass(ret->class);
 
          XtGetResourceList(ret->class, &resources, &numresources);
-         for (i = 0; i < numresources; i++) 
+         for (i = 0; (Cardinal)i < numresources; i++) 
          {
             if (dtinstall(ret->res, &resources[i]) == nullptr)
             {
@@ -248,9 +248,9 @@ str_to_class(
 
          if (numBlocks > 0)
          {
-            for (i = 0; i < numBlocks; i++)
+            for (i = 0; (Cardinal)i < numBlocks; i++)
             {
-               for (j = 0; j < blockArray[i]->num_resources; j++)
+               for (j = 0; (Cardinal)j < blockArray[i]->num_resources; j++)
                {
                   if (dtinstall(ret->res, &blockArray[i]->resources[j]) == nullptr)
                   {
@@ -284,7 +284,7 @@ str_to_class(
          if (resources != nullptr) 
          {
             ret->con = widget_dictionary(&resource_keys);
-            for (i = 0; i < numresources; i++) 
+            for (i = 0; (Cardinal)i < numresources; i++) 
             {
                if (dtinstall(ret->con, &resources[i]) == nullptr)
                {
@@ -365,7 +365,7 @@ str_to_wtab(
 		return(nullptr);
 
 	if (v[0] != 'W' || (len = strlen(v)) < 2 ||
-		strspn(&v[1], str_0123456789) != len-1) {
+		strspn(&v[1], str_0123456789) != (size_t)(len - 1)) {
 		Widget wid;
 
 		if ((wid = DtkshNameToWidget(v)) == nullptr) {

@@ -4602,7 +4602,7 @@ static Boolean ParseKeySym (unsigned char **linePP, unsigned int closure,
 	 (mblen (keySymName, MB_CUR_MAX) == 1))
     {
         if (!isdigit (keySymName[0]) ||
-            ((*detail = StrToNum ((unsigned char *)&keySymName[0])) == -1))
+            ((*detail = StrToNum ((unsigned char *)&keySymName[0])) == (unsigned int)-1))
         {
             *detail = NoSymbol;
             return (FALSE);

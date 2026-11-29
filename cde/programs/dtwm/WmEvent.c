@@ -135,7 +135,7 @@ void InitEventHandling (void)
     /* handle entry of root window */
     base_mask |= EnterWindowMask | LeaveWindowMask;
 
-    for (scr=0; scr<wmGD.numScreens; scr++)
+    for (scr=0; wmGD.numScreens > 0 && scr<(unsigned int)wmGD.numScreens; scr++)
     {
 	pSD = &(wmGD.Screens[scr]);
 
@@ -705,7 +705,7 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 		     ~wmGD.clickData.time + ((XButtonEvent *)event)->time + 1;
 		 }
 
-		 if (timeDiff < wmGD.doubleClickTime)
+		 if (wmGD.doubleClickTime > 0 && timeDiff < (Time)wmGD.doubleClickTime)
 		 {
 		   _XmGetMenuState (XtParent(wmGD.menuActive->menuWidget))
 		       ->MS_LastManagedMenuTime =
@@ -1533,7 +1533,7 @@ Boolean CheckForButtonAction (XButtonEvent *buttonEvent, Context context, Contex
 	     * See if the event context matches the binding context.
 	     */
 
-	    if ((buttonEvent->type == buttonSpec->eventType) &&
+	    if ((buttonEvent->type == (int)buttonSpec->eventType) &&
 	        (context & buttonSpec->context) &&
 		(subContext & buttonSpec->subContext))
 	    {
@@ -1793,7 +1793,7 @@ void ProcessClickBPress (XButtonEvent *buttonEvent, ClientData *pCD, Context con
 	    timeDiff = ~wmGD.clickData.time + buttonEvent->time + 1;
 	}
 
-	if (timeDiff < wmGD.doubleClickTime)
+	if (wmGD.doubleClickTime > 0 && timeDiff < (Time)wmGD.doubleClickTime)
 	{
 	    /*
 	     * A double-click has been done; save the context.
@@ -1944,11 +1944,11 @@ void HandleDtWmClientMessage (XClientMessageEvent *clientEvent)
     
     if (clientEvent->message_type == wmGD.xa_DT_SM_WM_PROTOCOL)
     {
-	if (clientEvent->data.l[0] == wmGD.xa_DT_SM_START_ACK_WINDOWS)
+	if ((Atom)clientEvent->data.l[0] == wmGD.xa_DT_SM_START_ACK_WINDOWS)
 	{
 	    smAckState = SM_START_ACK;
 	}
-	else if (clientEvent->data.l[0] == wmGD.xa_DT_SM_STOP_ACK_WINDOWS)
+	else if ((Atom)clientEvent->data.l[0] == wmGD.xa_DT_SM_STOP_ACK_WINDOWS)
 	{
 	    smAckState = SM_STOP_ACK;
 	}
@@ -1956,7 +1956,7 @@ void HandleDtWmClientMessage (XClientMessageEvent *clientEvent)
 
     if (clientEvent->message_type == wmGD.xa_WM_PROTOCOLS)
     {
-	if (clientEvent->data.l[0] == wmGD.xa_WM_SAVE_YOURSELF)
+	if ((Atom)clientEvent->data.l[0] == wmGD.xa_WM_SAVE_YOURSELF)
 	{
 	    for (scr = 0; scr < wmGD.numScreens; scr++)
 	    {

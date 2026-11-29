@@ -69,7 +69,7 @@ _DtCmsMakeHashedEntry(
 	if ((eptr = _DtCm_make_cms_entry(cal->entry_tbl)) == nullptr)
 		return (CSA_E_INSUFFICIENT_MEMORY);
 
-	for (i = 0; i < num && stat == CSA_SUCCESS; i++) {
+	for (i = 0; (uint)i < num && stat == CSA_SUCCESS; i++) {
 		index = _DtCm_get_index_from_table(cal->entry_tbl,
 			attrs[i].name.name);
 
@@ -172,7 +172,7 @@ _ExtractEntryAttrsFromEntry(
 	if ((attrs = calloc(1, sizeof(cms_attribute) * srcsize)) == nullptr)
 		return (CSA_E_INSUFFICIENT_MEMORY);
 
-	for (i = 0, j = 0; i <= srcsize; i++) {
+	for (i = 0, j = 0; (uint)i <= srcsize; i++) {
 		if (srcattrs[i].value == nullptr)
 			continue;
 

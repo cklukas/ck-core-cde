@@ -988,7 +988,7 @@ UnifiedSelectMailboxCmd::unifiedMailboxSearchProc(
         Index = 0;
 	dirLen = strlen(dir);
 
-	while (Index < numFiles)
+	while ((unsigned int)Index < numFiles)
 	{
 	    Boolean	isMailBox = 0;
 	    char	*dataType = NULL;
@@ -3484,7 +3484,7 @@ VacationCmd::handleForwardFile()
 	if (lastchar != '\n') {
 	    lseek(fwd_fd, 0, SEEK_END);
 	    char *txt = "\n";
-	    if (SafeWrite(fwd_fd, txt, strlen(txt)) < strlen(txt)) {
+	    if (SafeWrite(fwd_fd, txt, strlen(txt)) < (ssize_t)strlen(txt)) {
 		// error
 	        delete [] buf;
     	        delete [] messagefile;
@@ -3501,7 +3501,7 @@ VacationCmd::handleForwardFile()
 	char *append_buf1 = new char[1024*2];
 	sprintf(append_buf1, "|\" /usr/bin/vacation %s\"\n", pw.pw_name);
 
-	if (SafeWrite(fwd_fd, append_buf1, strlen(append_buf1)) < 
+	if (SafeWrite(fwd_fd, append_buf1, strlen(append_buf1)) < (ssize_t) 
 	    strlen(append_buf1)) {
 	    // error
 	    delete [] buf;
@@ -3540,7 +3540,7 @@ VacationCmd::handleForwardFile()
 
 	char *end_text = "User not using forward file\n";
 
-	if (SafeWrite(bkup_fd, end_text, strlen(end_text)) < 
+	if (SafeWrite(bkup_fd, end_text, strlen(end_text)) < (ssize_t) 
 	    strlen(end_text)) {
 	    // error
 	    delete [] buf;
@@ -3566,7 +3566,7 @@ VacationCmd::handleForwardFile()
 
 	sprintf(append_buf2, "\\%s, |\" /usr/bin/vacation %s\"\n", 
 	        pw.pw_name, pw.pw_name);
-	if (SafeWrite(fwd_fd, append_buf2, strlen(append_buf2)) <
+	if (SafeWrite(fwd_fd, append_buf2, strlen(append_buf2)) < (ssize_t)
 	    strlen(append_buf2)) {
 	    // error
 	    SafeClose(bkup_fd);
@@ -3779,7 +3779,7 @@ VacationCmd::parseVacationMessage()
 	    return;
 	}
 
-	if (SafeRead(fd, mbuf.buffer, (unsigned int)mbuf.size) < mbuf.size) {
+	if (SafeRead(fd, mbuf.buffer, (unsigned int)mbuf.size) < (ssize_t)mbuf.size) {
 	    dialog->setToErrorDialog(CATGETS(DT_catd, 3, 61, "Mailer"),
 				     CATGETS(DT_catd, 3, 62, "The existing .vacation.msg file appears to be corrupt."));
 	    helpId = DTMAILHELPCORRUPTVACATION;

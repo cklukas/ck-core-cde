@@ -176,17 +176,19 @@ static DtDtsDbDatabase *
 _DtDtsDbNewDatabase(const char *name)
 {
 	DtDtsDbDatabase	*db = (DtDtsDbDatabase *)calloc(1, sizeof(DtDtsDbDatabase));
+	char		*db_name;
 
 	if (db == nullptr)
 	{
 		return(nullptr);
 	}
-	db->databaseName = strdup(name);
-	if (db->databaseName == nullptr)
+	db_name = strdup(name);
+	if (db_name == nullptr)
 	{
 		free(db);
 		return(nullptr);
 	}
+	db->databaseName = db_name;
 	db->ActionSequenceNumber = 0;
 	return(db);
 }
@@ -385,10 +387,13 @@ _DtDtsDbFieldSort(DtDtsDbRecord *rec, _DtDtsDbFieldCompare compare)
 	{
 		compare = _DtDtsDbCompareFieldNames;
 	}
-	qsort(rec->fieldList,
-		rec->fieldCount,
-		sizeof(DtDtsDbField *),
-		compare);
+	if(rec->fieldList != nullptr && rec->fieldCount > 1)
+	{
+		qsort(rec->fieldList,
+			rec->fieldCount,
+			sizeof(DtDtsDbField *),
+			compare);
+	}
 	rec->compare = compare;
 }
 
@@ -399,10 +404,13 @@ _DtDtsDbRecordSort(DtDtsDbDatabase *db, _DtDtsDbRecordCompare compare)
 	{
 		compare = _DtDtsDbCompareRecordNames;
 	}
-	qsort(db->recordList,
-		db->recordCount,
-		sizeof(DtDtsDbRecord *),
-		compare);
+	if(db->recordList != nullptr && db->recordCount > 1)
+	{
+		qsort(db->recordList,
+			db->recordCount,
+			sizeof(DtDtsDbRecord *),
+			compare);
+	}
 	db->compare = compare;
 }
 

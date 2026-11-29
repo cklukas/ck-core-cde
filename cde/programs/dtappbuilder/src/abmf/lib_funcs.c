@@ -4747,7 +4747,7 @@ dtb_drag_convertCB(
     switch (convert->reason)
     {
 	case DtCR_DND_CONVERT_DATA:
-	    for (i = 0; i < dragData->numItems; ++i)
+	    for (i = 0; (Cardinal)i < dragData->numItems; ++i)
 	    {
 		switch (dragData->protocol)
 		{

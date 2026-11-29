@@ -4600,7 +4600,7 @@ FallbackMakeTitleHeight (AppearanceData *pAData) {
       if (!(pExtents = XExtentsOfFontSet ((XFontSet) pFont))) {
 	break;
       }
-      if (WM_TITLE_BAR_PADDING + pExtents->max_logical_extent.height > pAData->titleHeight) {
+      if ((unsigned int)(WM_TITLE_BAR_PADDING + pExtents->max_logical_extent.height) > pAData->titleHeight) {
 	pAData->titleHeight = WM_TITLE_BAR_PADDING + pExtents->max_logical_extent.height;
 	result = 1;
       }

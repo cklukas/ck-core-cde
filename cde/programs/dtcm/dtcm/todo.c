@@ -459,7 +459,7 @@ t_view_filter_proc(Widget w, XtPointer client_data, XtPointer cbs) {
 
 	XtVaGetValues(w, XmNuserData, &op, nullptr);
 
-	if (op == t->view_filter)
+	if (op == (int)t->view_filter)
 		return;
 
 	t->view_filter = op;
@@ -2054,7 +2054,7 @@ add_all_todo(ToDo *t) {
 		csa_free((CSA_buffer) t->todo_head);
 	t->todo_head = entry_list;
 	t->todo_count = count;
-	for (i = 0; i < count; i++)
+	for (i = 0; (CSA_uint32)i < count; i++)
 		add_to_todo_list(entry_list[i], t);
 	if (count <= 0)
 		XtSetSensitive(t->todo_list, False);
@@ -2215,7 +2215,7 @@ build_todo_view(ToDo *t, Glance glance, Boolean redisplay) {
 	**  previously.  This optimization saves the expensive creating
 	**  and destroying of all the widgets that make up the "list"
 	*/
-	for (cnt = 1; cnt <= entry_count; cnt++) {
+	for (cnt = 1; (CSA_uint32)cnt <= entry_count; cnt++) {
 		/*
 		**  If there isn't a TodoView object, we've reached the end
 		**  of the current list, so build another

@@ -290,7 +290,7 @@ dndTextTransferTargets(
 
 	foundCT = foundText = foundString = False;
 
-	for (ii = 0; ii < numExportTargets; ii++) {
+	for (ii = 0; (Cardinal)ii < numExportTargets; ii++) {
 		if (exportTargets[ii] == XA_COMPOUND_TEXT) {
 			foundCT = True;
 		} else if (exportTargets[ii] == XA_TEXT) {
@@ -400,7 +400,7 @@ dndTextTransferFinish(
 	DtDndContext *	dropData = dtDropInfo->dropData;
 	int		ii;
 
-	for (ii = 0; ii < dropData->numItems; ii++) {
+	for (ii = 0; (Cardinal)ii < dropData->numItems; ii++) {
 		XmStringFree(dropData->data.strings[ii]);
 	}
 	XtFree((char *)dropData->data.strings);

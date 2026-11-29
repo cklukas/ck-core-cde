@@ -703,7 +703,7 @@ _DtCmsGetCalAttrsByName(
 		return (CSA_E_INSUFFICIENT_MEMORY);
 
 	/* get attributes */
-	for (i = 0, j = 0; i < num_names; i++) {
+	for (i = 0, j = 0; (uint)i < num_names; i++) {
 		if (names[i].name == nullptr)
 			continue;
 

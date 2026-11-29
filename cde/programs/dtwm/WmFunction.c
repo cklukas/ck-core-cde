@@ -3390,7 +3390,7 @@ RefreshByClearing (Window win)
     if (status != 0)
     {
 	/* recurse for each child window */
-	for (i=0; i<nchildren; ++i) 
+	for (i=0; (unsigned int)i<nchildren; ++i) 
         {
 	    RefreshByClearing(winChildren[i]);
 	}

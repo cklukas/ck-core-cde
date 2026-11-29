@@ -1010,8 +1010,8 @@ WindowSystem::create_cursor (const char *filename)
   Pixmap cursor_bits, cursor_mask;
   Screen *screen = DefaultScreenOfDisplay (f_display);
   unsigned short c = ~0;
-  static XColor white = { 0,  c,  c,  c, DoRed | DoGreen | DoBlue };
-  static XColor black = { 0,  0,  0,  0, DoRed | DoGreen | DoBlue };
+  static XColor white = { 0,  c,  c,  c, DoRed | DoGreen | DoBlue, 0 };
+  static XColor black = { 0,  0,  0,  0, DoRed | DoGreen | DoBlue, 0 };
   int  hot_x = 0, hot_y = 0;
   int depth = 1, len;
   Boolean success;

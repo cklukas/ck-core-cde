@@ -1312,7 +1312,7 @@ Dtcm_appointment *allocate_appt_struct (Allocation_reason reason, int version, .
 	/*
 	 * Now loop through and set the names and initialize the attributes
 	 */
-	for (idx = 0; idx < appt->count; idx++) {
+	for (idx = 0; (CSA_uint32)idx < appt->count; idx++) {
 		api_idx = (int) (intptr_t) CmDataListGetData(api_ids, idx + 1);
 		appt->names[idx] = ckstrdup(_CSA_entry_attribute_names[api_idx]);
 		if (reason == appt_write)
@@ -1424,7 +1424,7 @@ allocate_cal_struct(Allocation_reason reason, int version, ...) {
 	/*
 	 * Now loop through and set the names and initialize the attributes
 	 */
-	for (idx = 0; idx < cal->count; idx++) {
+	for (idx = 0; (CSA_uint32)idx < cal->count; idx++) {
 		api_idx = (int) (intptr_t) CmDataListGetData(api_ids, idx + 1);
 		cal->names[idx] = ckstrdup(_CSA_calendar_attribute_names[api_idx]);
 		if (reason == appt_write)
@@ -1471,7 +1471,7 @@ scrub_cal_attr_list(Dtcm_calendar *cal) {
 
 	int	i;
 
-	for (i = 0; i < cal->count; i++) {
+	for (i = 0; (CSA_uint32)i < cal->count; i++) {
 		if (cal->attrs[i].value->type == CSA_VALUE_REMINDER) {
 			if ((cal->attrs[i].value->item.reminder_value->lead_time == nullptr) || 
 			     (cal->attrs[i].value->item.reminder_value->lead_time[0] == '\0')) {
@@ -1759,7 +1759,7 @@ free_appt_struct(Dtcm_appointment **appt) {
 		csa_free((*appt)->attrs);
 	else 
 		if ((*appt)->attrs) {
-			for (i = 0; i < (*appt)->count; i++) 
+			for (i = 0; (CSA_uint32)i < (*appt)->count; i++) 
 				free_attr(&((*appt)->attrs[i]));
 
 			free((*appt)->attrs);
@@ -1793,7 +1793,7 @@ free_cal_struct(Dtcm_calendar **cal) {
 		csa_free((*cal)->attrs);
 	else
 		if ((*cal)->attrs) {
-			for (i = 0; i < (*cal)->count; i++)
+			for (i = 0; (CSA_uint32)i < (*cal)->count; i++)
 				free_attr(&((*cal)->attrs[i]));
 			free((*cal)->attrs);
 		}
@@ -1830,7 +1830,7 @@ set_appt_links(Dtcm_appointment *appt) {
         appt->popup = nullptr;
 	appt->sequence_end_date = nullptr;
 
-	for (idx = 0; idx < appt->count; idx++) {
+	for (idx = 0; (CSA_uint32)idx < appt->count; idx++) {
 		idx_name = appt->attrs[idx].name;
 		if (!idx_name)
 			continue;
@@ -1886,7 +1886,7 @@ set_cal_links(Dtcm_calendar *cal) {
 	int	idx;
 	char	*idx_name;
 
-	for (idx = 0; idx < cal->count; idx++) {
+	for (idx = 0; (CSA_uint32)idx < cal->count; idx++) {
 		idx_name = cal->attrs[idx].name;
 		if (strcmp(idx_name, CSA_CAL_ATTR_CALENDAR_NAME) == 0)
 			cal->cal_name = &cal->attrs[idx];

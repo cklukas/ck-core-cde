@@ -210,8 +210,9 @@ int             process_char (UCHAR ch, char *bitstr)
 
     i = (int) ch;
     num_of_bits_in_code = *(code_length + i);
-    if ((MAX_NUM_BITS - total_num_chars * 8 - bit_pos) <
-	num_of_bits_in_code) {
+    if (num_of_bits_in_code > 0 &&
+	(MAX_NUM_BITS - total_num_chars * 8 - bit_pos) <
+	(unsigned long)num_of_bits_in_code) {
 	return NO_SPACE;
     }
     strcpy (temp_code, huff_code[i]);

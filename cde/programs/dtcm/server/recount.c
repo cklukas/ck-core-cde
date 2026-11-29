@@ -206,7 +206,7 @@ InitialEventsToExclude(
 		if (!nevent_days) return 0;
 
 		for (i = 0; i < nevent_days; i++) {
-			if (daytime[i].dt_day >= start_tm->tm_wday)
+			if ((int)daytime[i].dt_day >= start_tm->tm_wday)
 				return i;
 		}
 		return (nevent_days);
@@ -215,16 +215,16 @@ InitialEventsToExclude(
 		int	     i,
 			     ndays = 0;
 
-		for (i = 0; i < RE_MONTHLY(re)->md_nitems; i++) {
+		for (i = 0; (unsigned int)i < RE_MONTHLY(re)->md_nitems; i++) {
 			int 	j, k;
 			time_t	date;
 
 			for (j = 0; 
-			    j < RE_MONTHLY(re)->md_weektime[i].wdt_nweek; 
+			    (unsigned int)j < RE_MONTHLY(re)->md_weektime[i].wdt_nweek; 
 			    j++) {
 
 				for (k = 0; 
-				    k < RE_MONTHLY(re)->md_weektime[i].wdt_nday;
+				    (unsigned int)k < RE_MONTHLY(re)->md_weektime[i].wdt_nday;
 				    k++) { 
 
 					date = WeekNumberToDay(start_time,
@@ -243,8 +243,8 @@ InitialEventsToExclude(
 
 		if (!RE_MONTHLY(re)->md_nitems) return 0;
 
-		for (i = 0; i < RE_MONTHLY(re)->md_nitems; i++) {
-			if (RE_MONTHLY(re)->md_days[i] >= start_tm->tm_mday)
+		for (i = 0; (unsigned int)i < RE_MONTHLY(re)->md_nitems; i++) {
+			if ((int)RE_MONTHLY(re)->md_days[i] >= start_tm->tm_mday)
 				return i;
 		}
 		return (RE_MONTHLY(re)->md_nitems);
@@ -253,8 +253,8 @@ InitialEventsToExclude(
 
 		if (!RE_YEARLY(re)->yd_nitems) return 0;
 
-		for (i = 0; i < RE_YEARLY(re)->yd_nitems; i++) {
-			if (RE_YEARLY(re)->yd_items[i] >= (start_tm->tm_mon +1))
+		for (i = 0; (unsigned int)i < RE_YEARLY(re)->yd_nitems; i++) {
+			if ((int)RE_YEARLY(re)->yd_items[i] >= (start_tm->tm_mon +1))
 				return i;
 		}
 		return (RE_YEARLY(re)->yd_nitems);
@@ -263,8 +263,8 @@ InitialEventsToExclude(
 
 		if (!RE_YEARLY(re)->yd_nitems) return 0;
 
-		for (i = 0; i < RE_YEARLY(re)->yd_nitems; i++) {
-			if (RE_YEARLY(re)->yd_items[i] >= 
+		for (i = 0; (unsigned int)i < RE_YEARLY(re)->yd_nitems; i++) {
+			if ((int)RE_YEARLY(re)->yd_items[i] >= 
 							(start_tm->tm_yday + 1))
 				return i;
 		}
@@ -287,11 +287,11 @@ EventsPerMonth(
 	int		 nevents = 1,
 			 i;
 
-	for (i = 0, nevents = 0; i < RE_MONTHLY(re)->md_nitems; i++) {
+	for (i = 0, nevents = 0; (unsigned int)i < RE_MONTHLY(re)->md_nitems; i++) {
 		int j;
 
 		/* If 5+ or 5- is used, we must compute count by brute force */
-		for (j = 0; j < RE_MONTHLY(re)->md_weektime[i].wdt_nweek; j++) {
+		for (j = 0; (unsigned int)j < RE_MONTHLY(re)->md_weektime[i].wdt_nweek; j++) {
 			if ((RE_MONTHLY(re)->md_weektime[i].wdt_week[j] == 
 								       WK_F5) ||
 			    (RE_MONTHLY(re)->md_weektime[i].wdt_week[j] == 

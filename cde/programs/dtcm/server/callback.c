@@ -447,7 +447,7 @@ _DtCmsDoUpdateCalAttrsCallback(
 	if (num_attrs > 0 &&
 	    (cdata.names = (char **)calloc(num_attrs, sizeof(char *))))
 	{
-		for (i = 0; i < num_attrs; i++)
+		for (i = 0; (uint)i < num_attrs; i++)
 			cdata.names[i] = attrs[i].name.name;
 	} else {
 		cdata.num_names = 0;
@@ -613,7 +613,7 @@ _DtCmsDoCallback(
 		 * registration name entry matches the caller's. [Nanno]
 		 */
 
-		if (version != ptr->versnum ||
+		if ((u_long)version != ptr->versnum ||
 		    (type && !(type & ptr->types)) ||
 		    ((strcmp(source, ptr->client) == 0) &&
 		    ((pid == ptr->pid) || (pid == -1 ) || (ptr->pid == -1)))) {

@@ -287,7 +287,7 @@ GetOLDecorFlags(
 	 * We only look for the ones we might be interested in.
 	 * Several OL decoration types are ignored.
 	 */
-	for (i = 0; i < nitems; i++) {
+	for (i = 0; (unsigned long)i < nitems; i++) {
 		if (pAtoms[i] == wmGD.xa_OL_DECOR_RESIZE)
 			*pDecor |= OLDecorResizable;
 		else if (pAtoms[i] == wmGD.xa_OL_DECOR_HEADER)

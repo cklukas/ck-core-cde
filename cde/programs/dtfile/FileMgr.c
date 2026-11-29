@@ -1222,7 +1222,7 @@ ShelfRowDragEH(
       ShelfItemData *item_data = nullptr;
       Widget child = nullptr;
 
-      if (bev->button == bMenuButton)
+      if ((int)bev->button == bMenuButton)
          return;
 
       if (bev->button == Button1 || bev->button == Button2)
@@ -1277,7 +1277,7 @@ ShelfRowDragEH(
    {
       XButtonEvent *bev = (XButtonEvent *)event;
       if (shelf_drag_candidate != nullptr &&
-          bev->button == shelf_drag_candidate->drag_button)
+          (int)bev->button == shelf_drag_candidate->drag_button)
       {
          shelf_drag_candidate->drag_possible = False;
          shelf_drag_candidate->drag_button = 0;
@@ -5074,7 +5074,7 @@ ShelfItemCallback(
    if (reason == XmCR_DRAG && event && event->type == ButtonPress)
    {
       XButtonEvent *button_event = (XButtonEvent *) event;
-      if (button_event->button == bMenuButton)
+      if ((int)button_event->button == bMenuButton)
          reason = XmCR_POPUP;
    }
 
@@ -5167,7 +5167,7 @@ ShelfRowButtonEH(
    if (event == nullptr || event->type != ButtonRelease)
       return;
 
-   if (bev->button != bMenuButton)
+   if ((int)bev->button != bMenuButton)
       return;
 
    XtVaGetValues(w,
@@ -5468,7 +5468,7 @@ ShelfDragFinishCB(
    if (cb->sourceIcon)
       XtDestroyWidget(cb->sourceIcon);
 
-   for (i = 0; i < cb->dragData->numItems; i++)
+   for (i = 0; (Cardinal)i < cb->dragData->numItems; i++)
    {
       XtFree(cb->dragData->data.files[i]);
       cb->dragData->data.files[i] = nullptr;

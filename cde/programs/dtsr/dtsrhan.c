@@ -320,7 +320,7 @@ int             validate_id (char *s)
     if (!isalpha (s[0])) {
 	return FALSE;
     }
-    for (i = 1; i < strlen (s); i++)
+    for (i = 1; (size_t)i < strlen (s); i++)
 	if (!isalnum (s[i]) && s[i] != '_') {
 	    return FALSE;
 	}
@@ -379,7 +379,7 @@ int             is_time (char *orig)
     /* copy original string to temp buffer, so we can manipulate */
     s = (char *) calloc(strlen (orig) +5, sizeof (char));
     strcpy (s, orig);
-    for (i = 0; i < strlen (s); i++)
+    for (i = 0; (size_t)i < strlen (s); i++)
 	s[i] = tolower (s[i]);
 
     if (strcmp (s, "time") == 0)
@@ -400,7 +400,7 @@ int             is_count (char *orig)
     /* copy original string to temp buffer, so we can manipulate */
     s = (char *) calloc(strlen(orig) +5, sizeof(char));
     strcpy (s, orig);
-    for (i = 0; i < strlen (s); i++)
+    for (i = 0; (size_t)i < strlen (s); i++)
 	s[i] = tolower (s[i]);
 
     if (strcmp (s, "count") == 0)
@@ -484,7 +484,7 @@ char           *my_strtok (char *s1, const char *s2)
 int             is_blank (char *s)
 {
     int             i;
-    for (i = 0; i < strlen (s); i++)
+    for (i = 0; (size_t)i < strlen (s); i++)
 	if (!isspace (s[i]))
 	    return 0;
     return 1;
@@ -502,7 +502,7 @@ int             token (char *s)
         return UNKNOWN;
 
     /*-- make token all lowercase --*/
-    for (i = 0; i < strlen (s); i++)
+    for (i = 0; (size_t)i < strlen (s); i++)
 	s[i] = tolower (s[i]);
 
     if (!strcmp (s, "line"))
@@ -850,7 +850,7 @@ void            process_profile (void)
 		if (tok == nullptr)
 		    goto BAD_DELIM_VAL;
 		/* convert tok to lowercase */
-		for (i = 0; i < strlen (tok); i++)
+		for (i = 0; (size_t)i < strlen (tok); i++)
 		    tok[i] = tolower (tok[i]);
 		if (!strcmp (tok, "top")) {
 		    top_defined = TRUE;
@@ -1117,7 +1117,7 @@ BAD_DELIM_VAL:
 		tok = my_strtok ('\0', del_string);
 		if (tok == nullptr)
 		    goto BAD_IMAGE;
-		for (i = 0; i < strlen (tok); i++)
+		for (i = 0; (size_t)i < strlen (tok); i++)
 		    tok[i] = tolower (tok[i]);
 		if (strcmp (tok, CATGETS(dtsearch_catd, MS_chandel, 34,"all")) == 0)
 		    imagemode = INCLUDE;
@@ -1138,7 +1138,7 @@ BAD_IMAGE:
 		tok = my_strtok ('\0', del_string);
 		if (tok == nullptr)
 		    goto BAD_TEXT;
-		for (i = 0; i < strlen (tok); i++)
+		for (i = 0; (size_t)i < strlen (tok); i++)
 		    tok[i] = tolower ((unsigned char)tok[i]);
 		if (strcmp (tok, "all") == 0)
 		    textmode = INCLUDE;
@@ -1279,7 +1279,7 @@ BAD_TEXT:
 		tok = my_strtok ('\0', del_string);
 		if (tok == nullptr)
 		    goto BAD_DISCARD;
-		for (i = 0; i < strlen (tok); i++)
+		for (i = 0; (size_t)i < strlen (tok); i++)
 		    tok[i] = toupper (tok[i]);
 		if (!strcmp (tok, "TRUE"))
 		    discard = TRUE;
@@ -1298,7 +1298,7 @@ BAD_DISCARD:
 		tok = my_strtok ('\0', del_string);
 		if (tok == nullptr)
 		    goto BAD_DELBLANKLINES;
-		for (i = 0; i < strlen (tok); i++)
+		for (i = 0; (size_t)i < strlen (tok); i++)
 		    tok[i] = toupper (tok[i]);
 		if (!strcmp (tok, "TRUE"))
 		    del_blanklines = TRUE;
@@ -1633,7 +1633,7 @@ void            write_record (void)
 	    strcat (value, abst->field->value);
 	    abst = abst->next;
 	}
-	for (i = 0; i < strlen (value); i++)
+	for (i = 0; (size_t)i < strlen (value); i++)
 	    if (value[i] == '\n')
 		value[i] = ' ';
     }
@@ -1663,7 +1663,7 @@ void            write_record (void)
 	 * and any extras might freak out something that wants
 	 * a control-l as a delimeter.
 	 */
-	for (i = 0; i < strlen (record->text); i++)
+	for (i = 0; (size_t)i < strlen (record->text); i++)
 	    if (record->text[i] == CNTRL_L)
 		record->text[i] = ' ';
 
@@ -1682,7 +1682,7 @@ void            write_record (void)
 		|| (lvalue == INCLUDE)) {
 	    /* trim to fit in screen */
 	    strcpy (buffer, record->text);
-	    if (strlen (buffer) > screen_width) {
+	    if (screen_width >= 0 && strlen (buffer) > (size_t)screen_width) {
 		buffer[screen_width] = '\n';
 		buffer[screen_width + 1] = 0;
 	    }
@@ -1811,14 +1811,14 @@ void	process_record (void)
 			for (dummy = 0;
 			     (!isspace ((record->text +
 				(field_current->offset - 1))[dummy]))
-				&&  dummy < sizeof(value);
+				&&  (size_t)dummy < sizeof(value);
 			     dummy++
 			     )
 				value[dummy] = (record->text +
 				    (field_current->offset - 1))[dummy];
 		    else {
-			i = (field_current->defined_length < sizeof(value))?
-			    field_current->defined_length : sizeof(value)-1;
+			i = (field_current->defined_length >= 0 && (size_t)field_current->defined_length < sizeof(value))?
+			    field_current->defined_length : (int)(sizeof(value)-1);
 			strncpy (value,
 			    record->text + (field_current->offset - 1),
 			    i);
@@ -1838,14 +1838,14 @@ void	process_record (void)
 			    for (dummy = 0;
 				 (!isspace ((pos +
 				    (field_current->offset - 1))[dummy]))
-				    &&  dummy < sizeof(value);
+				    &&  (size_t)dummy < sizeof(value);
 				 dummy++
 				 )
 				    value[dummy] = (pos +
 					(field_current->offset - 1))[dummy];
 			else {
-			    i = (field_current->defined_length<sizeof(value))?
-				field_current->defined_length : sizeof(value)-1;
+			    i = (field_current->defined_length >= 0 && (size_t)field_current->defined_length < sizeof(value))?
+				field_current->defined_length : (int)(sizeof(value)-1);
 			    strncpy (value,
 				pos + (field_current->offset - 1),
 				i);
@@ -1854,7 +1854,7 @@ void	process_record (void)
 		} /* end else where pattern str not empty */
 
 		/* strip \n's out of value */
-		for (i = 0; i < strlen (value); i++)
+		for (i = 0; (size_t)i < strlen (value); i++)
 		    if (value[i] == '\n')
 			value[i] = 0;
 		if (field_current->constant == FALSE) {
@@ -2037,7 +2037,7 @@ int             new_rec (char *buffer)
 int             is_whitespace (char *s)
 {
     int             i;
-    for (i = 0; i < strlen (s); i++)
+    for (i = 0; (size_t)i < strlen (s); i++)
 	if (!isspace (s[i]) || s[i] == 12)
 	    return FALSE;
     return TRUE;

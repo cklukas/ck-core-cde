@@ -77,6 +77,7 @@ AC_DEFUN([CK_HARDENING_INIT],
    _CK_HARDENING_FLAG([-Werror=implicit-fallthrough], [ck_hardening_flags])
    _CK_HARDENING_FLAG([-Werror=misleading-indentation], [ck_hardening_flags])
    _CK_HARDENING_FLAG([-Werror=cast-function-type], [ck_hardening_flags])
+   _CK_HARDENING_FLAG([-Wno-cast-function-type-strict], [ck_hardening_flags])
    _CK_HARDENING_FLAG([-Werror=sign-compare], [CK_HARDENING_PHASE2_FLAGS])
    _CK_HARDENING_FLAG([-Werror=missing-field-initializers], [CK_HARDENING_PHASE2_FLAGS])
    _CK_HARDENING_FLAG([-fstack-protector-strong], [ck_hardening_flags])

@@ -424,7 +424,7 @@ RFCEnvelope::setHeader(DtMailEnv & error,
     // Clean up the existing value if need be.
     //
     if (hdr->value_start) {
-      if ( (strlen(val) != hdr->value_len)
+      if ( (hdr->value_len < 0 || strlen(val) != (size_t)hdr->value_len)
 	|| (strncmp(hdr->value_start, val, hdr->value_len)!=0) )	// has value changed??
 	  _dirty = 1;				// yes: header dirty
 	if (hdr->alloc_mask & VALUE_MASK) {
@@ -817,7 +817,7 @@ RFCEnvelope::makeValue(DtMailEnv & error,
 DtMailBoolean
 RFCEnvelope::matchName(const ParsedHeader & hdr, const char * name)
 {
-    if (hdr.name_len != strlen(name)) {
+    if (hdr.name_len < 0 || (size_t)hdr.name_len != strlen(name)) {
 	return(DTM_FALSE);
     }
 

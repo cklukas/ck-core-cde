@@ -282,7 +282,7 @@ printf_setval(GenCodeInfo genCodeInfo, ABObj obj, ...)
 #if defined(__linux__) || defined(CSRG_BASED)
 /* Define va_list in <va_list.h> as structure of char ** and int
  * Sun define va_list as void * */
-    va_list             paramList = { 0, 0 };
+    va_list             paramList = { 0 };
 #else
     va_list             paramList = nullptr;
 #endif /* linux */

@@ -1408,7 +1408,7 @@ IconCallback(
    fileViewData = (FileViewData *) clientData;
    event = (XButtonEvent *) callback->event;
 
-   if (callback->reason == XmCR_DRAG && event->button == bMenuButton)
+   if (callback->reason == XmCR_DRAG && (int)event->button == bMenuButton)
       callback->reason = XmCR_POPUP;
 
    if(callback->reason != XmCR_UNHIGHLIGHT)
@@ -2265,7 +2265,7 @@ DragFinishCB(Widget w, XtPointer client, XtPointer call)
 
    DPRINTF (("DragFinishCB: Number of items being freed are %d\n",
               cb->dragData->numItems));
-   for (i = 0; i < cb->dragData->numItems; i++) {
+   for (i = 0; (Cardinal)i < cb->dragData->numItems; i++) {
 
       DPRINTF(("DragFinishCB: Freeing %s\n", cb->dragData->data.files[i]));
       XtFree(cb->dragData->data.files[i]);
@@ -2609,7 +2609,7 @@ InputInGadget (
       simpleCheck = True;
    }
 
-   for (i = 0; i < cw->composite.num_children; i++)
+   for (i = 0; (Cardinal)i < cw->composite.num_children; i++)
    {
       widget = cw->composite.children[i];
 
@@ -3883,7 +3883,7 @@ UnpostTextField (
 
    file_mgr_rec = (FileMgrRec *)file_mgr_data->file_mgr_rec;
    file_window = (XmManagerWidget) file_mgr_rec->file_window;
-   for (i = 0; i < file_window->composite.num_children; i++)
+   for (i = 0; (Cardinal)i < file_window->composite.num_children; i++)
    {
       if (XmIsTextField(file_window->composite.children[i]) &&
           !file_window->composite.children[i]->core.being_destroyed)
@@ -4277,7 +4277,7 @@ RepositionUpInStack (
                   (((FileMgrRec *)file_mgr_data->file_mgr_rec)->file_window);
 
    /* Find the affect child */
-   for (i = 0; (i < file_window->composite.num_children) &&
+   for (i = 0; ((Cardinal)i < file_window->composite.num_children) &&
        (file_window->composite.children[i] != savePtr->file_view_data->widget);
        i++);
 
@@ -4404,7 +4404,7 @@ OrderChildrenList (
    }
 
    /* All the rest get put at the end of the children's list */
-   for (i = 0; i < file_window->composite.num_children; i++)
+   for (i = 0; (Cardinal)i < file_window->composite.num_children; i++)
    {
       for (j = 0; j < num_managed; j++)
       {
@@ -4827,7 +4827,7 @@ FmPopup (
          XtUnmanageChild(fileMgrPopup.action_separator);
 
          action_pane = (XmManagerWidget) fileMgrPopup.menu;
-         for(i=num_of_children; i<action_pane->composite.num_children; i++)
+         for(i=num_of_children; (Cardinal)i<action_pane->composite.num_children; i++)
             XtUnmanageChild(action_pane->composite.children[i]);
       }
       else
@@ -4905,7 +4905,7 @@ FmPopup (
                                   fileViewData->file_data->physical_type);
 
             /* align actions portion of the popup menu */
-            for(i=num_of_children; i<action_pane->composite.num_children; i++)
+            for(i=num_of_children; (Cardinal)i<action_pane->composite.num_children; i++)
               XtSetValues(action_pane->composite.children[i], args, 1);
          }
          else
@@ -4923,7 +4923,7 @@ FmPopup (
             /* unmanage the action portion of the popup menu */
             XtUnmanageChild(fileMgrPopup.action_separator);
 
-            for(i=num_of_children; i<action_pane->composite.num_children; i++)
+            for(i=num_of_children; (Cardinal)i<action_pane->composite.num_children; i++)
                XtUnmanageChild(action_pane->composite.children[i]);
          }
       }
@@ -4996,7 +4996,7 @@ FmPopup (
          XtUnmanageChild(fileMgrPopup.action_separator);
 
          action_pane = (XmManagerWidget) fileMgrPopup.menu;
-         for(i=num_of_children; i<action_pane->composite.num_children; i++)
+         for(i=num_of_children; (Cardinal)i<action_pane->composite.num_children; i++)
             XtUnmanageChild(action_pane->composite.children[i]);
       }
       else
@@ -5094,7 +5094,7 @@ FmPopup (
            XtUnmanageChild(fileMgrPopup.action_separator);
            action_pane = (XmManagerWidget) fileMgrPopup.menu;
            for(i = num_of_children;
-               i < action_pane->composite.num_children;
+               (Cardinal)i < action_pane->composite.num_children;
                i++)
              XtUnmanageChild(action_pane->composite.children[i]);
          }
@@ -5271,7 +5271,7 @@ FmPopup (
             /* align actions */
             action_pane = (XmManagerWidget) fileMgrPopup.menu;
             XtSetArg(args[0], XmNmarginLeft, 0);
-            for(i = num_of_children; i < action_pane->composite.num_children; i++)
+            for(i = num_of_children; (Cardinal)i < action_pane->composite.num_children; i++)
               XtSetValues(action_pane->composite.children[i], args, 1);
          }
       }
@@ -6704,9 +6704,9 @@ CreateTreeIcons(Widget w)
       }
       else
       {
-         if (width > TreeBtnWd[i])
+         if ((int)width > TreeBtnWd[i])
            TreeBtnWd[i] = width;
-         if (height > TreeBtnHt[i])
+         if ((int)height > TreeBtnHt[i])
            TreeBtnHt[i] = height;
       }
     }
@@ -7644,7 +7644,7 @@ do_this_entry:
           */
          if (file_view_data == file_mgr_data->renaming)
          {
-            for (i = 0; i < file_window->composite.num_children; i++)
+            for (i = 0; (Cardinal)i < file_window->composite.num_children; i++)
             {
                child = file_window->composite.children[i];
                if (XmIsTextField(child))
@@ -9035,7 +9035,7 @@ LayoutDesktopIcons (
       if (!file_mgr_data->object_positions[i]->in_use)
       {
          /* If this object had a text field, delete it */
-         for (k = 0; k < file_window->composite.num_children; k++)
+         for (k = 0; (Cardinal)k < file_window->composite.num_children; k++)
          {
             if (XmIsTextField(file_window->composite.children[k]) &&
                 !file_window->composite.children[k]->core.being_destroyed)
@@ -9624,7 +9624,7 @@ RepositionIcons (
             newEntry = False;
 
             /* If this object has a text field, then move it also */
-            for (l = 0; l < file_window->composite.num_children; l++)
+            for (l = 0; (Cardinal)l < file_window->composite.num_children; l++)
             {
                if (XmIsTextField(file_window->composite.children[l]) &&
                    !file_window->composite.children[l]->core.being_destroyed)

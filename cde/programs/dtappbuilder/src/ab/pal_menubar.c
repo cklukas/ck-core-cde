@@ -183,7 +183,7 @@ menubar_initialize(
     cascades[0] = CATGETS(Dtb_project_catd, 6, 20, "File");
     cascades[1] = CATGETS(Dtb_project_catd, 6, 21, "Edit");
     cascades[2] = CATGETS(Dtb_project_catd, 6, 25, "Help");
-    for (i=0; i < XtNumber(cascades); i++)
+    for (i=0; (Cardinal)i < XtNumber(cascades); i++)
     {
         iobj = obj_create(AB_TYPE_ITEM, nullptr);
 	obj_set_subtype(iobj, AB_ITEM_FOR_MENUBAR);

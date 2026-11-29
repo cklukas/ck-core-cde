@@ -149,7 +149,7 @@ Boolean
 _DtEmptyString(
         String str )
 {
-   if ((str == nullptr)||(strlen(str) == 0)||(strlen(str) == DtStrspn(str, " ")))
+   if ((str == nullptr)||(strlen(str) == 0)||(strlen(str) == (size_t)DtStrspn(str, " ")))
       return(True);
 
    return(False);
@@ -279,7 +279,7 @@ _DtActFieldBitLookup(char *name)
 	if ( !np )
 		return 0;
 
-	for ( j = 0; j < NUM_FIELD_NAMES; j++ )
+	for ( j = 0; (size_t)j < NUM_FIELD_NAMES; j++ )
 		if ( !strcmp(_DtActNamesAndBits[j].name,np) )
 			break;	/* found matching field name */
 
@@ -303,8 +303,8 @@ _DtActFieldNameLookup(long bitmask)
 	if ( !bitmask )
 		return nullptr;
 
-	for ( j = 0; j < NUM_FIELD_NAMES; j++ )
-		if ( _DtActNamesAndBits[j].bit == bitmask )
+	for ( j = 0; (size_t)j < NUM_FIELD_NAMES; j++ )
+		if ( _DtActNamesAndBits[j].bit == (unsigned long)bitmask )
 			break;	/* found matching field name */
 
 	return _DtActNamesAndBits[j].name;

@@ -307,7 +307,7 @@ _DtCmsLookupEntriesByKey(
 	cms_get_entry_attr_res_item	*eptr, *head;
 	int				i;
 
-	for (i = 0, head = nullptr; i < num_keys; i++) {
+	for (i = 0, head = nullptr; (uint)i < num_keys; i++) {
 		if ((stat = _DtCmsGetEntryAttrByKey(cal, user, access, keys[i],
 		    num_names, names, nullptr, &eptr)) == CSA_SUCCESS) {
 			eptr->next = head;
@@ -589,7 +589,7 @@ _GetEntryAttrsByName(
 	 * so that caller knows which one does not
 	 * have value and which one does not even exist
 	 */
-	for (i = 0; i < num_names && stat == CSA_SUCCESS; i++) {
+	for (i = 0; (uint)i < num_names && stat == CSA_SUCCESS; i++) {
 		if (names[i].name == nullptr)
 			continue;
 
@@ -634,7 +634,7 @@ _GetAllEntryAttrs(
 		return (CSA_E_INSUFFICIENT_MEMORY);
 
 	/* first element is not used */
-	for (i = 1, j = 0; i <= entry->num_attrs && stat == CSA_SUCCESS; i++) {
+	for (i = 1, j = 0; (u_int)i <= entry->num_attrs && stat == CSA_SUCCESS; i++) {
 		if (entry->attrs[i].value) {
 			if ((stat = _DtCm_copy_cms_attribute(&attrs[j],
 			    &entry->attrs[i], B_TRUE))

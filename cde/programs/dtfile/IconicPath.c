@@ -392,7 +392,8 @@ static XmBaseClassExtRec baseClassExtRec = {
     0,                                  /* num_ext_resources    */
     FALSE,                              /* use_sub_resources    */
     WidgetNavigable,                    /* widgetNavigable      */
-    nullptr                                /* focusChange          */
+    nullptr,                               /* focusChange          */
+    nullptr                                /* wrapperData          */
 };
 
 externaldef( dticonicpathclassrec) DtIconicPathClassRec dtIconicPathClassRec =
@@ -1905,7 +1906,7 @@ IconicPathButtonPressHandler(
       return;
 
    be = (XButtonEvent *)event;
-   if (be->button != bMenuButton)
+   if ((int)be->button != bMenuButton)
       return;
 
    child = XmObjectAtPoint((Widget)ip, (Position)be->x, (Position)be->y);

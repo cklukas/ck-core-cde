@@ -77,7 +77,7 @@ _SHXbuf::append(int const ch, char flag)
 	// multibyte char
 	long sz = buf.size();
 
-	for (int i=0; i<MB_CUR_MAX; i++) flags[sz+i] = flag;
+	for (size_t i=0; i<MB_CUR_MAX; i++) flags[sz+i] = flag;
 	buf.reset(sz + MB_CUR_MAX);
 	char *cp = &buf.elt(sz);
 	WCHAR(ch, cp);

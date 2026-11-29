@@ -166,11 +166,12 @@ _DtAllocBuffer(
     if (buff) {
 	b->buff = (char*) *buff;
     } else {
-	b->buff = (char *)malloc(INIT_BUFFER_SIZE*sizeof(char));
-	if (b->buff == nullptr) {
+	char *buf = (char *)malloc(INIT_BUFFER_SIZE*sizeof(char));
+	if (buf == nullptr) {
 	    free(b);
 	    return nullptr;
 	}
+	b->buff = buf;
     }
     b->used = buff && *buff ? strlen(*buff) : 0;
     b->freebuff = buff ? False : True;
@@ -212,16 +213,18 @@ static Entries *
 _DtAllocEntries( void )
 {
     Entries *e = (Entries *)malloc(sizeof(Entries));
+    Entry *entries;
 
     if (e == nullptr)
 	return nullptr;
-    e->room = INIT_ENTRY_SIZE;
-    e->used = 0;
-    e->entry = (Entry *)calloc(INIT_ENTRY_SIZE, sizeof(Entry));
-    if (e->entry == nullptr) {
+    entries = (Entry *)calloc(INIT_ENTRY_SIZE, sizeof(Entry));
+    if (entries == nullptr) {
 	free(e);
 	return nullptr;
     }
+    e->room = INIT_ENTRY_SIZE;
+    e->used = 0;
+    e->entry = entries;
     return(e);
 }
 

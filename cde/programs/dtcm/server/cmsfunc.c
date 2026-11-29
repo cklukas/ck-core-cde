@@ -1280,7 +1280,7 @@ _DtCmsCreateCallog(char *user, cms_create_args *args, _DtCmsCalendar **newcal)
 	}
 
 	/* we don't use the values specified by client */
-	for (i = 0; i < args->num_attrs; i++) {
+	for (i = 0; (u_int)i < args->num_attrs; i++) {
 		if (strcmp(args->attrs[i].name.name,
 		    CSA_CAL_ATTR_CALENDAR_NAME) == 0) {
 			nidx = i;
@@ -1414,7 +1414,7 @@ _free_char_array(uint num_elem, char **ptr)
 	if (num_elem == 0)
 		return;
 
-	for (i = 0; i < num_elem; i++) {
+	for (i = 0; (uint)i < num_elem; i++) {
 		if (ptr[i])
 			free(ptr[i]);
 		else

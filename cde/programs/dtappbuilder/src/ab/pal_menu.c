@@ -219,7 +219,7 @@ menu_initialize(
     /* Add initial items to Choice */
     items[0] = CATGETS(Dtb_project_catd,   6, 136, "Item1");
     items[1] = CATGETS(Dtb_project_catd, 100, 259, "Item2");
-    for (i=0; i < XtNumber(items); i++)
+    for (i=0; (Cardinal)i < XtNumber(items); i++)
     {
         iobj = obj_create(AB_TYPE_ITEM, nullptr);
         obj_append_child(obj, iobj);

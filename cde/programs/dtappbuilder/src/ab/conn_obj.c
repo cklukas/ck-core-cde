@@ -947,13 +947,13 @@ connP_make_conn_string(
     if (si < 0)
 	return(conn_string);
 
-    for (i = 0; i < ConnP_conn_objs[si].num_whens; i++)
+    for (i = 0; (Cardinal)i < ConnP_conn_objs[si].num_whens; i++)
 	if (ConnP_conn_objs[si].when_list[i] == action_info->when)
 	{
 	    strcat(conn_string, get_when_label(action_info->when));
 	    break;
 	}
-    if (i == ConnP_conn_objs[si].num_whens)
+    if ((Cardinal)i == ConnP_conn_objs[si].num_whens)
     {
 	strcat(conn_string, unknown_str);
     }
@@ -980,7 +980,7 @@ connP_make_conn_string(
 	    if (ti < 0)
 		return("");
 
-	    for (i = 0; i < ConnP_conn_objs[ti].num_actions; i++)
+	    for (i = 0; (Cardinal)i < ConnP_conn_objs[ti].num_actions; i++)
 		if (ConnP_conn_objs[ti].action_list[i] ==
 			    action_info->func_value.builtin)
 	    {
@@ -988,7 +988,7 @@ connP_make_conn_string(
 			get_stdact_label(action_info->func_value.builtin));
 		break;
 	    }
-	    if (i == ConnP_conn_objs[ti].num_actions)
+	    if ((Cardinal)i == ConnP_conn_objs[ti].num_actions)
 	    {
 		strcat(conn_string, unknown_str);
 	    }

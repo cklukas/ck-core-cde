@@ -775,7 +775,7 @@ append_intermediate_res_file(
 static STRING
 get_name_for_comment(ABObj obj, STRING buf, int bufSize)
 {
-    assert(bufSize >= util_strlen(obj_get_name(obj)) + 20);
+    assert(bufSize >= 0 && (size_t)bufSize >= util_strlen(obj_get_name(obj)) + 20);
     assert(obj_is_project(obj) || obj_is_module(obj));
     assert(obj_get_name(obj) != nullptr);
 

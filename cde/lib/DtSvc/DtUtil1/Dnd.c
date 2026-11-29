@@ -303,7 +303,7 @@ _DtDndTransferAdd(
 
 	jj = transferInfo->numTransferTargets;
 
-	for (ii = 0; ii < numTransferTargets; ii++) {
+	for (ii = 0; (Cardinal)ii < numTransferTargets; ii++) {
 		transferEntries[ii].target	= transferTargets[ii];
 		transferEntries[ii].client_data	= (XtPointer)dtDropInfo;
 

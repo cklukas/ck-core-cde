@@ -1776,7 +1776,7 @@ INVALID_FZK_FORMAT:
 	"  %s, parsed %lu words.\n"),
 	aa_argv0, (unsigned long)(elapsed / 60L), (unsigned long)(elapsed % 60L),
 	(unsigned long)record_count, buf, (unsigned long)num_of_diff_words);
-    if (record_count > batch_size) {
+    if (batch_size >= 0 && record_count > (unsigned long)batch_size) {
 	printf (CATGETS(dtsearch_catd, MS_cborodin, 33,
 	    "\n%s Number of incoming records exceeded %d.\n"
 	    "  This will usually result in 'Out of Paging Space' "

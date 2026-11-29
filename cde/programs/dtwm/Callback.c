@@ -1594,7 +1594,7 @@ PushCB (Widget    w,
                      panel.busy_cursor);
 
       for (i = 0, pWid = M_PopupList (panel.shell);
-           i < M_NumPopups (panel.shell); i++)
+           (Cardinal)i < M_NumPopups (panel.shell); i++)
          XDefineCursor (XtDisplay (panel.shell), XtWindow (pWid[i]),
                         panel.busy_cursor);
       
@@ -1604,7 +1604,7 @@ PushCB (Widget    w,
       XUndefineCursor (XtDisplay (panel.shell), XtWindow (panel.shell));
 
       for (i = 0, pWid = M_PopupList (panel.shell);
-           i < M_NumPopups (panel.shell); i++)
+           (Cardinal)i < M_NumPopups (panel.shell); i++)
          XUndefineCursor (XtDisplay (panel.shell), XtWindow (pWid[i]));
       
    }

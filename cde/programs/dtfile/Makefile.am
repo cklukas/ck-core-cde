@@ -99,6 +99,7 @@ dist_config_DATA = dtfile.config
 
 dist_bin_SCRIPTS = dtfile_error dterror.ds
 
+dtfile_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
 dtfile_CPPFLAGS = -I./dtcopy -I$(srcdir)/dtcopy \
 		-DSHAPE -D_ILS_MACROS -DSUN_PERF \
 		-DCDE_INSTALLATION_TOP=\"$(CDE_INSTALLATION_TOP)\" \

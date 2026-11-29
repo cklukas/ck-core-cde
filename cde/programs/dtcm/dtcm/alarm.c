@@ -329,7 +329,7 @@ reminder_driver(XtPointer client_data, XtIntervalId *interval_id) {
 	_csa_iso8601_to_tick(c->view->next_alarm[0].run_time, &run_tick);
 	if (now() >= run_tick) {
 
-		for (i = 0; i < c->view->next_alarm_count; i++) {
+		for (i = 0; (CSA_uint32)i < c->view->next_alarm_count; i++) {
 			if (strcmp(c->view->next_alarm[i].attribute_name, CSA_ENTRY_ATTR_AUDIO_REMINDER)==0) 
 				ring_it(client_data, interval_id);
 			else if (strcmp(c->view->next_alarm[i].attribute_name, CSA_ENTRY_ATTR_FLASHING_REMINDER)==0) 

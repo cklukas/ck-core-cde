@@ -1,4 +1,36 @@
 2026-11-29
+- Complete CK Core CDE Hardening Ratchet Phase 3, first-party `cppcheck`
+  error burndown to 0, full-desktop ASan+UBSan live Wayland smoke qualification,
+  and advance CK Core Motif pin to `d4ada18740ae`:
+  - **Phase 3 `-Werror=sign-compare -Werror=missing-field-initializers` ratchet**:
+    Eliminated `-Wsign-compare` and `-Wmissing-field-initializers` across all
+    13 remaining large C++ and legacy modules (`programs/dtappbuilder` + `abmf`
+    codegen templates, `programs/dtmail`, `programs/dtcm`, `programs/dtfile`,
+    `programs/dthelp` first-party `dthelpview`/`dthelpgen`/`dthelpprint`,
+    `lib/DtSvc`, `programs/dtwm`, `programs/dtsr`, `programs/ttsnoop`,
+    `programs/dtprintinfo`, `lib/DtSearch`, `programs/dtksh`, and
+    `programs/dtinfo`), wired `$(CK_HARDENING_PHASE2_FLAGS)` into their
+    `Makefile.am`s, and verified on both GCC and Clang (adding
+    `-Wno-cast-function-type-strict` probe in `cde/m4/ck_hardening.m4` for
+    Clang 19+/21+ TIRPC compatibility).
+  - **First-party `cppcheck` error burndown to 0**: Resolved all 10 remaining
+    first-party `cppcheck` errors across `lib/DtSvc` (`MsgLog.c` `va_start` and
+    `ftruncate` checks, `CmdMain.c`/`DbReader.c`/`DtHash.c`/`DtsDb.c`/
+    `intarray.c`/`Dts.c`/`addToRes.c`), `lib/DtHelp` (`Access.c`,
+    `FormatSDL.c`), `programs/dthelp` (`canon1`/`pass1` `helptag/help.c`), and
+    `programs/dtcm` (`server/tree.c` `rb_assert` rename), plus a real null-deref
+    and leak fix in `programs/dtmail/libDtMail/RFC/RFCMessage.C` and leak-path
+    cleanup in `programs/dtpad/padTabs.c`.
+  - **Full-desktop ASan+UBSan live Wayland smoke suite**: Added reusable
+    `scripts/run-sanitizer-desktop-smoke.py` and qualified `dtwm-wayland`,
+    `dtwm-panel`, `dtsession`, `dtfile`, `dtterm`, `dtstyle`, and
+    `xdg-desktop-portal-cde` end-to-end under
+    `--enable-sanitizers=address,undefined` against matched sanitized
+    `libXm.so.9`; fixed the real `qsort(NULL, 0, ...)` UBSan defect discovered
+    in `lib/DtSvc/DtUtil1/DtsDb.c` (`_DtDtsDbFieldSort` / `_DtDtsDbRecordSort`)
+    and the matching `XmGetVisibility` null-pointer offset UBSan defect in
+    CK Core Motif (`d4ada18740ae`), clearing the sanitizer desktop smoke entry
+    in `docs/hardening.md`.
 - Wire live pointer-motion barrier hit detection for `InputCapture` in
   `dtwm-wayland` and `xdg-desktop-portal-cde`:
   - Sync `SetPointerBarriers`, `Enable`, `Disable`, `Release`, and session close

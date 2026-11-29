@@ -269,7 +269,7 @@ DoDay(
 		 * We walk through the times for this appointment looking for
 		 * one later than the target time.  
 		 */
-	for (i = 0; i < ntime; i++) {
+	for (i = 0; (unsigned int)i < ntime; i++) {
 			/* Add the hour that is to be tested to the normalized
 			 * time and see if it is later than the target time.
 			 */
@@ -402,16 +402,16 @@ DoWeek(
 		int i;
 		int event_wday = -1;
 		/* Take the next event */
-		for (i = 0; i < ntime; i++) {
-			if (day_list[i].dt_day > target_tm.tm_wday) {
+		for (i = 0; (unsigned int)i < ntime; i++) {
+			if ((int)day_list[i].dt_day > target_tm.tm_wday) {
 				event_wday = day_list[i].dt_day;
 				break;
-			} else if (day_list[i].dt_day == target_tm.tm_wday) {
+			} else if ((int)day_list[i].dt_day == target_tm.tm_wday) {
 				/* If they are the same day, the day_list time
 				 * must be later than the target time.
 			 	 */
 				int day_time = (day_list[i].dt_time) ? 
-						day_list[i].dt_time[0]:
+						(int)day_list[i].dt_time[0]:
 						appt_time;
 				/* XXX: Must walk the time list too. */
 				if (TIME_OF_DAY(&target_tm) <= 
@@ -502,15 +502,15 @@ DoMonthDay(
 		int	next_interval = TRUE,
 			i;
 
-		for (i = 0; i < ndays; i++) {
+		for (i = 0; (unsigned int)i < ndays; i++) {
 			unsigned int	day;
 
 			day = DayOfMonth(day_list[i], base_tm.tm_mon,
 						     base_tm.tm_year);
 
-			if (day < target_tm.tm_mday)
+			if ((int)day < target_tm.tm_mday)
 				continue;
-			if (day == target_tm.tm_mday)
+			if ((int)day == target_tm.tm_mday)
 				/* If it is on the same day, the event time
 				 * must be later than the target time.
 				 */
@@ -522,7 +522,7 @@ DoMonthDay(
 					next_interval = FALSE;
 					break;
 				}
-			if (day > target_tm.tm_mday) {
+			if ((int)day > target_tm.tm_mday) {
 					event_day = day;
 					next_interval = FALSE;
 					break;
@@ -706,11 +706,11 @@ DoYearByMonth(
 		int i;
 
 		/* Look for a month that is >= the target month */
-		for (i = 0; i < nitems; i++) {
+		for (i = 0; (unsigned int)i < nitems; i++) {
 			/* If the months are equal the target time has to be
 			 * less than the next tick.
 			 */
-			if (month_list[i] - 1 == target_tm.tm_mon) {
+			if ((int)(month_list[i] - 1) == target_tm.tm_mon) {
 				base_tm.tm_mon = month_list[i] - 1;
 				base_tm.tm_isdst = -1;
 				base_time = mktime(&base_tm);
@@ -722,7 +722,7 @@ DoYearByMonth(
 					RES_YSTATE(res).res_daymonth = i;
 					goto done;
 				}
-			} else if (month_list[i] - 1 >= target_tm.tm_mon) {
+			} else if ((int)(month_list[i] - 1) >= target_tm.tm_mon) {
 				base_tm.tm_mon = month_list[i] - 1;
 				base_tm.tm_isdst = -1;
 				base_time = mktime(&base_tm);
@@ -812,7 +812,7 @@ DoYearByDay(
 	 */
 	if (base_tm.tm_year == target_tm.tm_year) {
 		int i;
-		for (i = 0; i < nitems; i++) {
+		for (i = 0; (unsigned int)i < nitems; i++) {
 			base_tm.tm_mday = day_list[i];
 			base_tm.tm_mon = 0;
 			base_tm.tm_isdst = -1;
@@ -1019,8 +1019,8 @@ MonthPosNumIntervals(
 			 target_time;
 	_Xltimeparams	 localtime_buf;
 
-	for (i = 0; i < nwdt_list; i++) {
-		for (j = 0; j < wdt_list[i].wdt_nweek; j++) {
+	for (i = 0; (unsigned int)i < nwdt_list; i++) {
+		for (j = 0; (unsigned int)j < wdt_list[i].wdt_nweek; j++) {
 			if ((wdt_list[i].wdt_week[j] != WK_F5) &&
 			    (wdt_list[i].wdt_week[j] != WK_L5)) {
 				brute_force = FALSE;
@@ -1133,18 +1133,18 @@ FillInRepeatEvent(
 
 			if (times == nullptr)
 				return (-1);
-			for (i = 0; i < RE_WEEKLY(re)->wd_ndaytime; i++) {
+			for (i = 0; (unsigned int)i < RE_WEEKLY(re)->wd_ndaytime; i++) {
 				if (RE_WEEKLY(re)->wd_daytime[i].dt_ntime)
 					continue;
 				times[i] = (Time *)calloc(1, sizeof(Time));
 				if (times[i] == nullptr) {
-					for (i = 0; i < RE_WEEKLY(re)->wd_ndaytime; i++)
+					for (i = 0; (unsigned int)i < RE_WEEKLY(re)->wd_ndaytime; i++)
 						free(times[i]);
 					free(times);
 					return (-1);
 				}
 			}
-			for (i = 0; i < RE_WEEKLY(re)->wd_ndaytime; i++) {
+			for (i = 0; (unsigned int)i < RE_WEEKLY(re)->wd_ndaytime; i++) {
 				if (times[i] == nullptr)
 					continue;
 				times[i][0] = start_tm->tm_hour * 100 +

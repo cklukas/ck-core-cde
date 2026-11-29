@@ -230,7 +230,7 @@ choice_initialize(
     /* Add initial items to Choice */
     items[0] = CATGETS(Dtb_project_catd, 6, 70, "itemA");
     items[1] = CATGETS(Dtb_project_catd, 6, 71, "itemB");
-    for (i=0; i < XtNumber(items); i++)
+    for (i=0; (Cardinal)i < XtNumber(items); i++)
     {
         iobj = obj_create(AB_TYPE_ITEM, nullptr);
 	obj_append_child(obj, iobj);

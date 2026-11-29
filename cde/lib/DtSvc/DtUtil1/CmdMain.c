@@ -1471,7 +1471,9 @@ _DtCmdCopyMessage( const char *message )
 {
    char *copy = strdup (message);
 
-   return copy ? copy : (char *) message;
+   if (copy != nullptr)
+      return copy;
+   return (char *) message;
 }
 
 /*****************************************************************************

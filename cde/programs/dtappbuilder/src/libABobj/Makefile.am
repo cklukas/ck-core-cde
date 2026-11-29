@@ -42,3 +42,6 @@ libABobj_a_SOURCES = obj.c \
 #test_notify_LDADD = ../libAButil/libAButil.a libABobj.a $(EXTRALIBS)
 
 #test_notify_SOURCES = test_notify.c
+
+
+libABobj_a_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

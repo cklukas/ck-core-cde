@@ -313,7 +313,7 @@ static int euro_readchar (READCFP cofunction, void *cofunction_arg, char *outp,
     *pwc = 0x100;
 
     for (;;) {
-	if (len >= MB_CUR_MAX) break;
+	if ((size_t)len >= MB_CUR_MAX) break;
 
 	*(outp + len++) = cofunction (nullptr);
 
@@ -424,7 +424,7 @@ char	*teskey_parser (PARG *parg)
 	    DtSearchExit (27);
 	}
 
-	if (outbufsz <= maxwordsz) {
+	if (maxwordsz > 0 && outbufsz <= (size_t)maxwordsz) {
 	    if (outbuf)
 		free (outbuf);
 	    outbufsz = maxwordsz + 8;

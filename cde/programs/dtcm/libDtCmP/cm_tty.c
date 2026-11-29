@@ -393,7 +393,7 @@ scrub_attr_list(Dtcm_appointment *appt) {
 
 	int	i;
 
-	for (i = 0; i < appt->count; i++) {
+	for (i = 0; (CSA_uint32)i < appt->count; i++) {
 		if (appt->attrs[i].value->type == CSA_VALUE_REMINDER) {
 			if ((appt->attrs[i].value->item.reminder_value->lead_time == nullptr) || 
 			     (appt->attrs[i].value->item.reminder_value->lead_time[0] == '\0')) {
@@ -622,7 +622,7 @@ cm_tty_lookup(nl_catd catd, CSA_session_handle target, int version, char *date, 
 				    CSA_X_DT_ENTRY_ATTR_SHOWTIME_I,
 				    CSA_ENTRY_ATTR_END_DATE_I,
 				    nullptr);
-	for (i = 0; i < a_total; i++) {
+	for (i = 0; (CSA_uint32)i < a_total; i++) {
 
 		if (query_appt_struct(target, (*list)[i], appt) != CSA_SUCCESS) {
 			mini_err_msg(catd, appt->what->value->item.string_value,

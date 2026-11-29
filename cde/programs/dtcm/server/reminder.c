@@ -176,7 +176,7 @@ build_reminder(
 	} else {
 		period = p_appt->period;
 		ntimes = _DtCms_get_ninstance_v4(p_appt);
-		while (start_ord <= ntimes) {
+		while (ntimes >= 0 && start_ord <= (u_int)ntimes) {
 			/* Event is not expired */
 			if (start_tick >= current_time) {
 				/* Event is not cancelled */
@@ -401,7 +401,7 @@ _DtCmsAddReminders4Entry(
 	}
 
 	/* Add the qualified reminder attrs to the reminder queue */
-	for (i = 1; i <= entry->num_attrs; i++) {
+	for (i = 1; (u_int)i <= entry->num_attrs; i++) {
 
 		if (entry->attrs[i].value == nullptr ||
 		    entry->attrs[i].value->type != CSA_VALUE_REMINDER) 
@@ -421,7 +421,7 @@ _DtCmsObsoleteReminder4Entry(
 {
 	int	i;
 
-	for (i = 0; i < remq->num_queues; i++) {
+	for (i = 0; (uint)i < remq->num_queues; i++) {
 		if (entry->attrs[remq->aindex[i]].value)
 			_RemoveReminderFromQ(remq, i, entry, lnode,
 				starttime, delfwd);
@@ -447,8 +447,8 @@ _DtCmsLookupReminder(
 	if (num_names == 0)
 		return (_GetNextReminders(remq, tick, rems));
 
-	for (i = 0; i < num_names; i++) {
-		for (j = 0; j < remq->num_queues; j++) {
+	for (i = 0; (uint)i < num_names; i++) {
+		for (j = 0; (uint)j < remq->num_queues; j++) {
 			if (strcmp(names[i].name, remq->names[j]) == 0) {
 				names[i].num = remq->aindex[j];
 
@@ -490,7 +490,7 @@ _DtCmsUpdateReminders(_DtCmsRemQueue *remq)
 
 	remq->cutoff = time(0) - 60*30;
 
-	for (i = 0; i < remq->num_queues; i++)
+	for (i = 0; (uint)i < remq->num_queues; i++)
 		_UpdateReminderQ(remq, i);
 }
 
@@ -606,7 +606,7 @@ _GetNextReminders(_DtCmsRemQueue *remq, time_t tick, cms_reminder_ref **rems)
 	cms_reminder_ref	*rptr, *head, *tail;
 	int			i;
 
-	for (i = 0, head = nullptr; i < remq->num_queues; i++) {
+	for (i = 0, head = nullptr; (uint)i < remq->num_queues; i++) {
 		rptr = nullptr;
 
 		if ((stat = _GetNextRemindersFromQ(remq, i, tick, &rptr))
@@ -984,7 +984,7 @@ _DtCmsAddReminder4EntryToQ(
 	    &rptr2)) == nullptr)
 		return;
 
-	for (i = 0; i < remq->num_queues; i++) {
+	for (i = 0; (uint)i < remq->num_queues; i++) {
 		if (remq->aindex[i] == aindex) {
 			if (rptr->runtime >= remq->cutoff)
 				_InsertReminder(&remq->active[i], rptr);
@@ -997,7 +997,7 @@ _DtCmsAddReminder4EntryToQ(
 		}
 	}
 
-	if (i == remq->num_queues) {
+	if ((uint)i == remq->num_queues) {
 		/* expand the queue */
 	}
 }

@@ -283,7 +283,7 @@ ChangeManaged (Widget widget)
   Widget child = nullptr;
   int i;
   /* Find the child, if any. */
-  for (i = 0; i < w->composite.num_children; i++)
+  for (i = 0; (Cardinal)i < w->composite.num_children; i++)
     if (XtIsManaged (w->composite.children[i]))
       {
 	child = w->composite.children[i];

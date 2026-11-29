@@ -593,9 +593,9 @@ initiate_drag(
      * Unfortunately, for 1.0, there is nothing we can do about
      * this.
      */
-    if (c_width > max_c_width)
+    if (c_width > (int)max_c_width)
 	c_width = max_c_width;
-    if (c_height > max_c_height)
+    if (c_height > (int)max_c_height)
 	c_height = max_c_height;
 
     if (!p_gc) /* First-time thru: Create Cursor pixmaps & GC */
@@ -832,12 +832,12 @@ image_copy(
         for (j = get_x, k = put_x; j < image_width; j++, k++)
         {
             pix = XGetPixel(from_image, j, i);
-            if ((pix == foreground || 
-        	pix == bshadow ||
-                pix == tshadow ||
-		pix == black || 
-		pix == white) &&
-		pix != background)
+            if (((Pixel)pix == foreground || 
+        	(Pixel)pix == bshadow ||
+                (Pixel)pix == tshadow ||
+		(Pixel)pix == black || 
+		(Pixel)pix == white) &&
+		(Pixel)pix != background)
 		XPutPixel(to_image, k, i, black);
 	    else
 		XPutPixel(to_image, k, i, white);

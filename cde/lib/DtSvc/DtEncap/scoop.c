@@ -190,11 +190,11 @@ static void root_free (object *p)
 }
 
 struct root_class root_class_struct = {
-	(object_clasp) nullptr,	/* root has no base class */
-	"root",			/* class name */
-	root_class_init,
-	sizeof (object),
-	0,
+	.base = (object_clasp) nullptr,	/* root has no base class */
+	.name = "root",			/* class name */
+	.class_init = root_class_init,
+	.object_size = sizeof (object),
+	.init = 0,
 } ;
 
 object_clasp root_class = & root_class_struct ;

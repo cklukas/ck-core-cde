@@ -138,7 +138,7 @@ INVALID_DBNAME:
      */
     if (d2xpath) {
 	d2xptr = d2xbuf;
-	for (i = 0; i < sizeof (d2xbuf) - 14; i++) {
+	for (i = 0; (size_t)i < sizeof (d2xbuf) - 14; i++) {
 	    if (d2xpath[i] == 0)
 		break;
 	    *d2xptr++ = d2xpath[i];
@@ -158,7 +158,7 @@ INVALID_DBNAME:
      */
     ptr = dbdbuf;
     if (path != nullptr) {
-	for (i = 0; i < sizeof (dbdbuf) - 14; i++) {
+	for (i = 0; (size_t)i < sizeof (dbdbuf) - 14; i++) {
 	    if (path[i] == 0)
 		break;
 	    *ptr++ = path[i];

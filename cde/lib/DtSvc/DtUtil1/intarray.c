@@ -49,13 +49,15 @@ void *
 _DtShmProtoInitIntLst(int estimated_entries)
 {
   intarray_t * ptr = (intarray_t *) malloc(sizeof(*ptr));
+  intent_t * first;
   if(!ptr)
     return(nullptr);
-  ptr->first = (intent_t*)malloc(sizeof(intent_t));
-  if(!ptr->first) {
+  first = (intent_t*)malloc(sizeof(intent_t));
+  if(!first) {
     free(ptr);
     return(nullptr);
   }
+  ptr->first = first;
   ptr->next = &ptr->first->next;
   ptr->first->next = nullptr;
   ptr->first->size = 1;

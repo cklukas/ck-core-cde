@@ -1367,7 +1367,7 @@ RoamMenuWindow::msgListDragFinishCallback(
 	XtDestroyWidget(finishInfo->sourceIcon);
 
     // Free any memory allocated for the drag.
-    for (ii = 0; ii < dragData->numItems; ii++) {
+    for (ii = 0; (Cardinal)ii < dragData->numItems; ii++) {
 	XtFree((char *)dragData->data.buffers[ii].bp);
     }
 
@@ -5654,7 +5654,7 @@ RoamMenuWindow::MenuButtonHandler(
 
 	XButtonEvent *be = (XButtonEvent *)event;
 
-	if(be->button == theApplication->bMenuButton())
+	if((int)be->button == theApplication->bMenuButton())
 		obj->postMsgsPopup(event);
 }
 

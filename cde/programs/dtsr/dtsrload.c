@@ -621,7 +621,7 @@ static int      load_next_miscrec (int first_call)
      * an abstract byte, or a binary zero byte.
      */
     targ = (char *) miscrec.or_misc;
-    for (i = 0; i < sizeof(miscrec.or_misc); i++, totbytes--) {
+    for (i = 0; (size_t)i < sizeof(miscrec.or_misc); i++, totbytes--) {
 	switch (fill_state) {
 	    case FILL_FZKEY:
 		*targ++ = *src++;

@@ -3633,7 +3633,7 @@ Translation_ksh_eval(
    clonedDisc = CloneDiscipline(&transDiscipline);
    nv_stack(np, clonedDisc);
 
-   for (i = 0; i < *num_params; i++) 
+   for (i = 0; (Cardinal)i < *num_params; i++) 
       ksh_eval(params[i]);
 
    /* Remove the discipline for the hierarchical variables */

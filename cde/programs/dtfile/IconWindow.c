@@ -568,7 +568,7 @@ FileWindowInputCallback(
          event = (XButtonPressedEvent *)new_event;
          if(event->button != Button1)
          {
-            if(event->button == bMenuButton && desktopRec == nullptr)
+            if((int)event->button == bMenuButton && desktopRec == nullptr)
                FmPopup (nullptr, nullptr, (XEvent *)event, file_mgr_data);
             return;
          }

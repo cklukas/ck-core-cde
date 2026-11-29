@@ -214,7 +214,8 @@ PannerClassRec pannerClassRec = {
     /* extension		*/	nullptr
   },
   { /* simple fields */
-    /* change_sensitive		*/	XtInheritChangeSensitive
+    /* change_sensitive		*/	XtInheritChangeSensitive,
+    /* extension		*/	nullptr
   },
   { /* panner fields */
     /* ignore                   */	0

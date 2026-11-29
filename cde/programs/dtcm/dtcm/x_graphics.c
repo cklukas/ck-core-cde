@@ -2078,7 +2078,7 @@ get_report_type_string(CMGraphicsInfo *gInfo)
     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr
   };
 
-  if ((reportType < 0) || (reportType >= XtNumber(defaultStrs)))
+  if ((reportType < 0) || ((unsigned int)reportType >= XtNumber(defaultStrs)))
     return "";
 
   if (reportStrs[reportType] == (char *)nullptr)

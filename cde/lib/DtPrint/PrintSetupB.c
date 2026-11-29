@@ -1725,7 +1725,7 @@ GetPrintAttributes(
 	DtPrintCupsQueue cq;
 	if (PSUB_PrinterName(psub) && DtPrintFindCupsQueue(PSUB_PrinterName(psub), &cq))
 	{
-	    char desc_line[384];
+	    char desc_line[512];
 	    if (cq.location[0])
 		snprintf(desc_line, sizeof(desc_line), "%s - %s",
 			 cq.make_model, cq.location);

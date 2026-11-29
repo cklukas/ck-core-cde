@@ -81,7 +81,7 @@ env_set_var(
         char *var,
         char *val )
 {
-	int len;
+	size_t len;
 	char tmp[512];
 	char *set = &tmp[0];
 

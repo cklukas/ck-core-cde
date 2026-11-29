@@ -282,7 +282,7 @@ DtDndDropRegister(
 
 	numImportTargets = 0;
 
-	for (ii = 0; ii < numTransfers; ii++) {
+	for (ii = 0; (Cardinal)ii < numTransfers; ii++) {
 		numImportTargets += transfers[ii].numTargets;
 	}
 
@@ -293,8 +293,8 @@ DtDndDropRegister(
 	importTargets = (Atom *) XtCalloc(numImportTargets, sizeof(Atom));
 
 	kk = 0;
-	for (ii = 0; ii < numTransfers; ii++) {
-		for (jj = 0; jj < transfers[ii].numTargets; jj++) {
+	for (ii = 0; (Cardinal)ii < numTransfers; ii++) {
+		for (jj = 0; (Cardinal)jj < transfers[ii].numTargets; jj++) {
 			importTargets[kk++] = transfers[ii].targets[jj];
 		}
 	}
@@ -329,7 +329,7 @@ DtDndDropRegister(
 
 	nn = 0;
 
-	for (ii = 0; ii < argCount; ii++) {
+	for (ii = 0; (Cardinal)ii < argCount; ii++) {
 		XtSetArg(args[nn], argList[ii].name, argList[ii].value); nn++;
 	}
 
@@ -787,7 +787,7 @@ dndTransferProc(
 
 	index = transferInfo->currentTransfer;
 	
-	if (index < transferInfo->numTransferTargets) {
+	if ((Cardinal)index < transferInfo->numTransferTargets) {
 		target = transferInfo->transferTargets[index];
 	} else {
 		target = None;

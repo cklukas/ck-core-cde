@@ -179,7 +179,7 @@ build_export_menu(
                         XmNnumChildren, &numChildren,
                         XmNchildren, &children,
                         nullptr);
-    for (i=0; i < numChildren; i++)
+    for (i=0; (Cardinal)i < numChildren; i++)
     {
         XtDestroyWidget(children[i]);
     }

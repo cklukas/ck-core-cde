@@ -5839,7 +5839,7 @@ static LibFuncRec abmfP_lrc_drag_convertCB =
     "    switch (convert->reason)\n"
     "    {\n"
     "	case DtCR_DND_CONVERT_DATA:\n"
-    "	    for (i = 0; i < dragData->numItems; ++i)\n"
+    "	    for (i = 0; (Cardinal)i < dragData->numItems; ++i)\n"
     "	    {\n"
     "		switch (dragData->protocol)\n"
     "		{\n"

@@ -1378,7 +1378,8 @@ if (*defaultString)
     {
     retval = m_malloc(strlen(defaultString) + 1,
 		      "GetDefaultHeaderString return");
-    return strcpy(retval, defaultString);
+    strcpy(retval, defaultString);
+    return retval;
     }
 
 return "";

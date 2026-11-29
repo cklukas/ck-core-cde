@@ -73,3 +73,5 @@ dtcm_editor_SOURCES = datefield.c     deskset.c       dssw.c \
 
 install-exec-hook:
 	$(INSTALL) -m 0755 -d $(DESTDIR)/var/spool/calendar
+
+AM_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

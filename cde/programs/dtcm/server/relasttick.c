@@ -257,7 +257,7 @@ DoMonthDay(
 					   cur_tm->tm_year),
 				cur_tm->tm_mon, cur_tm->tm_year))
 				interval++;
-	    	} while (interval < re->re_duration);
+	    	} while (re->re_duration > 0 && interval < (unsigned int)re->re_duration);
 
 		start_tm.tm_mon = cur_tm->tm_mon;
 		start_tm.tm_year = cur_tm->tm_year;
@@ -311,8 +311,8 @@ DoMonthPos(
 	free(res);
 	start_tm = *_XLocaltime((const time_t *)&start_time, localtime_buf);
 
-        for (i = 0; i < nwdt_list; i++) {
-                for (j = 0; j < wdt_list[i].wdt_nweek; j++) {
+        for (i = 0; (unsigned int)i < nwdt_list; i++) {
+                for (j = 0; (unsigned int)j < wdt_list[i].wdt_nweek; j++) {
                         if ((wdt_list[i].wdt_week[j] != WK_F5) &&
                             (wdt_list[i].wdt_week[j] != WK_L5)) {
                                 brute_force = FALSE;
@@ -326,7 +326,7 @@ DoMonthPos(
 		cur_tm = start_tm;
                 cur_tm.tm_mday = 1;
 
-	    	while (num_intervals < re->re_duration) {
+	    	while (re->re_duration > 0 && num_intervals < (unsigned int)re->re_duration) {
                         cur_tm.tm_mon += re->re_interval;
                         cur_tm.tm_isdst = -1;
                         last_time2 = mktime(&cur_tm);
@@ -488,9 +488,9 @@ LastOccurence(
 	Tick	oldest_time = 0,
 		current_time;
  
-        for (i = 0; i < nwdt_list; i++) {
-                for (j = 0; j < wdt_list[i].wdt_nweek; j++) {
-                        for (k = 0; k < wdt_list[i].wdt_nday; k++) {
+        for (i = 0; (unsigned int)i < nwdt_list; i++) {
+                for (j = 0; (unsigned int)j < wdt_list[i].wdt_nweek; j++) {
+                        for (k = 0; (unsigned int)k < wdt_list[i].wdt_nday; k++) {
                                 if (current_time = WeekNumberToDay(cur_time,
                                                 wdt_list[i].wdt_week[j],
                                                 wdt_list[i].wdt_day[k])) {

@@ -1137,7 +1137,7 @@ add_all_appt(Editor *e) {
 		csa_free(e->appt_head); 
 	e->appt_head = entry_list;
 	e->appt_count = j;
-	for (i = 0; i < j; i++)
+	for (i = 0; (CSA_uint32)i < j; i++)
 		add_to_appt_list(entry_list[i], e);
 	if (j <= 0)
 		XtSetSensitive(e->appt_list, False);
@@ -1280,7 +1280,7 @@ build_editor_view(Editor *e, Glance glance, Boolean redisplay) {
 				    CSA_ENTRY_ATTR_START_DATE_I,
 				    CSA_ENTRY_ATTR_SUMMARY_I,
 				    nullptr);
-	for (cnt = 0; cnt < entry_count; cnt++) {
+	for (cnt = 0; (CSA_uint32)cnt < entry_count; cnt++) {
 		/*
 		**  Create the text string describing the editor and set that
 		**  value in the scrolling list

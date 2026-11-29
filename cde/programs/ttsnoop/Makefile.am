@@ -41,6 +41,9 @@ clean-local:
 
 bin_PROGRAMS = ttsnoop
 
+AM_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
+AM_CXXFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
+
 ttsnoop_LDADD = $(DTCLIENTLIBS) $(XTOOLLIB) $(LIBTERM)
 
 BUILT_SOURCES = ttsnoop_ui.h apiTracer_ui.h ttChooser_ui.h patternProps_ui.h \

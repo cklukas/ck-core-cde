@@ -57,3 +57,5 @@ check-local:
 	CMSD_OBJECTS='$(rpc_cmsd_OBJECTS)' \
 	CMSD_LIBS='$(rpc_cmsd_LDADD) $(LIBS)' \
 	python3 $(srcdir)/tests/check-requests.py $(srcdir) $(top_srcdir)/lib/csa $(top_builddir)/lib/csa
+
+rpc_cmsd_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

@@ -2,6 +2,8 @@ MAINTAINERCLEANFILES = Makefile.in
 
 bin_PROGRAMS = dtwm dtfplist dtwm-media-ctl cde-color-sync
 
+AM_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
+
 if BUILD_DTWM_WAYLAND
 bin_PROGRAMS += dtwm-wayland dtwm-panel
 endif
@@ -257,7 +259,7 @@ nodist_dtwm_wayland_SOURCES = $(WAYLAND_GEN_HDRS) $(WAYLAND_GEN_SRCS)
 $(dtwm_wayland_OBJECTS): $(WAYLAND_GEN_HDRS)
 dtwm_wayland_CPPFLAGS = -I$(builddir)/wayland -I$(srcdir)/wayland -DWLR_USE_UNSTABLE=1 \
                         -DCDE_INSTALLATION_TOP=\"$(CDE_INSTALLATION_TOP)\"
-dtwm_wayland_CFLAGS = $(WAYLAND_COMP_CFLAGS)
+dtwm_wayland_CFLAGS = $(WAYLAND_COMP_CFLAGS) $(CK_HARDENING_PHASE2_FLAGS)
 dtwm_wayland_LDADD = $(WAYLAND_COMP_LIBS) -lxcb-randr -lxcb-xfixes -linput $(LIBDL) -lm
 
 dtwm_panel_SOURCES = wayland/WmFpWayland.c \

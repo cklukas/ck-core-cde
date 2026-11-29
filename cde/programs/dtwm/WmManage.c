@@ -199,11 +199,11 @@ void AdoptInitialClients (WmScreenData *pSD)
 	 */
 	XWMHints *tmphint;
 
-	for (i = 0; i < nclients; i++) {
+	for (i = 0; (unsigned int)i < nclients; i++) {
 	    if (clients[i]) {
 		if ((tmphint = XGetWMHints (DISPLAY, clients[i])) != nullptr) {
 		    if (tmphint->flags & IconWindowHint) {
-			for (j = 0; j < nclients; j++) {
+			for (j = 0; (unsigned int)j < nclients; j++) {
 			    if (clients[j] == tmphint->icon_window) {
 				clients[j] = None;
 				break;
@@ -215,7 +215,7 @@ void AdoptInitialClients (WmScreenData *pSD)
 	    }
 	}
 
-	for (i = 0; i < nclients; i++)
+	for (i = 0; (unsigned int)i < nclients; i++)
 	{
 	    /* determine if the client window should be managed by wm */
             if (InWindowList (clients[i], pAncillaryWindows, nAncillaries))
@@ -647,7 +647,7 @@ ManageWindow (WmScreenData *pSD, Window clientWindow, long manageFlags)
 	    int n;
 
 	    iconAccelSpec = 0;
-	    for (n= 0; n < pSD->acceleratorMenuCount; n++)
+	    for (n= 0; (unsigned int)n < pSD->acceleratorMenuCount; n++)
 	    {
 	        iconAccelSpec += SetupKeyBindings (
 			    ACCELERATOR_MENU_SPECS(pCD)[n]->accelKeySpecs,

@@ -1230,7 +1230,7 @@ void SetGeometry (WmWorkspaceData *pWS, ClientData *pCD, IconBoxData *pIBD)
      *     & an integral number of widthInc from baseWidth.
      */
 
-    if (pCD->minWidth < tmpMin)
+    if (pCD->minWidth < (int)tmpMin)
     {
         if ((diff = ((tmpMin - pCD->baseWidth)%pCD->widthInc)) != 0)
         {
@@ -3102,7 +3102,7 @@ void SetNewBounds (IconBoxData *pIBD)
     cw = (CompositeWidget) pIBD->bBoardWidget;
     children = cw->composite.children;
 
-    for (i = 0; i < cw->composite.num_children; i++)
+    for (i = 0; (Cardinal)i < cw->composite.num_children; i++)
     {
         if (children[i]->core.being_destroyed)
         {

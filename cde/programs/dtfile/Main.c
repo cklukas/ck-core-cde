@@ -2862,7 +2862,7 @@ SaveSession(
          (void) DtfileProcessWriteString (fd, ".workspace: ");
 
 
-         for (j = 0; j < num_workspaces; j++)
+         for (j = 0; (unsigned long)j < num_workspaces; j++)
          {
             if (j != 0) (void) DtfileProcessWriteString (fd, "*");
             workspace_name = XGetAtomName (display, ws_presence[j]);
@@ -3721,13 +3721,13 @@ GetNewView(
                      &num_workspaces) == Success)
                 {
                    /* Already in this workspace? */
-                   for (k = 0; k < num_workspaces; k++)
+                   for (k = 0; (unsigned long)k < num_workspaces; k++)
                    {
                       if (ws_presence[k] == pCurrent)
                          break;
                    }
 
-                   if (k >= num_workspaces)
+                   if ((unsigned long)k >= num_workspaces)
                    {
                       /* Add to the workspace */
                       ws_presence = (Atom *) XtRealloc((char *)ws_presence,
@@ -5308,7 +5308,7 @@ CleanUp (
    /* Move any text widget, to keep them in sync with their icons */
    file_window = (XmManagerWidget)file_mgr_rec->file_window;
 
-   for (j = 0; j < file_window->composite.num_children; j++)
+   for (j = 0; (Cardinal)j < file_window->composite.num_children; j++)
    {
       if (XmIsTextField(file_window->composite.children[j]) &&
           !file_window->composite.children[j]->core.being_destroyed)

@@ -146,7 +146,7 @@ ChangeToWorkspace(
 	HidePresenceBox (pSD, False);
     }
 
-    for (i = 0; i < pSD->pActiveWS->numClients; i++)
+    for (i = 0; (unsigned int)i < pSD->pActiveWS->numClients; i++)
     {
 	pCD = pSD->pActiveWS->ppClients[i];
 	if (!ClientInWorkspace (pNewWS, pCD))
@@ -184,7 +184,7 @@ ChangeToWorkspace(
      * Go through client list of new workspace and show windows
      * that should appear.
      */
-    for (i = 0; i < pNewWS->numClients; i++)
+    for (i = 0; (unsigned int)i < pNewWS->numClients; i++)
     {
 	pCD = pNewWS->ppClients[i];
 	SetClientWsIndex(pCD);
@@ -369,7 +369,7 @@ UpdateWorkspacePresenceProperty(
 	}
     }
 
-    if (cPresence < pCD->numInhabited)
+    if (pCD->numInhabited > 0 && cPresence < (unsigned long)pCD->numInhabited)
     {
 	/* allocate bigger list */
 	size_t bytes;
@@ -386,13 +386,13 @@ UpdateWorkspacePresenceProperty(
 	}
     }
 
-    for (i = 0; (i < pCD->numInhabited) && (i < cPresence) ; i++)
+    for (i = 0; (pCD->numInhabited > 0 && i < (unsigned long)pCD->numInhabited) && (i < cPresence) ; i++)
     {
 	pPresence[i] = pCD->pWsList[i].wsID;
     }
 
     SetWorkspacePresence (pCD->client, pPresence,
-				MIN(pCD->numInhabited, cPresence));
+				MIN((unsigned long)pCD->numInhabited, cPresence));
 
 } /* END OF FUNCTION UpdateWorkspacePresenceProperty */
 
@@ -1868,7 +1868,7 @@ ProcessWorkspaceHints(
 	(GetWorkspaceHints (DISPLAY, pCD->client, 
 			    &pIDs, &numIDs, &bAll) == Success) &&
         (bAll || (numIDs && (pDiff = (WorkspaceID *) 
-	          XtCalloc(MAX(numIDs, numOld), sizeof(WorkspaceID))))))
+	          XtCalloc(MAX(numIDs, (unsigned int)numOld), sizeof(WorkspaceID))))))
     {
 	/*
 	 *  Process request to put window in all workspaces
@@ -1886,7 +1886,7 @@ ProcessWorkspaceHints(
 	    for (i=0; i < numOld; i++)
 	    {
 		InBoth = False;
-		for (j=0; j < numIDs; j++)
+		for (j=0; (unsigned int)j < numIDs; j++)
 		{
 		    if (pIDs[j] == pResIDs[i])
 		    {
@@ -1931,7 +1931,7 @@ ProcessWorkspaceHints(
 	     */
 
 	    numDiff = 0;
-	    for (i=0; i < numIDs; i++)
+	    for (i=0; (unsigned int)i < numIDs; i++)
 	    {
 		InBoth = False;
 		for (j=0; j < numOld; j++)
@@ -2132,7 +2132,7 @@ ProcessWorkspaceHintList(
 	    }
 	    else
 	    {
-		for (i=0; i<numIDs; i++)
+		for (i=0; (unsigned int)i<numIDs; i++)
 		{
 		    /*
 		     * Put the client into requested workspaces that
@@ -2181,7 +2181,7 @@ RemoveSingleClientFromWorkspaces(
     int i;
     WmWorkspaceData *pWS;
 
-    for (i=0; i < numIDs; i++)
+    for (i=0; (unsigned int)i < numIDs; i++)
     {
 	/*
 	 *  Remove the client from the specified workspaces 
@@ -2442,7 +2442,7 @@ AddSingleClientToWorkspaces(
     int i;
     WmWorkspaceData *pWS;
 
-    for (i=0; i < numIDs; i++)
+    for (i=0; (unsigned int)i < numIDs; i++)
     {
 	/*
 	 *  Add the client to the specified workspaces if 

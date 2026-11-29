@@ -528,7 +528,7 @@ DtMailEditor::attachDragFinishCallback(
     if (editor->editable())
 	editor->attachDropEnable();
 
-    for (ii = 0; ii < dragData->numItems; ii++) {
+    for (ii = 0; (Cardinal)ii < dragData->numItems; ii++) {
 	XtFree((char *)dragData->data.buffers[ii].name);
     }
 }

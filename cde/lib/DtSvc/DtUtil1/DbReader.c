@@ -635,7 +635,7 @@ clean_line (
       int _clen;
 
       _found = 0;
-      for( _i = 0; _i < strlen( ret_string ); _i += _clen ) {
+      for( _i = 0; (size_t)_i < strlen( ret_string ); _i += _clen ) {
           _clen = mblen( &(ret_string[_i]), MB_CUR_MAX );
           /*
 	   * If found invalid char, go ahead.
@@ -1896,7 +1896,9 @@ CopyMessage ( const char *message )
 {
    char *copy = strdup (message);
 
-   return copy ? copy : (char *) message;
+   if (copy != nullptr)
+      return copy;
+   return (char *) message;
 }
 
 /*********************

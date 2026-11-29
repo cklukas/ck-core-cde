@@ -3763,7 +3763,7 @@ update_on_src_type_change(
     if (DefaultWhen != AB_WHEN_UNDEF)
         g_when = DefaultWhen;
 
-    if (g_when != get_cur_when())
+    if ((int)g_when != get_cur_when())
         set_cur_when(g_when);
 
     /* Set the default Action Type */

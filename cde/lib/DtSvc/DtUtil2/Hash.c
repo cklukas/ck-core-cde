@@ -219,7 +219,7 @@ ExpandHashTable(
 	tab->rehash = tab->mask - 2;
     }
     entries = tab->entries = (DtHashEntry *) XtCalloc(tab->mask+1, sizeof(DtHashEntry));
-    for (oldidx = 0; oldidx <= oldmask; oldidx++) {
+    for (oldidx = 0; (unsigned int)oldidx <= oldmask; oldidx++) {
 	if ((entry = oldentries[oldidx]) && entry != &DtHashfake) {
 	    newidx = GetTableIndex(tab, key = KEY(tab, entry), True);
 	    RELEASE_KEY(tab, entry, key);

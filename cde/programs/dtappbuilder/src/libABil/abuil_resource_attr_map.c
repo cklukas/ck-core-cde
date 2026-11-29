@@ -195,25 +195,25 @@ static BOOL val_set_packing_proc(ABObj, STRING, AB_ARG_TYPE, XtPointer);
 static AttachmentContext
 NorthAttach =
 {
-    attach_context_init, north_attach_context_store
+    attach_context_init, north_attach_context_store, nullptr, nullptr, 0, 0
 };
 
 static AttachmentContext
 SouthAttach =
 {
-    attach_context_init, south_attach_context_store
+    attach_context_init, south_attach_context_store, nullptr, nullptr, 0, 0
 };
 
 static AttachmentContext
 EastAttach =
 {
-    attach_context_init, east_attach_context_store
+    attach_context_init, east_attach_context_store, nullptr, nullptr, 0, 0
 };
 
 static AttachmentContext
 WestAttach =
 {
-    attach_context_init, west_attach_context_store
+    attach_context_init, west_attach_context_store, nullptr, nullptr, 0, 0
 };
 
 
@@ -3171,7 +3171,7 @@ abuilP_store_attr_in_abobj(
 	int	i;
 
 	/* REMIND: fprintf(stderr,"Searching matched maps\n"); */
-	for (i = 0; i < match->num_maps; i++)
+	for (i = 0; (Cardinal)i < match->num_maps; i++)
 	{
 	    /* REMIND:
 	    fprintf(stderr,"\tmask[%d] = %ld, obj = %ld\n", i, 
@@ -3275,7 +3275,7 @@ abuilP_init_context_attrs(
 {
     int	i;
 	
-    for (i = 0; i < XtNumber(AbuilP_attr_contexts); i++)
+    for (i = 0; (Cardinal)i < XtNumber(AbuilP_attr_contexts); i++)
     {
 	CONTEXT_INIT_HANDLER handler = AbuilP_attr_contexts[i]->init_handler;
 
@@ -3291,7 +3291,7 @@ abuilP_store_context_attrs(
 {
     int	i;
 	
-    for (i = 0; i < XtNumber(AbuilP_attr_contexts); i++)
+    for (i = 0; (Cardinal)i < XtNumber(AbuilP_attr_contexts); i++)
     {
 	CONTEXT_STORE_HANDLER handler = AbuilP_attr_contexts[i]->store_handler;
 
@@ -3848,7 +3848,7 @@ val_set_linestyle_proc(
     int 		i;
     AB_LINE_TYPE	linestyle = AB_LINE_NONE;
 
-    for(i=0;i<XtNumber(linestyle_map);i++) {
+    for(i=0;(Cardinal)i<XtNumber(linestyle_map);i++) {
 	if(util_streq((STRING)res_value,linestyle_map[i].string)) {
 		linestyle = (AB_LINE_TYPE) linestyle_map[i].value;
 		break;
@@ -3880,7 +3880,7 @@ val_set_border_proc(
     int 		i;
     AB_LINE_TYPE	border = AB_LINE_NONE;
 
-    for(i=0;i<XtNumber(border_map);i++) {
+    for(i=0;(Cardinal)i<XtNumber(border_map);i++) {
 	if(util_streq((STRING)res_value,border_map[i].string)) {
 		border = (AB_LINE_TYPE) border_map[i].value;
 		break;

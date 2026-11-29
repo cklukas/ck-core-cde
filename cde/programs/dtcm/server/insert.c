@@ -143,7 +143,7 @@ _DtCmsInsertEntry(_DtCmsCalendar *cal, cms_entry *entry)
 
 			if (count == 0)
 				return (CSA_E_INVALID_RULE);
-			else if (count == RE_INFINITY)
+			else if (count == (uint)RE_INFINITY)
 				count = CSA_X_DT_DT_REPEAT_FOREVER;
 
 			if ((stat = _DtCm_set_uint32_attrval(count,
@@ -354,7 +354,7 @@ _WeeklyRuleToRepeatType(RepeatEvent *re)
 		return (CSA_X_DT_REPEAT_OTHER_WEEKLY);
 
 	/* check for MWF, M-F, TuTh */
-	for (i = 0, mask = 0; i < re->re_data.re_weekly->wd_ndaytime; i++) {
+	for (i = 0, mask = 0; (unsigned int)i < re->re_data.re_weekly->wd_ndaytime; i++) {
 		temp = re->re_data.re_weekly->wd_daytime[i].dt_day;
 		temp = 0x1 << re->re_data.re_weekly->wd_daytime[i].dt_day;
 		mask |= (0x1 << re->re_data.re_weekly->wd_daytime[i].dt_day);

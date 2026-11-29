@@ -385,7 +385,7 @@ int             clean_wrap (char *string, int wraplen)
 
     if (wraplen <= 0)
 	return 0;
-    while (strlen (string) > wraplen) {
+    while (strlen (string) > (size_t)wraplen) {
 	breakptr = string + wraplen;
 
 	/* Look for \n within the next wraplen */

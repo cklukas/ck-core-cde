@@ -525,7 +525,7 @@ int             ve_append_notes (void)
     done = FALSE;
     while (!done) {
 	i = strlen (ptr);	/* i = remaining amount of text */
-	if (i < sizeof (miscrec.or_misc)) {
+	if ((size_t)i < sizeof (miscrec.or_misc)) {
 	    strcpy ((char *) miscrec.or_misc, ptr);
 	    done = TRUE;
 	}

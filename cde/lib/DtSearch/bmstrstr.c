@@ -95,7 +95,7 @@ void            bmhtable_build (
     for (k = 0; k < MAX_BMHTAB; k++)
 	bmhtable[k] = patlen;
     patlen--;
-    for (k = 0; k < patlen; k++)
+    for (k = 0; (size_t)k < patlen; k++)
 	bmhtable[pattern[k]] = (patlen - k);
     return;
 }  /* bmhtable_build() */

@@ -178,7 +178,7 @@ static Widget find_child (PortholeWidget pw)
      * managed children.
      */
     for (i = 0, children = pw->composite.children;
-	 i < pw->composite.num_children; i++, children++) {
+	 (Cardinal)i < pw->composite.num_children; i++, children++) {
 	if (XtIsManaged(*children)) return *children;
     }
 

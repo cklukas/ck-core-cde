@@ -7685,6 +7685,14 @@ CopyDocInfo(
     *(docInfo) = ElDocInfo(my_struct);
     _SdlDocInfoPtrLanguage(docInfo) = strdup(ElLanguage(my_struct));
     _SdlDocInfoPtrCharSet(docInfo)  = strdup(ElCharSet(my_struct));
+    if (_SdlDocInfoPtrLanguage(docInfo) == nullptr ||
+	_SdlDocInfoPtrCharSet(docInfo) == nullptr)
+      {
+	free(_SdlDocInfoPtrLanguage(docInfo));
+	free(_SdlDocInfoPtrCharSet(docInfo));
+	free(docInfo);
+	return -1;
+      }
 
     ClearAttrFlag(my_struct->el_info, SDL_ATTR_DOCID);
     ClearAttrFlag(my_struct->el_info, SDL_ATTR_SDLDTD);
@@ -10718,11 +10726,23 @@ _DtHelpCeParseSdlTopic(
 	    topicHandle->mark_list = nullptr;
 	    topicHandle->id_str    = nullptr;
 	    if (id_string != nullptr)
-		topicHandle->id_str = strdup(id_string);
+	      {
+		char *id_copy = strdup(id_string);
+		if (id_copy == nullptr)
+		  {
+		    free(topicHandle);
+		    result = -1;
+		  }
+		else
+		  topicHandle->id_str = id_copy;
+	      }
 
-	    topicHandle->link_data = frmtStruct.my_links;
-	    topicHandle->seg_list  = frmtStruct.seg_list;
-	    *ret_handle = (void *) topicHandle;
+	    if (result != -1)
+	      {
+		topicHandle->link_data = frmtStruct.my_links;
+		topicHandle->seg_list  = frmtStruct.seg_list;
+		*ret_handle = (void *) topicHandle;
+	      }
 	  }
 	else
 	    result = -1;

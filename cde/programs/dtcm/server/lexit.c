@@ -251,7 +251,7 @@ init(void)
     build token hash table
     */
 
-  for(i=0;i<NUMTOKES;i++) {
+  for(i=0;(size_t)i<NUMTOKES;i++) {
     int bucket = hash_string((char *) tokens[i].name);
     
     if(tokens[bucket].first_token == -1)

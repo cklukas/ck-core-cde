@@ -255,7 +255,7 @@ main(
 {
     int	i;
 
-    for (i = 0; i < XtNumber(widget_abobj_map); i++)
+    for (i = 0; (Cardinal)i < XtNumber(widget_abobj_map); i++)
     {
 	int		j;
 	WidgetABObjMap	*this_map = &(widget_abobj_map[i]);
@@ -281,7 +281,7 @@ abuilP_entry_for_uil_widget(
 	int	i;
 	STRING		widget_class_name = uil_widget_names[b_type];
 
-	for (i = 0; i < XtNumber(widget_abobj_map); i++)
+	for (i = 0; (Cardinal)i < XtNumber(widget_abobj_map); i++)
 	    if (!strcmp(widget_abobj_map[i].widget_name, widget_class_name))
 		return(&(widget_abobj_map[i]));
     }

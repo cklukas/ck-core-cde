@@ -573,7 +573,7 @@ IsMenuWidget(
       return(False);
 
    /* First, check if this is a menubar item */
-   for (i = 0; i < action_pane->composite.num_children; i++)
+   for (i = 0; (Cardinal)i < action_pane->composite.num_children; i++)
    {
       if (w == action_pane->composite.children[i])
       {

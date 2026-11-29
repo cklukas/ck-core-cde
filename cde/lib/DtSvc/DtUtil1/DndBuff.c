@@ -345,7 +345,7 @@ dndBuffTransferTargets(
 	foundData = foundLengths = foundNames = False;
 	foundDataLabel = foundText = foundString = False;
 
-	for (ii = 0; ii < numExportTargets; ii++) {
+	for (ii = 0; (Cardinal)ii < numExportTargets; ii++) {
 		if (exportTargets[ii] == XA_DT_BUFFER_DATA) {
 			foundData = True;
 		} else if (exportTargets[ii] == XA_DT_BUFFER_LENGTHS) {
@@ -535,7 +535,7 @@ dndBufferDataToSelectionValue(
 
 	*returnLength = 0;
 
-	for (ii = 0; ii < numBuffers; ii++) {
+	for (ii = 0; (Cardinal)ii < numBuffers; ii++) {
 		*returnLength += buffers[ii].size;
 		if (isText) {
 			*returnLength += 1;
@@ -546,7 +546,7 @@ dndBufferDataToSelectionValue(
 
 	bufferPtr = (XtPointer)*returnValue;
 
-	for (ii = 0; ii < numBuffers; ii++) {
+	for (ii = 0; (Cardinal)ii < numBuffers; ii++) {
 		memcpy(bufferPtr, buffers[ii].bp, buffers[ii].size);
 		bufferPtr += buffers[ii].size;
 		if (isText) {
@@ -579,7 +579,7 @@ dndBufferLengthsToSelectionValue(
 
 	lengths = (unsigned long *)*returnValue;
  
-	for (ii = 0; ii < numBuffers; ii++) {
+	for (ii = 0; (Cardinal)ii < numBuffers; ii++) {
 		lengths[ii] = buffers[ii].size;
 	}
 }
@@ -599,7 +599,7 @@ dndBufferNamesToSelectionValue(
 
 	*returnLength = 0;
 
-	for (ii = 0; ii < numBuffers; ii++) {
+	for (ii = 0; (Cardinal)ii < numBuffers; ii++) {
 		if (buffers[ii].name != nullptr) {
 			*returnLength += strlen(buffers[ii].name) + 1;
 		} else {
@@ -611,7 +611,7 @@ dndBufferNamesToSelectionValue(
 
 	namePtr = (char *)*returnValue;
 
-	for (ii = 0; ii < numBuffers; ii++) {
+	for (ii = 0; (Cardinal)ii < numBuffers; ii++) {
 		if (buffers[ii].name == nullptr) {
 			*namePtr = '\0';
 			namePtr++;
@@ -671,7 +671,7 @@ dndTextSelectionValueToBuffer(
 	(*buffers) = (DtDndBuffer *)XtCalloc(*numBuffers, sizeof(DtDndBuffer));
 
 	textLen = 0;
-	for (ii = 0; ii < *numBuffers; ii++) {
+	for (ii = 0; (Cardinal)ii < *numBuffers; ii++) {
 		(*buffers)[ii].size 	= strlen(text[ii]);
 		(*buffers)[ii].name 	= (String)nullptr;
 		textLen += (*buffers)[ii].size+1;
@@ -681,7 +681,7 @@ dndTextSelectionValueToBuffer(
 	(*returnLength) = textLen;
 
 	bufPtr = (*returnValue);
-	for (ii = 0; ii < *numBuffers; ii++) {
+	for (ii = 0; (Cardinal)ii < *numBuffers; ii++) {
 		(*buffers)[ii].bp 	= bufPtr;
 		memcpy(bufPtr,text[ii],(*buffers)[ii].size+1);
 		bufPtr += (*buffers)[ii].size+1;
@@ -734,7 +734,7 @@ dndSelectionValueToBuffer(
 	bufPtr  = dataValue;
 	namePtr	= namesValue;
 
-	for (ii = 0; ii < *numBuffers; ii++) {
+	for (ii = 0; (Cardinal)ii < *numBuffers; ii++) {
 		(*buffers)[ii].bp	= bufPtr;
 		(*buffers)[ii].size 	= lenList[ii];
 		(*buffers)[ii].name 	= namePtr;

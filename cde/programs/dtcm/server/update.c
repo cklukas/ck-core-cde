@@ -251,7 +251,7 @@ _DtCmsUpdateInstances(
 		goto _cleanup;
 
 	/* check recurrence rule */
-	for (i = 0, rulei = -1; i < num_attrs; i++) {
+	for (i = 0, rulei = -1; (uint)i < num_attrs; i++) {
 		if (attrs[i].name.num == CSA_ENTRY_ATTR_RECURRENCE_RULE_I) {
 			rulei = i;
 			break;
@@ -516,7 +516,7 @@ _GetStartEndIndex(
 {
 	int	i;
 
-	for (i = 0, *starti = -1, *endi = -1; i < num_attrs; i++) {
+	for (i = 0, *starti = -1, *endi = -1; (uint)i < num_attrs; i++) {
 		if (attrs[i].name.num == CSA_ENTRY_ATTR_START_DATE_I)
 			*starti = i;
 		else if (attrs[i].name.num == CSA_ENTRY_ATTR_END_DATE_I)

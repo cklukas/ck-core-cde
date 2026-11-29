@@ -59,7 +59,7 @@ InTimeRange(
 {
         if (duration == RE_INFINITY || duration == RE_NOTSET) return TRUE;
 
-        if (ninterval >= duration)
+        if (duration <= 0 || ninterval >= (unsigned int)duration)
                 return FALSE;
 
         return TRUE;
@@ -118,9 +118,9 @@ OccurenceExists(
 {
 	int 		 i, j, k;
 
-        for (i = 0; i < nwdt_list; i++) {
-                for (j = 0; j < wdt_list[i].wdt_nweek; j++) {
-                	for (k = 0; k < wdt_list[i].wdt_nday; k++) {
+        for (i = 0; (unsigned int)i < nwdt_list; i++) {
+                for (j = 0; (unsigned int)j < wdt_list[i].wdt_nweek; j++) {
+                	for (k = 0; (unsigned int)k < wdt_list[i].wdt_nday; k++) {
 				if (WeekNumberToDay(date,
 						wdt_list[i].wdt_week[j],
 						wdt_list[i].wdt_day[k])) {
@@ -200,12 +200,12 @@ WeekNumberToDay(
         if (week <= (const WeekDay)WK_F5) {
                 day_of_month = 1;
                 first_weekday = fdom(date);
-                if (weekday != first_weekday)
+                if ((int)weekday != first_weekday)
                         day_of_month += GetWDayDiff(first_weekday, weekday);
         } else {
                 day_of_month = monthlength(date);
                 last_weekday = ldom(date);
-                if (weekday != last_weekday)
+                if ((int)weekday != last_weekday)
                         day_of_month -= GetWDayDiff(weekday, last_weekday);
         }
 

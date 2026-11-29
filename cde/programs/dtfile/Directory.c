@@ -318,12 +318,12 @@ static int          tick_count = 0;
 static int          lastLinkCheckTick = 0;
 static Directory  dummy_dir_struct =
 {
-  "dummy_host",
-  "dummy_directory",
-  "dummy_path",
-  nullptr,
-  False,
-  activity_idle
+  .host_name = "dummy_host",
+  .directory_name = "dummy_directory",
+  .path_name = "dummy_path",
+  .tt_path_name = nullptr,
+  .viewed = False,
+  .activity = activity_idle
 };
 static Directory *dummy_directory = &dummy_dir_struct;
 
@@ -4237,7 +4237,7 @@ GetLongName(
 	* that instead of using sprintf() we have to format the file name part manually.
 	*/
        int len = DtCharCount( file_data->file_name );
-       int copy_len =  len > NAME_PRECISION ?  NAME_PRECISION - sizeof(ELLIPSIS) + 1 : len;
+       int copy_len =  len > NAME_PRECISION ?  (int)(NAME_PRECISION - sizeof(ELLIPSIS) + 1) : len;
        int byte_len = 0;
        int count;
 

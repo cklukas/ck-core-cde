@@ -15,3 +15,5 @@ libDtCmP_a_SOURCES = cm_tty.c cmfns.c dtfns.c props.c resource.c	\
 # for what seems like a more recent version...
 BUILT_SOURCES = getdate.c
 CLEANFILES = $(BUILT_SOURCES)
+
+libDtCmP_a_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

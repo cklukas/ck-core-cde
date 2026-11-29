@@ -1018,7 +1018,7 @@ int IdentifyFramePart (ClientData *pCD, int x, int y)
     if (rval == FRAME_NONE)
     {
 	if ((x >= 0) && (y >= 0) &&
-	    (x < FrameWidth (pCD)) && (y < FrameHeight (pCD))) 
+	    (x < (int)FrameWidth (pCD)) && (y < (int)FrameHeight (pCD))) 
 	{
 	    rval = FRAME_NBORDER;
 	}
@@ -1062,7 +1062,7 @@ int GadgetID (int x, int y, GadgetRectangle *pgadget, unsigned int count)
 {
     int ix;
 
-    for (ix = 0; ix < count; ix++, pgadget++) {
+    for (ix = 0; (unsigned int)ix < count; ix++, pgadget++) {
 	if ( (x >= pgadget->rect.x) &&
 	     (x <  (int)pgadget->rect.x + (int)pgadget->rect.width) &&
 	     (y >= pgadget->rect.y) &&

@@ -2114,7 +2114,7 @@ get_token(FILE * inFile)
 	      || (ch == ')')
 	      || (ch == '"') ))
     {
-	if (count < (sizeof(Buf) - 1))
+	if (count >= 0 && (size_t)count < (sizeof(Buf) - 1))
 	    Buf[count++] = (char)ch;
     }
 

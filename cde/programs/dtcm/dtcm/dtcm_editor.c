@@ -154,7 +154,7 @@ merge_old_values(Dtcm_appointment *original, Dtcm_appointment *new) {
 	   destination array.  Those that don't exist, we count, and 
 	   later move. */
 
-	for (source_count = 0, new_attrs = 0; source_count < original->count; source_count++) {
+	for (source_count = 0, new_attrs = 0; (CSA_uint32)source_count < original->count; source_count++) {
 		found = False;
 		for (dest_count = 0; dest_count < dest_attr_num; dest_count++) {
 			if (original->attrs[source_count].name && new->attrs[dest_count].name) {
@@ -178,9 +178,9 @@ merge_old_values(Dtcm_appointment *original, Dtcm_appointment *new) {
 	new->attrs = (CSA_attribute *) ckreallocarray(new->attrs, dest_attr_num + new_attrs, sizeof(CSA_attribute));
 
 	/* Copy in the new attribute values */
-	for (source_count = 0; source_count < original->count; source_count++) {
+	for (source_count = 0; (CSA_uint32)source_count < original->count; source_count++) {
 		found = False;
-		for (dest_count = 0; dest_count < new->count; dest_count++) {
+		for (dest_count = 0; (CSA_uint32)dest_count < new->count; dest_count++) {
 			if (original->attrs[source_count].name && new->attrs[dest_count].name) {
 				if (strcmp(original->attrs[source_count].name, new->attrs[dest_count].name) == 0) {
 					found = True;
@@ -1032,7 +1032,7 @@ handle_drop_cb(
 
 	transfer_info->status = DtDND_SUCCESS;
 
-	for (i = 0; i < transfer_info->dropData->numItems; i++) {
+	for (i = 0; (Cardinal)i < transfer_info->dropData->numItems; i++) {
 		switch(transfer_info->dropData->protocol) {
 		case DtDND_FILENAME_TRANSFER:
 			/* REMIND -- handle multiple filenames */

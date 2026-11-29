@@ -33,3 +33,6 @@ libABil_a_SOURCES = bil_parse.y abuil_load.c	  	  abuil_print.c \
 #        ../libAButil/libAButil.a
 
 #bil_test_SOURCES = bil_test.c
+
+
+libABil_a_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

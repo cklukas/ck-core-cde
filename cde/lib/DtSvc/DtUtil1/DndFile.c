@@ -355,7 +355,7 @@ dndFileTransferTargets(
 
 	foundNetFile = foundFileName = foundHostName = False;
 
-	for (ii = 0; ii < numExportTargets; ii++) {
+	for (ii = 0; (Cardinal)ii < numExportTargets; ii++) {
 		if (exportTargets[ii] == XA_DT_NETFILE) {
 			foundNetFile = True;
 		} else if (exportTargets[ii] == XA_FILE_NAME) {
@@ -449,7 +449,7 @@ dndFileTransferFinish(
 	DtDndContext *	dropData = dtDropInfo->dropData;
 	int		ii;
 
-	for (ii = 0; ii < dropData->numItems; ii++) {
+	for (ii = 0; (Cardinal)ii < dropData->numItems; ii++) {
 		XtFree((char *)dropData->data.files[ii]);
 	}
 	XtFree((char *)dropData->data.files);
@@ -486,7 +486,7 @@ dndFileContentsToSelectionValue(
 	bytesRead = read(fd, buf, bufLen);
 	close(fd);
 
-	if (bytesRead == -1 || bytesRead != bufLen) {
+	if (bytesRead == (unsigned long)-1 || bytesRead != bufLen) {
 		XtFree((char *)buf);
 		return False;
 	}

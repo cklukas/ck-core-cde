@@ -497,7 +497,7 @@ _DtCmsAttrsToAppt4(
 	 * CSA_E_UNSUPPORTED_ATTRIBUTE is necessary
 	 */
 
-	for (i = 0; i < size && stat == CSA_SUCCESS; i++) {
+	for (i = 0; (uint)i < size && stat == CSA_SUCCESS; i++) {
 		switch (attrs[i].name.num) {
 		case CSA_ENTRY_ATTR_START_DATE_I:
 			if (check == B_TRUE && attrs[i].value == nullptr)
@@ -760,7 +760,7 @@ _AttrsToAbbrAppt(uint size, cms_attribute *attrs, Abb_Appt_4 *appt)
 	int		i, typeindex = 0, stypeindex = -1, enddateindex = -1;
 	char		buf[BUFSIZ];
 
-	for (i = 0; i < size && stat == CSA_SUCCESS; i++) {
+	for (i = 0; (uint)i < size && stat == CSA_SUCCESS; i++) {
 		switch (attrs[i].name.num) {
 		case CSA_ENTRY_ATTR_START_DATE_I:
 			_csa_iso8601_to_tick(attrs[i].value->\

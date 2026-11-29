@@ -103,7 +103,8 @@ static CompositeClassExtensionRec compositeClassExtension =
     /* record_type	*/	NULLQUARK,
     /* version		*/	XtCompositeExtensionVersion,
     /* record_size	*/	sizeof(CompositeClassExtensionRec),
-    /* accepts_objects	*/	TRUE
+    /* accepts_objects	*/	TRUE,
+    /* allows_change_managed_set */ FALSE
     };
 
 DtPanelShellClassRec dtPanelShellClassRec =
@@ -155,6 +156,9 @@ DtPanelShellClassRec dtPanelShellClassRec =
     },
 /*	Constraint Part
  */
+    {
+    /* extension	  */	nullptr
+    },
     {
     /* extension	  */	nullptr
     },

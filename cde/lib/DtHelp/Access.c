@@ -1087,12 +1087,9 @@ _DtHelpCeGetLangSubParts (
 	  }
       }
 
-    if (subLang)
-	*subLang = sLang;
-    if (subTer)
-	*subTer = sTer;
-    if (subCodeSet)
-	*subCodeSet = sCode;
+    *subLang = sLang;
+    *subTer = sTer;
+    *subCodeSet = sCode;
 
     return 0;
 }

@@ -698,7 +698,7 @@ static void     copy_new_d99 (long keyfield)
 	while (!done) {	/* loop on each block in this word */
 	    int ret = 0;
 
-	    if (num_holes > MAX_REC_READ) {
+	    if (num_holes > 0 && (size_t)num_holes > MAX_REC_READ) {
 		num_reads = MAX_REC_READ;
 		num_holes -= MAX_REC_READ;
 	    }
@@ -892,7 +892,7 @@ static void     copy_new_d99 (long keyfield)
 			 * set x to number of -1's to write for
 			 * this block 
 			 */
-			if (slots_left > MAX_REC_READ) {
+			if (slots_left > 0 && (size_t)slots_left > MAX_REC_READ) {
 			    x = MAX_REC_READ;
 			    slots_left -= MAX_REC_READ;
 			}

@@ -1108,7 +1108,7 @@ objP_update_verify(ABObj obj)
     if (   (obj != nullptr)
         && (   (debug_level() >= 5)
 	    || ((   (obj != lastObj) || (++lastObjCount > 10))
-	         && (curTime > (obj->debug_last_verify_time+1))) )
+	         && ((unsigned long)curTime > (obj->debug_last_verify_time+1))) )
        )
     {
 	return_value = obj_verify(obj);
@@ -1520,7 +1520,7 @@ objP_is_accessible(ABObj obj)
 	goto epilogue;
     }
 
-    for (i = 0 ; i < sizeof(*obj); ++i)
+    for (i = 0 ; (size_t)i < sizeof(*obj); ++i)
     {
 	oneByte = objData[i];
     }

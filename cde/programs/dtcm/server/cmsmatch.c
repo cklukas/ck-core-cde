@@ -57,8 +57,8 @@ _DtCmsMatchAttributes(
 {
 	int		i;
 
-	for (i = 0; i < num_attrs; i++) {
-		if (attrs[i].name.num > entry->num_attrs)
+	for (i = 0; (uint)i < num_attrs; i++) {
+		if (attrs[i].name.num > 0 && (u_int)attrs[i].name.num > entry->num_attrs)
 			return (B_FALSE);
 
 		if (_MatchOneAttribute(entry->attrs[attrs[i].name.num],

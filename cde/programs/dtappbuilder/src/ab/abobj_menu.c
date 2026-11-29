@@ -259,10 +259,10 @@ static void     tearOffCB(
 MenuItem	prop_menu[] =
 {
 	{ nullptr, nullptr/*"Revolving..."*/, AB_LABEL_STRING, &xmPushButtonWidgetClass, rev_propCB, 
-	 nullptr, (XtPointer)ABMenuProps, nullptr, 0, TRUE },
+	 nullptr, (XtPointer)ABMenuProps, nullptr, 0, TRUE, 0, 0, nullptr },
 	{ nullptr, nullptr/*"Fixed..."*/, AB_LABEL_STRING, &xmPushButtonWidgetClass, fix_propCB, 
-	 nullptr, (XtPointer)ABMenuProps, nullptr, 0, TRUE },
-	nullptr
+	 nullptr, (XtPointer)ABMenuProps, nullptr, 0, TRUE, 0, 0, nullptr },
+	{ nullptr }
 };
 
 MenuItem	align_menu[] =

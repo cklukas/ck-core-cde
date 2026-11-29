@@ -2513,7 +2513,7 @@ static Boolean GetXineramaScreenDimensions(
 
 	if (!(dt_xi=_DtXineramaInit(XtDisplay(w)))) return False;
 
-	for (i=0; i<dt_xi->numscreens; i++){
+	for (i=0; dt_xi->numscreens > 0 && i < (unsigned int)dt_xi->numscreens; i++){
 		if (!_DtXineramaGetScreen(dt_xi,i,&sw,&sh,&sx,&sy))
                     break;
 

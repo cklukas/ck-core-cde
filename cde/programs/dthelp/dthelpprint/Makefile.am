@@ -22,3 +22,5 @@ EXTRA_DIST = tests/check-dthelpprint-hardening.py \
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-dthelpprint-hardening.py
+
+AM_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)

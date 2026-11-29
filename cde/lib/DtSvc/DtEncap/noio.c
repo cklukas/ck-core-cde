@@ -88,11 +88,11 @@ void noio_channel_class_init(object_clasp t)
 }
 
 static struct noio_channel_class noio_channel_class_struct = {
-  (channel_clasp) &channel_class, /* base class pointer */
-  "noio_channel",           /* class name */
-  noio_channel_class_init,  /* class initialize function */
-  sizeof(SPC_Channel),      /* size */
-  0
+  .base = (channel_clasp) &channel_class, /* base class pointer */
+  .name = "noio_channel",           /* class name */
+  .class_init = noio_channel_class_init,  /* class initialize function */
+  .object_size = sizeof(SPC_Channel),      /* size */
+  .init = 0
   };
 
 noio_channel_clasp noio_channel_class = &noio_channel_class_struct;

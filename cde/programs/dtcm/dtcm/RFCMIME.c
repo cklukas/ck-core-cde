@@ -947,7 +947,7 @@ CvtStr( char *charSet, void *from, unsigned long from_len,
 		 !strncasecmp( InterChCodeSet, "ISO-2022-CN", 11 )   ) {
 		int _i;
 
-		for ( _i = 0; _i < *to_len; _i++ ) {
+		for ( _i = 0; (unsigned long)_i < *to_len; _i++ ) {
 			((unsigned char *)(*to))[_i] &= (unsigned char)0x7f;
 		}
 	    }
@@ -1166,7 +1166,7 @@ writeBase64(char * buf, const char * bp, const unsigned long len)
 	return;
     }
 
-    for (block = 0; block < main_len; block += 3) {
+    for (block = 0; (unsigned long)block < main_len; block += 3) {
 	enc_char = (ubp[block] >> 2) & 0x3f;
 	line[lf++] = base64_chars[enc_char];
 

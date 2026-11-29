@@ -148,7 +148,7 @@ abobj_handle_layered_pane(
 	    obj_set_y(layers, obj_get_y(pane));
 
 	    /* Copy original Pane's attachments to the Layers object */
-	    for (i=0; i < XtNumber(attach_dirs); i++)
+	    for (i=0; (Cardinal)i < XtNumber(attach_dirs); i++)
 	    {
 		atype   = obj_get_attach_type(pane, attach_dirs[i]);
 		aval    = obj_get_attach_value(pane,attach_dirs[i]);
@@ -402,7 +402,7 @@ obj_destroyedOCB(
 	    /* Copy layers object's attachments back to the last pane
 	     * so that it remains positioned in the same spot.
 	     */
-            for (i=0; i < XtNumber(attach_dirs); i++)
+            for (i=0; (Cardinal)i < XtNumber(attach_dirs); i++)
             {
                 atype   = obj_get_attach_type(layers, attach_dirs[i]);
                 aval    = obj_get_attach_value(layers,attach_dirs[i]);

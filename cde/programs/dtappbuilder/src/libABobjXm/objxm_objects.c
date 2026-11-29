@@ -830,7 +830,7 @@ objxm_comp_mainwin_get_area(
     {
         child = obj_get_child(mwobj, i);
 	if (child->type == AB_TYPE_CONTAINER &&
-	    obj_get_subtype(child) == area_type)
+	    obj_get_subtype(child) == (int)area_type)
 	    return child;
     }
     return nullptr;
@@ -1120,7 +1120,7 @@ objxm_comp_custdlg_get_area(
     {
         child = obj_get_child(pwobj, i);
         if (child->type == AB_TYPE_CONTAINER &&
-            obj_get_subtype(child) == area_type)
+            obj_get_subtype(child) == (int)area_type)
             return child;
     }
     return nullptr;

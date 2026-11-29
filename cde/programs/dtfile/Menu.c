@@ -956,7 +956,7 @@ UnmanageAllActionItems(
 
   action_pane = (XmManagerWidget) file_mgr_rec->action_pane;
 
-  for (i = SELECTED_MENU_MAX; i < action_pane->composite.num_children; ++i)
+  for (i = SELECTED_MENU_MAX; (Cardinal)i < action_pane->composite.num_children; ++i)
   {
     XtUnmanageChild (action_pane->composite.children[i]);
   }

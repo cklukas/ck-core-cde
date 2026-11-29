@@ -528,8 +528,8 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
 
     /* don't make icon pixmap if bitmap is too small */
 
-    if ((iconWidth < pSD->iconImageMinimum.width) ||
-	(iconHeight < pSD->iconImageMinimum.height))
+    if (((int)iconWidth < pSD->iconImageMinimum.width) ||
+	((int)iconHeight < pSD->iconImageMinimum.height))
     {
 	/* bitmap is too small */
 	return (None);
@@ -569,7 +569,7 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
 #ifndef NO_CLIP_CENTER
     
     /* copy the center of the icon if too big */
-    if (drawWidth > pSD->iconImageMaximum.width)
+    if ((int)drawWidth > pSD->iconImageMaximum.width)
     {
 	src_x = (drawWidth - pSD->iconImageMaximum.width)/2;
     }
@@ -577,7 +577,7 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
     {
 	src_x = 0;
     }
-    if (drawHeight > pSD->iconImageMaximum.height)
+    if ((int)drawHeight > pSD->iconImageMaximum.height)
     {
 	src_y = (drawHeight - pSD->iconImageMaximum.height)/2;
     }
@@ -658,11 +658,11 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
 
     /* center the image */
 
-    if (copyWidth > pSD->iconImageMaximum.width)
+    if ((int)copyWidth > pSD->iconImageMaximum.width)
     {
 	copyWidth = pSD->iconImageMaximum.width;
     }
-    if (copyHeight > pSD->iconImageMaximum.height)
+    if ((int)copyHeight > pSD->iconImageMaximum.height)
     {
 	copyHeight = pSD->iconImageMaximum.height;
     }
@@ -704,7 +704,7 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
 
     /* copy the bitmap to the pixmap */
     if ((depth > 1) &&
-        (depth == DefaultDepth(DISPLAY, pSD->screen)))
+        ((int)depth == DefaultDepth(DISPLAY, pSD->screen)))
     {
 #ifndef NO_CLIP_CENTER
         XCopyArea (DISPLAY, bitmapToUse, iconPixmap, imageGC, src_x, src_y,

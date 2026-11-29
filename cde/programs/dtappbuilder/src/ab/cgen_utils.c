@@ -376,7 +376,7 @@ cgen_init(void)
 
     cgen_inited = TRUE;
 
-    for (i = 0; i < XtNumber(child_pid_list); ++i)
+    for (i = 0; (Cardinal)i < XtNumber(child_pid_list); ++i)
     {
 	child_pid_list[i] = INVALID_PID;
     }
@@ -1419,7 +1419,7 @@ wait_for_child(void)
     int		i = 0;
     int		numExited = 0;
 
-    for (i = 0; i < XtNumber(child_pid_list); ++i)
+    for (i = 0; (Cardinal)i < XtNumber(child_pid_list); ++i)
     {
 	if ((childPid = child_pid_list[i]) == INVALID_PID)
 	{
@@ -1454,7 +1454,7 @@ add_child_to_list(pid_t childPid)
 	}
 	wait_for_child();	/* make some room */
 
-        for (i = 0; i < XtNumber(child_pid_list); ++i)
+        for (i = 0; (Cardinal)i < XtNumber(child_pid_list); ++i)
         {
 	    if (child_pid_list[i] == INVALID_PID)
 	    {
@@ -1741,7 +1741,7 @@ create_status_pipe(void)
             status_pipe_write = fds[1]; fds[1] = -1;
         }
 
-        if (   (input_proc_id == -1) 
+        if (   (input_proc_id == (XtInputId)-1) 
 	    && (status_pipe_read >= 0)
 	    && (output_termWidget != nullptr))
         {
@@ -1775,7 +1775,7 @@ destroy_status_pipe(void)
     util_fdclose(status_pipe_read);
     util_fdclose(status_pipe_write);
 
-    if (input_proc_id != -1)
+    if (input_proc_id != (XtInputId)-1)
     {
         XtRemoveInput(input_proc_id); input_proc_id = -1;
     }
@@ -2942,7 +2942,7 @@ strings_exist_in_file(StringList strings, FILE *file)
 	curFileNameLen = stringsLenArray[i];
 	maxFileNameLen = util_max(maxFileNameLen, curFileNameLen);
     }
-    assert(maxFileNameLen < sizeof(buf));
+    assert(maxFileNameLen >= 0 && (size_t)maxFileNameLen < sizeof(buf));
 
     /*
      * scan the file

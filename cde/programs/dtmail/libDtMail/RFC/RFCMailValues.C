@@ -822,7 +822,7 @@ RFCValue::decodeValue(void)
 
 	    if (in_c > in_c_sav) {
 	        size_t bufLen = strlen(buf);
-	        if (bufLen > outleft) {
+	        if (outleft < 0 || bufLen > (size_t)outleft) {
 		    output =
 			(char*) realloc((char*)output, _valueLen + bufLen + 2);
 		    outleft += bufLen;

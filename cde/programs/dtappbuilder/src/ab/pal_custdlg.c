@@ -860,7 +860,7 @@ custdlg_create_buttons(
     button_labels[2] = CATGETS(Dtb_project_catd, 100, 267, "Button3");
 
     endpos = 0;
-    for(i=0; i < XtNumber(button_names); i++)
+    for(i=0; (Cardinal)i < XtNumber(button_names); i++)
     {
         bobj = obj_create(AB_TYPE_BUTTON, area);
         obj_set_subtype(bobj, AB_BUT_PUSH);

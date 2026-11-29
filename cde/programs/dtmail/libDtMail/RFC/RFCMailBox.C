@@ -1399,7 +1399,7 @@ RFCMailBox::realFileSize(DtMailEnv & error, struct stat * stat_buf)
 
     error_code = SafeFStat(_fd, &buf);
     if (error_code >= 0) {
-	if (buf.st_nlink != _links) {
+	if (_links < 0 || buf.st_nlink != (nlink_t)_links) {
 	    mode_t	old_mode;
 
     	    DEBUG_PRINTF( ("realFileSize:  (buf.st_nlink!=_links\n") );
@@ -1747,7 +1747,7 @@ RFCMailBox::mapFile(DtMailEnv & error,
 	if (_errorLogging)
 	{
 	  for (i=(int)offset_from_map, cnt=0;
-	       i<map->file_size+offset_from_map;
+	       (unsigned long)i<map->file_size+offset_from_map;
 	       i++)
 	    if (map->map_region[i] == '\0') cnt++;
 
@@ -1870,7 +1870,7 @@ RFCMailBox::mapFile(DtMailEnv & error,
     lseek(_fd, (off_t) map->offset, SEEK_SET);
     size_t bytesToRead = (size_t)(statbuf.st_size - map->offset);
     ssize_t readResults = SafeRead(_fd, map->map_region, bytesToRead);
-    if ( (readResults != bytesToRead) ||
+    if ( (readResults < 0 || (size_t)readResults != bytesToRead) ||
 	 (readResults && (map->map_region[0] == '\0')) ||
 	 (readResults && (map->map_region[readResults-1] == '\0')) ||
 	 (readResults && (map->map_region[offset_from_map] == '\0')) ||
@@ -2589,7 +2589,7 @@ RFCMailBox::NewMailEvent(
 
     MutexLock lock_object(_obj_mutex);
 
-    if (size == _file_size)
+    if (size >= 0 && (unsigned long)size == _file_size)
     {
         _session->setBusyState(error1, DtMailBusyState_NotBusy);
         if (_hide_access_events!=DTM_TRUE && info.st_atime<=info.st_mtime)
@@ -2597,7 +2597,7 @@ RFCMailBox::NewMailEvent(
 
         return;
     }
-    else if (size > _file_size)
+    else if (size >= 0 && (unsigned long)size > _file_size)
     {
 	incorporate(error, already_locked);
         if (_hide_access_events!=DTM_TRUE && info.st_atime<=info.st_mtime)
@@ -3249,7 +3249,7 @@ RFCMailBox::writeMailBox(DtMailEnv &error, DtMailBoolean hide_access)
   }
   else
   {
-      if (info.st_size != _file_size)
+      if (info.st_size < 0 || (unsigned long)info.st_size != _file_size)
       {
           error.logError(DTM_TRUE,
 		     "%s: new mailbox size not consistent with expected size = %d\nfstat: st_ino = %d, st_dev = %d, st_nlink = %d, st_size = %ld\n",

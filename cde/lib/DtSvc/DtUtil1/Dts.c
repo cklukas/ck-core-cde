@@ -489,11 +489,12 @@ set_vals(const char		*fn,
 	}
 	if(on)
 	{
-		linfo->opt_name = strdup(on);
-		if(!linfo->opt_name)
+		char *opt_name = strdup(on);
+		if(!opt_name)
 		{
 			goto no_memory;
 		}
+		linfo->opt_name = opt_name;
 	}
 
 	return(linfo);
@@ -2501,7 +2502,7 @@ DtDtsSetDataType(const char *filename, const char *datatype_in, const int overid
 					"%s", (char*) file);
 			}
 			off = write(fd, &buff[end], strlen((char *)&buff[end])+1);
-			if(off != strlen((char *)&buff[end])+1)
+			if(off < 0 || (size_t)off != strlen((char *)&buff[end])+1)
 			{
 			    _DtSimpleError(
 					DtProgName, DtError, nullptr,

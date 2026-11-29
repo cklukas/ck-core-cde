@@ -121,19 +121,21 @@ typedef struct hash {
 static DtHashTbl make_hash(int size, enum hash_type type)
 {
   hash * ptr;
+  hash_entry ** table;
 
   if(size < 1)
     size = 1;
   ptr        = (hash *) malloc(sizeof(*ptr));
   if(ptr == nullptr)
     return(nullptr);
-  ptr->size  =   size;
-  ptr->table = (hash_entry **) calloc((size_t) size, sizeof(hash_entry *));
-  if(ptr->table == nullptr)
+  table = (hash_entry **) calloc((size_t) size, sizeof(hash_entry *));
+  if(table == nullptr)
     {
       free(ptr);
       return(nullptr);
     }
+  ptr->size  =   size;
+  ptr->table = table;
   ptr->start = nullptr;
   ptr->hash_type = type;
   return((DtHashTbl)ptr);

@@ -1919,7 +1919,7 @@ activate_ui(Props_pu *p, PaneType item_no)
     XtSetArg(args[nargs], XmNnumChildren, &nChildren); nargs++;
     XtGetValues(optMenu, args, nargs);
 
-    if (item_no < nChildren)
+    if ((int)item_no < nChildren)
     {
       nargs = 0;
       XtSetArg(args[nargs], XmNmenuHistory, children[item_no]); nargs++;
@@ -1949,7 +1949,7 @@ show_ui(Props_pu *p, PaneType item_no)
 	  XtVaGetValues(p->category_menu, XmNsubMenuId, &optMenu, nullptr);
 	  XtVaGetValues(optMenu, XmNchildren, &children,
 			XmNnumChildren, &nChildren, nullptr);
-	  if (p->last_props_pane < nChildren)
+	  if ((int)p->last_props_pane < nChildren)
 	    XtVaSetValues(p->category_menu, XmNmenuHistory,
 			  children[p->last_props_pane], nullptr);
 	  return;

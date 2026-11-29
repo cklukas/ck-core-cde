@@ -29,7 +29,7 @@ CLEANFILES = boolyac.h boolyac.c
 AM_YFLAGS = -d
 
 libDtSearch_la_CFLAGS = -DI18N_MSG -DMULTIBYTE -I./raima \
-			$(DT_INCDIR)
+			$(DT_INCDIR) $(CK_HARDENING_PHASE2_FLAGS)
 
 
 # in order to try to keep lib versions the same across platforms, (2.1.0)

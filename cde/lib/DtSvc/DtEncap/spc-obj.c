@@ -102,22 +102,23 @@ void channel_class_init(object_clasp t)
 }
 
 static struct channel_class channel_class_struct = {
-  (root_clasp) &root_class, /* base class pointer */
-  "channel",                /* class name */
-  channel_class_init,       /* class initialize function */
-  sizeof(SPC_Channel),      /* size */
-  0
+  .base = (root_clasp) &root_class, /* base class pointer */
+  .name = "channel",                /* class name */
+  .class_init = channel_class_init,       /* class initialize function */
+  .object_size = sizeof(SPC_Channel),      /* size */
+  .init = 0
   };
 
 channel_clasp channel_class = &channel_class_struct;
 
 static Wire dummy_wire={
-  0,                             /* Flags */
-  -1, -1,                        /* File Descriptors */
-  (XeString) "/dev/null", 	/* Master PTY */
-  (XeString) "/dev/null", 	/* Slave PTY */
-  0, 0,                          /* Toolkit IDs */
-  0                           /* pointer to next wire */
+  .flags = 0,                    /* Flags */
+  .fd = { -1, -1 },              /* File Descriptors */
+  .master_name = (XeString) "/dev/null", /* Master PTY */
+  .slave_name = (XeString) "/dev/null",  /* Slave PTY */
+  .read_toolkit_id = 0,
+  .except_toolkit_id = 0,        /* Toolkit IDs */
+  .next = nullptr                /* pointer to next wire */
   };
 
 /*----------------------------------------------------------------------+*/

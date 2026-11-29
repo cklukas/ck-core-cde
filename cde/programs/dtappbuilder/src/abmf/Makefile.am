@@ -68,3 +68,6 @@ dtcodegen_SOURCES = abmf.c                  args.c \
 
 dtcodegen.cat:: $(SOURCES.msg)
 	$(GENCAT) dtcodegen.cat $(SOURCES.msg)
+
+
+dtcodegen_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

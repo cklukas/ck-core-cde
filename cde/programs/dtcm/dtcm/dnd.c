@@ -151,7 +151,7 @@ handle_animate_cb(
 
 	c = (Calendar *)client_data;
 
-	for (i = 0; i < animateInfo->dropData->numItems; i++) {
+	for (i = 0; (Cardinal)i < animateInfo->dropData->numItems; i++) {
 		switch(animateInfo->dropData->protocol) {
 		case DtDND_FILENAME_TRANSFER:
 			data = animateInfo->dropData->data.files[i];
@@ -233,7 +233,7 @@ handle_drop_cb(
 
 	transfer_info->status = DtDND_SUCCESS;
 
-	for (i = 0; i < transfer_info->dropData->numItems; i++) {
+	for (i = 0; (Cardinal)i < transfer_info->dropData->numItems; i++) {
 		switch(transfer_info->dropData->protocol) {
 		case DtDND_FILENAME_TRANSFER:
 			data = transfer_info->dropData->data.files[i];

@@ -784,7 +784,7 @@ load_att_anchor_point(FILE * inFile, ABObj obj, ABObj root_obj)
     /** REMIND: implement anchors
     if ((obj->info.group.anchor_point=
             gilP_string_to_compass_point(istr_string(compass_str)))
-                    == ERROR)
+                    == (unsigned int)ERROR)
     {
         abil_print_load_err(ERR_UNKNOWN);
         return -1;
@@ -838,7 +838,7 @@ load_att_button_type(FILE * inFile, ABObj obj, ABObj root_obj)
         return -1;
     }
     if ((button_type = gilP_string_to_button_type(istr_string(button_type_string)))
-        == ERROR)
+        == (unsigned int)ERROR)
     {
         abil_print_load_err(ERR_UNKNOWN);
         return -1;
@@ -932,7 +932,7 @@ load_att_col_alignment(FILE * inFile, ABObj obj, ABObj root_obj)
         return (abil_print_load_err(ERR_WANT_KEYWORD), -1);
     if ((obj->info.container.col_align =
          gilP_string_to_alignment(istr_string(align_string)))
-        == ERROR)
+        == (unsigned int)ERROR)
     {
         return (abil_print_load_err(ERR_UNKNOWN), -1);
     }
@@ -1207,7 +1207,7 @@ load_att_group_type(FILE * inFile, ABObj obj, ABObj root_obj)
         return (abil_print_load_err(ERR_WANT_KEYWORD), -1);
     if ((obj->info.container.group_type =
          gilP_string_to_group_type(istr_string(tmp_str)))
-        == ERROR)
+        == (unsigned int)ERROR)
     {
         return (abil_print_load_err(ERR_UNKNOWN), -1);
     }
@@ -1499,7 +1499,7 @@ load_att_label_type(FILE * inFile, ABObj obj, ABObj root_obj)
     /* do later - ignore for now */
     if (!abio_get_keyword(inFile, &tmp_str))
         return (abil_print_load_err(ERR_WANT_KEYWORD), -1);
-    if ((label_type = gilP_string_to_label_type(istr_string(tmp_str))) == ERROR)
+    if ((label_type = gilP_string_to_label_type(istr_string(tmp_str))) == (unsigned int)ERROR)
         return (abil_print_load_err(ERR_UNKNOWN), -1);
     obj->label_type = label_type;
 
@@ -1522,7 +1522,7 @@ load_att_layout_type(FILE * inFile, ABObj obj, ABObj root_obj)
     if (!abio_get_keyword(inFile, &tmp_str))
         return (abil_print_load_err(ERR_WANT_KEYWORD), -1);
     if ((orientation = gilP_string_to_orientation(istr_string(tmp_str)))
-        == ERROR)
+        == (unsigned int)ERROR)
     {
         return ERR_UNKNOWN;
     }
@@ -2074,7 +2074,7 @@ load_att_row_alignment(FILE * inFile, ABObj obj, ABObj root_obj)
         return (abil_print_load_err(ERR_WANT_KEYWORD), -1);
     if ((obj->info.container.row_align =
          gilP_string_to_alignment(istr_string(tmp_str)))
-        == ERROR)
+        == (unsigned int)ERROR)
         return (abil_print_load_err(ERR_UNKNOWN), -1);
 
     istr_destroy(tmp_str);
@@ -2188,9 +2188,9 @@ load_att_setting_type(FILE * inFile, ABObj obj, ABObj root_obj)
 
     if (!abio_get_keyword(inFile, &tmp_str))
         return (abil_print_load_err(ERR_WANT_KEYWORD), -1);
-    if ((choice_type = gilP_string_to_choice_type(istr_string(tmp_str))) == ERROR)
+    if ((choice_type = gilP_string_to_choice_type(istr_string(tmp_str))) == (unsigned int)ERROR)
         return (abil_print_load_err(ERR_UNKNOWN), -1);
-    if (choice_type == ERROR)
+    if (choice_type == (unsigned int)ERROR)
     {
         return (abil_print_load_err(ERR_UNKNOWN), -1);
     }

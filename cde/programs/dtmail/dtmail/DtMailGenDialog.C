@@ -329,14 +329,14 @@ void DtMailGenDialog::verify(XmTextVerifyPtr cbs)
     else
       *s = '\0';
 
-    if (strlen(_clearText) >= cbs->endPos)
+    if (cbs->endPos <= 0 || strlen(_clearText) >= (size_t)cbs->endPos)
     {
         t = _clearText+cbs->endPos;
         if (strlen(t))
           strcpy(s, t);
     }
 
-    if (strlen(buffer) >= _maxTextlen)
+    if (_maxTextlen <= 0 || strlen(buffer) >= (size_t)_maxTextlen)
     {
 	_maxTextlen *= 2;
 	_clearText = (char*) realloc((void*) _clearText, (size_t) _maxTextlen);

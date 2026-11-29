@@ -81,10 +81,7 @@
 #include "options_ui.h"
 #include "MailMsg.h"		
 
-DtbOptionsDialogInfoRec	dtb_options_dialog = 
-{
-    False	 /* initialized */
-};
+DtbOptionsDialogInfoRec	dtb_options_dialog = {};
 
 /*
  * Widget create procedure decls

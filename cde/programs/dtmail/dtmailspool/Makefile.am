@@ -16,3 +16,6 @@ dtmailspool_SOURCES = main.c spool.c spool.h
 # what a spool directory that every user can write to needs.
 install-exec-hook:
 	-(chgrp mail $(DESTDIR)$(bindir)/dtmailspool && chmod 2755 $(DESTDIR)$(bindir)/dtmailspool)
+
+AM_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
+AM_CXXFLAGS = $(CK_HARDENING_PHASE2_FLAGS)

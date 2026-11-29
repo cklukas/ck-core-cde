@@ -477,7 +477,7 @@ static void	stuff_DtSrResult (
 	    if (miscrecbuf.or_misctype == ORM_FZKABS) {
 		src = (char *) miscrecbuf.or_misc;
 
-		for (m = 0;   m < sizeof(miscrecbuf.or_misc);   m++) {
+		for (m = 0;   (size_t)m < sizeof(miscrecbuf.or_misc);   m++) {
 
 		    /* skip over the fzkey */
 		    if (fzkey_remaining > 0) {
@@ -1108,8 +1108,8 @@ static DB_ADDR	read_d99 (struct or_hwordrec *wordrec)
 	    bal_read = 0;
 	    endbuf = readbuf + request_read;
 	}
-	if (fread (readbuf, sizeof(DB_ADDR), request_read, fptr)
-		!= request_read) {
+	if (fread (readbuf, sizeof(DB_ADDR), (size_t)request_read, fptr)
+		!= (size_t)request_read) {
 	    sprintf (msgbuf, CATGETS(dtsearch_catd, MS_boolsrch, 28,
 		"%s Database Read Error in %s.d99.") ,
 		PROGNAME"428", usrblk.dblk->name);

@@ -262,7 +262,7 @@ static int      delete_addrs (void)
 	}
 
 	/* INNER LOOP: each dba in this block */
-	for (i = 0; i < num_reads; i++) {
+	for (i = 0; (size_t)i < num_reads; i++) {
 	    vista_dba = d99_to_dba ((DB_ADDR) dt_net64 ((uint64_t) word_addrs[i]));
 	    dba_eq = (char *) bsearch (
 		&vista_dba,	/* key to search for */

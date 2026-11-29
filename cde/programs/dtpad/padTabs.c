@@ -127,7 +127,9 @@ static char *get_editor_string_copy(Widget editor)
         if (xm_str) {
             char *res = strdup(xm_str);
             XtFree(xm_str);
-            return res ? res : strdup("");
+            if (res != NULL)
+                return res;
+            return strdup("");
         }
     }
     DtEditorContentRec rec;
@@ -136,7 +138,9 @@ static char *get_editor_string_copy(Widget editor)
     if (DtEditorGetContents(editor, &rec, False, False) == DtEDITOR_NO_ERRORS && rec.value.string) {
         char *res = strdup(rec.value.string);
         XtFree(rec.value.string);
-        return res ? res : strdup("");
+        if (res != NULL)
+            return res;
+        return strdup("");
     }
     return strdup("");
 }

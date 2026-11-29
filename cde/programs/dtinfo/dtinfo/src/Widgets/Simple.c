@@ -133,7 +133,8 @@ SimpleClassRec simpleClassRec = {
     /* extension		*/	nullptr
   },
   { /* simple fields */
-    /* change_sensitive		*/	ChangeSensitive
+    /* change_sensitive		*/	ChangeSensitive,
+    /* extension		*/	nullptr
   }
 };
 

@@ -123,7 +123,7 @@
 /*------------------- PRIVATE GLOBALS ---------------------*/
 /* Usrblk should not be visible to user interface code,
  * but must be visible to real engine... */
-USRBLK          usrblk = { { 0 } };
+USRBLK          usrblk;
 static int      save_search_type = '$';
 static char    *sprintbuf = nullptr;
 

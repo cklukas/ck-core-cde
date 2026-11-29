@@ -295,7 +295,7 @@ void ProcessWmProtocols (ClientData *pCD)
 
     	    pCD->clientProtocolCount = nitems;
 
-    	    for (i = 0; i < nitems; i++)
+    	    for (i = 0; (unsigned long)i < nitems; i++)
     	    {
 		pCD->clientProtocols[i] = property[i];
 		if (property[i] == wmGD.xa_WM_SAVE_YOURSELF)
@@ -408,9 +408,9 @@ void ProcessMwmMessages (ClientData *pCD)
 
     	    pCD->mwmMessagesCount = nitems;
 
-    	    for (i = 0; i < nitems; i++)
+    	    for (i = 0; (unsigned long)i < nitems; i++)
     	    {
-		if ((pCD->mwmMessages[i] = property[i]) == wmGD.xa_MWM_OFFSET)
+		if ((Atom)(pCD->mwmMessages[i] = property[i]) == wmGD.xa_MWM_OFFSET)
 		{
 		    pCD->protocolFlags |= PROTOCOL_MWM_OFFSET;
 		}
@@ -842,7 +842,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 	     * If it is not then add it to the head of the list.
 	     */
 
-    	    for (i = 0; i < nitems; i++)
+    	    for (i = 0; (unsigned long)i < nitems; i++)
 	    {
 		if (property[i] == pCD->client)
 		{
@@ -851,7 +851,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 	    }
 
 	    colormapCount = 0;
-	    if (i == nitems)
+	    if ((unsigned long)i == nitems)
 	    {
 		/* add the client window to the colormap window list */
 		pWindows[0] = pCD->client;
@@ -860,7 +860,7 @@ void ProcessWmColormapWindows (ClientData *pCD)
 	    }
 
 	    sAttributes.event_mask = (ColormapChangeMask);
-    	    for (i = 0; i < nitems; i++)
+    	    for (i = 0; (unsigned long)i < nitems; i++)
     	    {
 		if ((pColormaps[colormapCount] = 
 		     FindColormap (pCD, property[i])) != None)
@@ -1962,24 +1962,24 @@ void UpdateNetWmState (Window window, Atom *states, unsigned long nstates,
 
     if (!newStates) goto done;
 
-    for (i = 0; i < nold; ++i)
+    for (i = 0; (unsigned long)i < nold; ++i)
     {
 	Atom oldState = oldStates[i];
-	for (j = 0; j < nstates; ++j) if (oldState == states[j]) break;
-	if (j >= nstates) newStates[nnew++] = oldState;
+	for (j = 0; (unsigned long)j < nstates; ++j) if (oldState == states[j]) break;
+	if ((unsigned long)j >= nstates) newStates[nnew++] = oldState;
     }
 
     if (action == _NET_WM_STATE_ADD)
     {
-	for (i = 0; i < nstates; ++i) newStates[nnew++] = states[i];
+	for (i = 0; (unsigned long)i < nstates; ++i) newStates[nnew++] = states[i];
     }
     else if (action == _NET_WM_STATE_TOGGLE)
     {
-	for (i = 0; i < nstates; ++i)
+	for (i = 0; (unsigned long)i < nstates; ++i)
 	{
 	    Atom state = states[i];
-	    for (j = 0; j < nold; ++j) if (state == oldStates[j]) break;
-	    if (j >= nold) newStates[nnew++] = state;
+	    for (j = 0; (unsigned long)j < nold; ++j) if (state == oldStates[j]) break;
+	    if ((unsigned long)j >= nold) newStates[nnew++] = state;
 	}
     }
 

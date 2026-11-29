@@ -676,7 +676,7 @@ RFCMIME::writeBase64(Buffer & buf, const char * bp, const unsigned long len)
     int lf = 0;
 
     int block;
-    for (block = 0; block < main_len; block += 3) {
+    for (block = 0; (unsigned long)block < main_len; block += 3) {
 	enc_char = (ubp[block] >> 2) & 0x3f;
 	line[lf++] = base64_chars[enc_char];
 

@@ -2439,8 +2439,8 @@ compute_node(
 	    /*
 	     * Keep track of max width
 	     */
-            cur_width = (cur_width > elm[i].width) ?
-				cur_width : elm[i].width;
+            cur_width = ((unsigned int)cur_width > elm[i].width) ?
+				cur_width : (int)elm[i].width;
 	}
     }
 
@@ -3189,7 +3189,7 @@ locate_elements(
         if (!(elm_shown & (1L << i)) ||
 	    (y < elm[i].y -
 		BRWS_ELM_BBOX_MARGIN - BRWS_ELM_BORDER_WIDTH) ||
-	    (y > elm[i].y + elm[i].height +
+	    ((unsigned int)y > elm[i].y + elm[i].height +
 		BRWS_ELM_BBOX_MARGIN + BRWS_ELM_BORDER_WIDTH))
 	{
 	    continue;

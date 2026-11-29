@@ -32,3 +32,6 @@ libAButil_a_SOURCES = abio.c          \
 #istr_test_CFLAGS = $(EXTRA_DEFINES) -I$(ABINCLUDES)
 
 #istr_test_SOURCES = istr_test.c
+
+
+libAButil_a_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

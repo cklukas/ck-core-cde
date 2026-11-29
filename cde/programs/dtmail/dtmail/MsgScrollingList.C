@@ -1513,7 +1513,7 @@ MsgScrollingList::select_all_and_display_last(
     // Select this message in the scrolling list and IF
     // it is the last message, display it.
     //
-    if (handleOffset == elements - 1) {
+    if (handleOffset >= 0 && (unsigned int)handleOffset == elements - 1) {
       display_and_select_message(error, handleArray[handleOffset]);
     } else {
       XmListSelectPos(_w, item_pos + 1, FALSE);

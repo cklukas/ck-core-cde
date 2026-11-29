@@ -1107,7 +1107,7 @@ void            load_ditto_str (void)
 		NTOHS (rec_data.or_misctype);
 		if (rec_data.or_misctype == ORM_FZKABS) {
 		    src = (char *) rec_data.or_misc;
-		    for (m = 0; m < sizeof(rec_data.or_misc); m++) {
+		    for (m = 0; (size_t)m < sizeof(rec_data.or_misc); m++) {
 			if (fzkey_remaining > 0) {
 			    src++;
 			    fzkey_remaining--;
