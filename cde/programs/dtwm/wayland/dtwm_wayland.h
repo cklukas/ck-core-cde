@@ -674,6 +674,17 @@ struct DtwmServer {
     uint32_t portal_shortcut_seq;
     bool portal_idle_inhibited;
 
+    /* xdg-desktop-portal-cde InputCapture pointer barriers */
+    struct {
+        bool in_use;
+        bool enabled;
+        bool active;
+        char session_key[96];
+        uint32_t barrier_id;
+        int32_t x1, y1, x2, y2;
+    } portal_barriers[64];
+    uint32_t portal_barrier_seq;
+
     /* Interactive move / resize / snap / wireframe state */
     DtwmCursorMode cursor_mode;
     DtwmView *grabbed_view;

@@ -1205,6 +1205,23 @@ static void emit_ic_signal(
     );
 }
 
+static void sync_ic_barriers_to_wm(DtPortalCtx *ctx, const DtPortalSession *sess) {
+    if (!ctx || !sess || sess->kind != DTPORTAL_SESS_INPUT_CAPTURE) return;
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "f.clear_portal_barriers %s", sess->session_key);
+    dtportal_send_wm_request(ctx, cmd);
+    for (int i = 0; i < sess->ic_barrier_count; ++i) {
+        const DtPortalBarrier *b = &sess->ic_barriers[i];
+        snprintf(cmd, sizeof(cmd), "f.register_portal_barrier %s %u %d %d %d %d",
+                 sess->session_key, (unsigned int)b->barrier_id,
+                 (int)b->x1, (int)b->y1, (int)b->x2, (int)b->y2);
+        dtportal_send_wm_request(ctx, cmd);
+    }
+    snprintf(cmd, sizeof(cmd), "f.enable_portal_barriers %s %d",
+             sess->session_key, sess->ic_enabled ? 1 : 0);
+    dtportal_send_wm_request(ctx, cmd);
+}
+
 void dtportal_on_barrier_ipc_event(DtPortalCtx *ctx, const char *payload) {
     if (!ctx || !payload) return;
     unsigned int barrier_id = 0u;
@@ -1399,6 +1416,7 @@ void dtportal_handle_input_capture(
         }
         g_variant_unref(barriers);
 
+        sync_ic_barriers_to_wm(ctx, sess);
         g_variant_builder_add(&res, "{sv}", "failed_barriers", g_variant_builder_end(&failed));
         g_dbus_method_invocation_return_value(invocation, g_variant_new("(ua{sv})", 0u, &res));
         return;
@@ -1418,6 +1436,7 @@ void dtportal_handle_input_capture(
             return;
         }
         sess->ic_enabled = true;
+        sync_ic_barriers_to_wm(ctx, sess);
         g_dbus_method_invocation_return_value(invocation, NULL);
         return;
     }
@@ -1444,6 +1463,7 @@ void dtportal_handle_input_capture(
             emit_ic_signal(ctx, sess, "Deactivated", &dopts);
         }
         sess->ic_enabled = false;
+        sync_ic_barriers_to_wm(ctx, sess);
         g_dbus_method_invocation_return_value(invocation, NULL);
         return;
     }
@@ -1474,6 +1494,11 @@ void dtportal_handle_input_capture(
             g_variant_builder_add(&dopts, "{sv}", "activation_id",
                                   g_variant_new_uint32(act_id));
             emit_ic_signal(ctx, sess, "Deactivated", &dopts);
+        }
+        {
+            char rel_cmd[160];
+            snprintf(rel_cmd, sizeof(rel_cmd), "f.release_portal_barriers %s", sess->session_key);
+            dtportal_send_wm_request(ctx, rel_cmd);
         }
         g_dbus_method_invocation_return_value(invocation, NULL);
         return;

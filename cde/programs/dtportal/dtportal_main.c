@@ -635,7 +635,8 @@ DtPortalSession *dtportal_alloc_session(
 void dtportal_close_session(DtPortalSession *sess, bool emit_closed_signal) {
     if (!sess || !sess->in_use) return;
     DtPortalCtx *ctx = sess->ctx;
-    if (sess->kind == DTPORTAL_SESS_GLOBAL_SHORTCUTS) {
+    if (sess->kind == DTPORTAL_SESS_GLOBAL_SHORTCUTS ||
+        sess->kind == DTPORTAL_SESS_INPUT_CAPTURE) {
         char cmd[160];
         snprintf(cmd, sizeof(cmd), "f.unregister_portal_session %s", sess->session_key);
         dtportal_send_wm_request(ctx, cmd);

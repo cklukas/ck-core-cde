@@ -1180,7 +1180,8 @@ int main(int argc, char **argv) {
         g_variant_unref(sb);
         if (failed_id != 99u) return 46;
 
-        /* Enable, trigger barrier 10, verify Activated, ConnectToEIS, Release -> Deactivated */
+        /* Enable, cross barrier 10 via real compositor pointer motion (no TRIGGER_BARRIER shortcut!),
+         * verify Activated, ConnectToEIS, Release -> Deactivated, and re-arm on second crossing */
         GVariantBuilder en_opts;
         g_variant_builder_init(&en_opts, G_VARIANT_TYPE("a{sv}"));
         g_variant_unref(g_dbus_connection_call_sync(
@@ -1190,13 +1191,32 @@ int main(int argc, char **argv) {
             NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
         ));
 
-        send_test_cmd("TRIGGER_BARRIER 10 0.0 120.0");
+        /* Position cursor inside the zone, then cross left edge (x=0, y=120) via real virtual pointer */
+        GVariantBuilder pm_opts1, pm_opts2;
+        g_variant_builder_init(&pm_opts1, G_VARIANT_TYPE("a{sv}"));
+        g_variant_unref(g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.RemoteDesktop",
+            "NotifyPointerMotionAbsolute",
+            g_variant_new("(oa{sv}udd)", "/org/freedesktop/portal/desktop/session/1/rd2",
+                          &pm_opts1, (guint32)1, 100.0, 120.0),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        ));
+        usleep(60000);
+        g_variant_builder_init(&pm_opts2, G_VARIANT_TYPE("a{sv}"));
+        g_variant_unref(g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.RemoteDesktop",
+            "NotifyPointerMotion",
+            g_variant_new("(oa{sv}dd)", "/org/freedesktop/portal/desktop/session/1/rd2",
+                          &pm_opts2, -200.0, 0.0),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        ));
+
         for (int i = 0; i < 80 && g_ic_activated_count == 0; ++i) {
             g_main_context_iteration(NULL, FALSE);
             usleep(20000);
         }
         if (g_ic_activated_count == 0 || g_ic_last_barrier_id != 10u || g_ic_last_act_id == 0u) {
-            fprintf(stderr, "FAIL: InputCapture Activated signal missing (cnt=%d bid=%u aid=%u)\n",
+            fprintf(stderr, "FAIL: InputCapture Activated signal missing on real pointer crossing (cnt=%d bid=%u aid=%u)\n",
                     g_ic_activated_count, g_ic_last_barrier_id, g_ic_last_act_id);
             return 47;
         }

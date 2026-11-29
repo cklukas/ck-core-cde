@@ -1,4 +1,15 @@
 2026-11-29
+- Wire live pointer-motion barrier hit detection for `InputCapture` in
+  `dtwm-wayland` and `xdg-desktop-portal-cde`:
+  - Sync `SetPointerBarriers`, `Enable`, `Disable`, `Release`, and session close
+    from `xdg-desktop-portal-cde` to `dtwm-wayland` via `_DT_WM_REQUEST`
+    (`f.clear_portal_barriers`, `f.register_portal_barrier`,
+    `f.enable_portal_barriers`, `f.release_portal_barriers`,
+    `f.unregister_portal_session`).
+  - Detect real pointer crossings in `dtwm-wayland` (`handle_cursor_motion` and
+    `handle_cursor_motion_absolute`) and auto-emit `_DT_PORTAL_BARRIER_HIT`.
+  - Updated `check-xdg-desktop-portal-cde.py` to trigger `InputCapture`
+    `Activated` via real virtual-pointer motion across the left-edge barrier.
 - Harden Wayland ext/wp protocols, `xdg-desktop-portal-cde`, and `dtlogin`
   XWayland-free greeter edge cases:
   - Block `ext_data_control_manager_v1` and `ext_foreign_toplevel_list_v1` from

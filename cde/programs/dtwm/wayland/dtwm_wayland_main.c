@@ -196,6 +196,9 @@ static void view_set_minimized(DtwmView *view, bool minimized);
 static void view_close(DtwmView *view);
 static void view_apply_geometry(DtwmView *view, int x, int y, int client_w, int client_h);
 static void process_cursor_motion(DtwmServer *server, uint32_t time_msec);
+static void check_portal_pointer_barriers(
+    DtwmServer *server, double old_x, double old_y, double raw_new_x, double raw_new_y
+);
 static void show_hardware_osd(
     DtwmServer *server, const char *kind, int level, bool muted, const char *label
 );
@@ -5812,6 +5815,11 @@ static void handle_cursor_motion(struct wl_listener *listener, void *data) {
         }
     }
 
+    double old_x = server->cursor->x;
+    double old_y = server->cursor->y;
+    check_portal_pointer_barriers(
+        server, old_x, old_y, old_x + ev->delta_x, old_y + ev->delta_y
+    );
     wlr_cursor_move(server->cursor, &ev->pointer->base, ev->delta_x, ev->delta_y);
     process_cursor_motion(server, t_ms);
 }
@@ -5869,6 +5877,7 @@ static void handle_cursor_motion_absolute(struct wl_listener *listener, void *da
         }
     }
 
+    check_portal_pointer_barriers(server, server->cursor->x, server->cursor->y, lx, ly);
     wlr_cursor_warp_absolute(server->cursor, &ev->pointer->base, ev->x, ev->y);
     process_cursor_motion(server, t_ms);
 }
@@ -7650,6 +7659,115 @@ static void publish_portal_shortcut_event(
     }
 }
 
+static void publish_portal_barrier_hit(
+    DtwmServer *server,
+    uint32_t barrier_id,
+    double cx,
+    double cy
+) {
+    if (!server || barrier_id == 0u) return;
+    server->portal_barrier_seq++;
+    char buf[160];
+    int n = snprintf(buf, sizeof(buf), "%u %.1f %.1f %u",
+                     barrier_id, cx, cy, server->portal_barrier_seq);
+    if (n <= 0) return;
+    dtwm_native_ipc_publish_prop(server, "_DT_PORTAL_BARRIER_HIT", buf, (size_t)n);
+    if (server->xcb_conn && server->xcb_root != XCB_WINDOW_NONE) {
+        xcb_intern_atom_cookie_t ck = xcb_intern_atom(
+            server->xcb_conn, 0, strlen("_DT_PORTAL_BARRIER_HIT"), "_DT_PORTAL_BARRIER_HIT"
+        );
+        xcb_intern_atom_reply_t *rep = xcb_intern_atom_reply(server->xcb_conn, ck, nullptr);
+        if (rep && rep->atom != XCB_ATOM_NONE) {
+            xcb_change_property(
+                server->xcb_conn, XCB_PROP_MODE_REPLACE, server->xcb_root,
+                rep->atom, XCB_ATOM_STRING, 8, (uint32_t)n, buf
+            );
+            xcb_flush(server->xcb_conn);
+        }
+        free(rep);
+    }
+}
+
+static void check_portal_pointer_barriers(
+    DtwmServer *server,
+    double old_x,
+    double old_y,
+    double raw_new_x,
+    double raw_new_y
+) {
+    if (!server || server->session_locked) return;
+    for (size_t i = 0; i < 64; ++i) {
+        if (!server->portal_barriers[i].in_use ||
+            !server->portal_barriers[i].enabled ||
+            server->portal_barriers[i].active) {
+            continue;
+        }
+        int32_t x1 = server->portal_barriers[i].x1;
+        int32_t y1 = server->portal_barriers[i].y1;
+        int32_t x2 = server->portal_barriers[i].x2;
+        int32_t y2 = server->portal_barriers[i].y2;
+        bool hit = false;
+        double hit_x = raw_new_x;
+        double hit_y = raw_new_y;
+
+        if (x1 == x2 && y1 != y2) {
+            double bx = (double)x1;
+            double ymin = (double)(y1 < y2 ? y1 : y2);
+            double ymax = (double)(y1 > y2 ? y1 : y2);
+            bool crossed =
+                (old_x > bx && raw_new_x <= bx) ||
+                (old_x < bx && raw_new_x >= bx) ||
+                (old_x == bx && ((bx <= 0.0 && raw_new_x < bx) || (bx > 0.0 && raw_new_x > bx)));
+            if (crossed) {
+                hit_x = bx;
+                if (raw_new_x != old_x) {
+                    double t = (bx - old_x) / (raw_new_x - old_x);
+                    if (t < 0.0) t = 0.0;
+                    if (t > 1.0) t = 1.0;
+                    hit_y = old_y + t * (raw_new_y - old_y);
+                }
+                if (hit_y >= ymin && hit_y <= ymax) {
+                    hit = true;
+                }
+            }
+        } else if (y1 == y2 && x1 != x2) {
+            double by = (double)y1;
+            double xmin = (double)(x1 < x2 ? x1 : x2);
+            double xmax = (double)(x1 > x2 ? x1 : x2);
+            bool crossed =
+                (old_y > by && raw_new_y <= by) ||
+                (old_y < by && raw_new_y >= by) ||
+                (old_y == by && ((by <= 0.0 && raw_new_y < by) || (by > 0.0 && raw_new_y > by)));
+            if (crossed) {
+                hit_y = by;
+                if (raw_new_y != old_y) {
+                    double t = (by - old_y) / (raw_new_y - old_y);
+                    if (t < 0.0) t = 0.0;
+                    if (t > 1.0) t = 1.0;
+                    hit_x = old_x + t * (raw_new_x - old_x);
+                }
+                if (hit_x >= xmin && hit_x <= xmax) {
+                    hit = true;
+                }
+            }
+        }
+
+        if (hit) {
+            char skey[96];
+            snprintf(skey, sizeof(skey), "%s", server->portal_barriers[i].session_key);
+            uint32_t bid = server->portal_barriers[i].barrier_id;
+            for (size_t j = 0; j < 64; ++j) {
+                if (server->portal_barriers[j].in_use &&
+                    strcmp(server->portal_barriers[j].session_key, skey) == 0) {
+                    server->portal_barriers[j].active = true;
+                }
+            }
+            publish_portal_barrier_hit(server, bid, hit_x, hit_y);
+            return;
+        }
+    }
+}
+
 static bool parse_portal_shortcut_trigger(
     const char *spec, uint32_t *out_mods, xkb_keysym_t *out_sym
 ) {
@@ -7732,6 +7850,81 @@ bool dtwm_portal_handle_wm_request(DtwmServer *server, const char *cmd) {
                 if (server->portal_shortcuts[i].in_use &&
                     strcmp(server->portal_shortcuts[i].session_key, skey) == 0) {
                     memset(&server->portal_shortcuts[i], 0, sizeof(server->portal_shortcuts[i]));
+                }
+                if (server->portal_barriers[i].in_use &&
+                    strcmp(server->portal_barriers[i].session_key, skey) == 0) {
+                    memset(&server->portal_barriers[i], 0, sizeof(server->portal_barriers[i]));
+                }
+            }
+        }
+        return true;
+    }
+    if (strncmp(cmd, "f.clear_portal_barriers", 23) == 0 && isspace((unsigned char)cmd[23])) {
+        char skey[96] = {0};
+        if (sscanf(cmd + 24, "%95s", skey) == 1) {
+            for (size_t i = 0; i < 64; ++i) {
+                if (server->portal_barriers[i].in_use &&
+                    strcmp(server->portal_barriers[i].session_key, skey) == 0) {
+                    memset(&server->portal_barriers[i], 0, sizeof(server->portal_barriers[i]));
+                }
+            }
+        }
+        return true;
+    }
+    if (strncmp(cmd, "f.register_portal_barrier", 25) == 0 && isspace((unsigned char)cmd[25])) {
+        char skey[96] = {0};
+        unsigned int bid = 0u;
+        int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        if (sscanf(cmd + 26, "%95s %u %d %d %d %d", skey, &bid, &x1, &y1, &x2, &y2) == 6 &&
+            bid > 0u) {
+            int slot = -1;
+            for (int i = 0; i < 64; ++i) {
+                if (server->portal_barriers[i].in_use &&
+                    strcmp(server->portal_barriers[i].session_key, skey) == 0 &&
+                    server->portal_barriers[i].barrier_id == bid) {
+                    slot = i;
+                    break;
+                }
+                if (!server->portal_barriers[i].in_use && slot < 0) {
+                    slot = i;
+                }
+            }
+            if (slot >= 0) {
+                server->portal_barriers[slot].in_use = true;
+                server->portal_barriers[slot].enabled = false;
+                server->portal_barriers[slot].active = false;
+                snprintf(server->portal_barriers[slot].session_key,
+                         sizeof(server->portal_barriers[slot].session_key), "%s", skey);
+                server->portal_barriers[slot].barrier_id = (uint32_t)bid;
+                server->portal_barriers[slot].x1 = (int32_t)x1;
+                server->portal_barriers[slot].y1 = (int32_t)y1;
+                server->portal_barriers[slot].x2 = (int32_t)x2;
+                server->portal_barriers[slot].y2 = (int32_t)y2;
+            }
+        }
+        return true;
+    }
+    if (strncmp(cmd, "f.enable_portal_barriers", 24) == 0 && isspace((unsigned char)cmd[24])) {
+        char skey[96] = {0};
+        int en = 0;
+        if (sscanf(cmd + 25, "%95s %d", skey, &en) == 2) {
+            for (size_t i = 0; i < 64; ++i) {
+                if (server->portal_barriers[i].in_use &&
+                    strcmp(server->portal_barriers[i].session_key, skey) == 0) {
+                    server->portal_barriers[i].enabled = (en != 0);
+                    server->portal_barriers[i].active = false;
+                }
+            }
+        }
+        return true;
+    }
+    if (strncmp(cmd, "f.release_portal_barriers", 25) == 0 && isspace((unsigned char)cmd[25])) {
+        char skey[96] = {0};
+        if (sscanf(cmd + 26, "%95s", skey) == 1) {
+            for (size_t i = 0; i < 64; ++i) {
+                if (server->portal_barriers[i].in_use &&
+                    strcmp(server->portal_barriers[i].session_key, skey) == 0) {
+                    server->portal_barriers[i].active = false;
                 }
             }
         }
