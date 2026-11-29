@@ -39,7 +39,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-storage-size-hardlinks.py
 	CC="$(CC)" PKG_CONFIG="$(PKG_CONFIG)" python3 $(srcdir)/tests/check-clipboard-undo.py --module-source "$(abs_srcdir)"
 	CC="$(CC)" PKG_CONFIG="$(PKG_CONFIG)" python3 $(srcdir)/tests/check-dnd-drag-safety.py --build-root "$(abs_top_builddir)" --cde-src "$(abs_top_srcdir)"
-	CC="$(CC)" PKG_CONFIG="$(PKG_CONFIG)" python3 $(srcdir)/tests/check-archive-safety.py --module-source "$(abs_srcdir)"
+	rc=0; CC="$(CC)" PKG_CONFIG="$(PKG_CONFIG)" python3 $(srcdir)/tests/check-archive-safety.py --module-source "$(abs_srcdir)" || rc=$$?; test $$rc -eq 0 -o $$rc -eq 77
 	CC="$(CC)" python3 $(srcdir)/tests/check-trash-writer.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-trash-metadata.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-trash-info.py

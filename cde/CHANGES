@@ -1,4 +1,7 @@
 2026-11-29
+- Accept exit code `77` (`SKIP`) from `check-archive-safety.py` inside
+  `programs/dtfile/Makefile.am`'s `check-local` target when `libarchive`
+  development files are not installed.
 - Set `ASAN_OPTIONS=detect_leaks=0` in `programs/dtmail/tests/check-oauth2-pkce.py`
   (matching the other `libcurl`-linked `dtmail` ASan tests) so static
   constructor allocations in system `libp11-kit.so.0` do not fail LeakSanitizer.
