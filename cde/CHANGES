@@ -1,4 +1,7 @@
 2026-11-29
+- Gate `lib/DtPrint` `TESTS = tests/check-dtprint-pdf-cups.py` on
+  `if HAVE_DTPRINT_PDF` so `make check` does not fail when CDE is built without
+  Cairo/Pango PDF development packages.
 - Include `wayland-client` in `DTPORTAL_DEPS` (`cde/configure.ac`) so
   `xdg-desktop-portal-cde` always links `-lwayland-client` (or disables cleanly
   when `wayland-client` is absent) even when `wlroots-0.19` is not installed.

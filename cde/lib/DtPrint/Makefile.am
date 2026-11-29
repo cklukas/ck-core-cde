@@ -21,6 +21,8 @@ libDtPrint_la_SOURCES = PrintMsgs.c PrintDlgMgr.c PrintOptions.c PrintSetupB.c \
 			PsubDefProc.c PsubUtil.c PrintPdfCups.c
 
 EXTRA_DIST = tests/check-dtprint-pdf-cups.py
+if HAVE_DTPRINT_PDF
 TESTS = tests/check-dtprint-pdf-cups.py
+endif
 
 libDtPrint_la_CFLAGS += $(CK_HARDENING_PHASE2_FLAGS)
