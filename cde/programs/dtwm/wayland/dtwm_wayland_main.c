@@ -1272,7 +1272,7 @@ static void handle_commit_timing_client_commit(struct wl_listener *listener, voi
     }
 
     /* Cap maximum hold to 10s so a buggy client cannot wedge surface state */
-    if (target_ns - now_ns > 10000000000LL) {
+    if (target_ns > now_ns && target_ns - now_ns > 10000000000LL) {
         target_ns = now_ns + 10000000000LL;
     }
     DtwmCommitTimingLock *lk = calloc(1, sizeof(*lk));
@@ -1363,7 +1363,11 @@ static void wp_commit_timer_handle_set_timestamp(
         return;
     }
     uint64_t sec = ((uint64_t)tv_sec_hi << 32) | (uint64_t)tv_sec_lo;
-    ctr->cts->pending_target_ns = (int64_t)(sec * 1000000000ULL + (uint64_t)tv_nsec);
+    if (sec >= (uint64_t)(INT64_MAX / 1000000000LL)) {
+        ctr->cts->pending_target_ns = INT64_MAX;
+    } else {
+        ctr->cts->pending_target_ns = (int64_t)(sec * 1000000000ULL + (uint64_t)tv_nsec);
+    }
     ctr->cts->has_pending_ts = true;
 }
 
@@ -12878,10 +12882,12 @@ static bool dtwm_wayland_global_filter(
         "zwp_virtual_keyboard_manager_v1",
         "zwp_input_method_manager_v2",
         "zwlr_data_control_manager_v1",
+        "ext_data_control_manager_v1",
         "zwlr_output_manager_v1",
         "zwlr_output_power_manager_v1",
         "ext_session_lock_manager_v1",
         "zwlr_foreign_toplevel_manager_v1",
+        "ext_foreign_toplevel_list_v1",
         "ext_workspace_manager_v1",
         "zwlr_layer_shell_v1",
     };
@@ -13588,6 +13594,7 @@ int main(int argc, char **argv) {
         {"no-open-window-icons", no_argument, nullptr, 'I'},
         {"large-icons", no_argument, nullptr, 'L'},
         {"no-xwayland", no_argument, nullptr, 'X'},
+        {"xwayland", no_argument, nullptr, 1003},
         {"wayland-session-db", required_argument, nullptr, 1001},
         {"restore-wayland-clients", no_argument, nullptr, 1002},
         {"help", no_argument, nullptr, 'h'},
@@ -13628,6 +13635,7 @@ int main(int argc, char **argv) {
         case 'I': no_open_icons = true; break;
         case 'L': large_icons = true; break;
         case 'X': no_xwayland = true; break;
+        case 1003: no_xwayland = false; break;
         case 1001: wayland_session_db = optarg; break;
         case 1002: restore_wayland_clients = true; break;
         case 'h':

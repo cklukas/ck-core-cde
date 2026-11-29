@@ -1,4 +1,23 @@
 2026-11-29
+- Harden Wayland ext/wp protocols, `xdg-desktop-portal-cde`, and `dtlogin`
+  XWayland-free greeter edge cases:
+  - Block `ext_data_control_manager_v1` and `ext_foreign_toplevel_list_v1` from
+    `wp-security-context-v1` sandboxed clients in `dtwm_wayland_global_filter`.
+  - Reuse a single `DtwmToplevelCaptureSource` per `DtwmForeignToplevel` and
+    emit stack-inert resources for closed toplevel handles in
+    `cde_output_mgmt.c` to eliminate capture-source leaks.
+  - Clamp `wp-commit-timing-v1` 64-bit timestamps before nanosecond scaling to
+    prevent integer overflow and signed-subtraction UB.
+  - Accept `--xwayland` in `dtwm-wayland` CLI options and recognize `-X` in
+    `dtlogin`'s `wayland_seat.c`.
+  - Enforce `app_id` matching on `Print` `PreparePrint` tokens, clear stale
+    `output-uri` when switching to a CUPS printer, unlink staged PDFs and close
+    unstarted `InputCapture` sessions on `Request.Close`/vanish, and close
+    in-flight notifications removed before `Notify` completes.
+  - Expanded automated regression tests across `check-dtwm-wayland-ext-protocols.py`,
+    `check-dtwm-wayland-session-security.py`, `check-xdg-desktop-portal-cde.py`,
+    and `check-wayland-greeter-noxwayland.py` (including real Wayland keyboard
+    input into native `dtgreet`).
 - Make the `dtlogin` Wayland greeter XWayland-free by default (`dtgreet` on
   native `CK_MOTIF_BACKEND=wayland` `libXm.so.9`, `cde/programs/dtlogin/wayland_seat.c`,
   `session.c`, `dm.c`, `cde/programs/dtwm/wayland/dtwm_wayland_main.c`):

@@ -527,6 +527,16 @@ void dtportal_free_request(DtPortalRequest *req) {
             req->filters[i].raw_tuple = NULL;
         }
     }
+    if (req->print_staged_pdf[0]) {
+        unlink(req->print_staged_pdf);
+        req->print_staged_pdf[0] = '\0';
+    }
+    if (req->kind == DTPORTAL_REQ_INPUT_CAPTURE_CREATE && req->session_path[0] && ctx) {
+        DtPortalSession *sess = dtportal_find_session(ctx, req->session_path);
+        if (sess && sess->kind == DTPORTAL_SESS_INPUT_CAPTURE && !sess->started) {
+            dtportal_close_session(sess, false);
+        }
+    }
     if (req->dialog) {
         XtUnmanageChild(req->dialog);
         if (req->shell) XtDestroyWidget(req->shell);

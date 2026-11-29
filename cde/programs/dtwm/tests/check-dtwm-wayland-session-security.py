@@ -299,10 +299,12 @@ FORBIDDEN_SANDBOX_GLOBALS = {
     "zwp_virtual_keyboard_manager_v1",
     "zwp_input_method_manager_v2",
     "zwlr_data_control_manager_v1",
+    "ext_data_control_manager_v1",
     "zwlr_output_manager_v1",
     "zwlr_output_power_manager_v1",
     "ext_session_lock_manager_v1",
     "zwlr_foreign_toplevel_manager_v1",
+    "ext_foreign_toplevel_list_v1",
     "ext_workspace_manager_v1",
     "zwlr_layer_shell_v1",
 }

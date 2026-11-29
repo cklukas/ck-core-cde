@@ -337,7 +337,7 @@ static void pump_until(App *a, bool *flag, int max_ms) {
     }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     App app;
     memset(&app, 0, sizeof(app));
     app.dpy = wl_display_connect(NULL);
@@ -349,6 +349,37 @@ int main(void) {
     wl_registry_add_listener(reg, &g_reg_listener, &app);
     wl_display_roundtrip(app.dpy);
     wl_display_roundtrip(app.dpy);
+
+    if (argc > 1 && strncmp(argv[1], "--err-", 6) == 0) {
+        if (!app.comp || !app.timing_mgr) return 2;
+        struct wl_surface *esurf = wl_compositor_create_surface(app.comp);
+        if (strcmp(argv[1], "--err-invalid-nsec") == 0) {
+            struct wp_commit_timer_v1 *et = wp_commit_timing_manager_v1_get_timer(app.timing_mgr, esurf);
+            wp_commit_timer_v1_set_timestamp(et, 0, 10, 1000000000u);
+        } else if (strcmp(argv[1], "--err-dup-timer") == 0) {
+            (void)wp_commit_timing_manager_v1_get_timer(app.timing_mgr, esurf);
+            (void)wp_commit_timing_manager_v1_get_timer(app.timing_mgr, esurf);
+        } else if (strcmp(argv[1], "--err-dup-ts") == 0) {
+            struct wp_commit_timer_v1 *et = wp_commit_timing_manager_v1_get_timer(app.timing_mgr, esurf);
+            wp_commit_timer_v1_set_timestamp(et, 0, 10, 0);
+            wp_commit_timer_v1_set_timestamp(et, 0, 11, 0);
+        } else if (strcmp(argv[1], "--err-surf-destroyed") == 0) {
+            struct wp_commit_timer_v1 *et = wp_commit_timing_manager_v1_get_timer(app.timing_mgr, esurf);
+            wl_surface_destroy(esurf);
+            wl_display_roundtrip(app.dpy);
+            wp_commit_timer_v1_set_timestamp(et, 0, 10, 0);
+        }
+        int rt = wl_display_roundtrip(app.dpy);
+        int perr = wl_display_get_error(app.dpy);
+        uint32_t code = 999;
+        const struct wl_interface *iface = NULL;
+        if (perr == EPROTO) {
+            code = wl_display_get_protocol_error(app.dpy, &iface, NULL);
+        }
+        printf("PROTO_ERR rt=%d err=%d iface=%s code=%u\n",
+               rt, perr, iface ? iface->name : "none", code);
+        return (perr == EPROTO) ? 0 : 99;
+    }
 
     if (!app.comp || !app.shm || !app.seat || !app.wm_base ||
         !app.tl_list || !app.tl_cap_mgr || !app.copy_mgr ||
@@ -394,7 +425,16 @@ int main(void) {
         return 4;
     }
 
-    /* 2. Capture per-window pixels via ext-foreign-toplevel-image-capture-source-manager-v1 */
+    /* 2. Stress create_source -> destroy loop (50x) on live toplevel, then capture pixels */
+    for (int iter = 0; iter < 50; ++iter) {
+        struct ext_image_capture_source_v1 *tmp_src =
+            ext_foreign_toplevel_image_capture_source_manager_v1_create_source(
+                app.tl_cap_mgr, app.found_handle
+            );
+        ext_image_capture_source_v1_destroy(tmp_src);
+    }
+    wl_display_roundtrip(app.dpy);
+
     struct ext_image_capture_source_v1 *cap_src =
         ext_foreign_toplevel_image_capture_source_manager_v1_create_source(
             app.tl_cap_mgr, app.found_handle
@@ -455,7 +495,25 @@ int main(void) {
                 (long long)elapsed_ms);
         return 9;
     }
+    /* Verify huge tv_sec_hi (potential int64 overflow) clamps safely and unlocks on unmap */
+    wp_commit_timer_v1_set_timestamp(ctimer, 0x10000000u, 0u, 123456u);
+    wl_surface_commit(surf);
+    wl_display_roundtrip(app.dpy);
     wp_commit_timer_v1_destroy(ctimer);
+
+    /* Close toplevel and verify create_source on inert handle does not crash/leak */
+    xdg_toplevel_destroy(xt);
+    xdg_surface_destroy(xs);
+    wl_surface_destroy(surf);
+    wl_display_roundtrip(app.dpy);
+    wl_display_roundtrip(app.dpy);
+    struct ext_image_capture_source_v1 *inert_src =
+        ext_foreign_toplevel_image_capture_source_manager_v1_create_source(
+            app.tl_cap_mgr, app.found_handle
+        );
+    wl_display_roundtrip(app.dpy);
+    ext_image_capture_source_v1_destroy(inert_src);
+    wl_display_roundtrip(app.dpy);
 
     /* 4. ext-data-control-v1: clipboard round-trip across two data_control devices */
     struct ext_data_control_device_v1 *dc_dev1 =
@@ -600,6 +658,18 @@ def main() -> int:
 
             out = subprocess.check_output([str(client_bin)], env=env, text=True, timeout=15.0)
             assert "EXT_PROTOCOLS_OK=1" in out, f"unexpected client output: {out!r}"
+
+            # Verify wp-commit-timing-v1 protocol error codes on separate connections
+            for flag, exp_iface, exp_code in (
+                ("--err-invalid-nsec", "wp_commit_timer_v1", "0"),
+                ("--err-dup-ts", "wp_commit_timer_v1", "1"),
+                ("--err-surf-destroyed", "wp_commit_timer_v1", "2"),
+                ("--err-dup-timer", "wp_commit_timing_manager_v1", "0"),
+            ):
+                eout = subprocess.check_output([str(client_bin), flag], env=env, text=True, timeout=5.0)
+                assert f"iface={exp_iface} code={exp_code}" in eout, (
+                    f"expected {exp_iface} code {exp_code} for {flag}, got: {eout!r}"
+                )
 
             props = ipc_read_props(ipc_path)
             pstate = props.get("_DT_WAYLAND_PRESENTATION_STATE", b"").decode("utf-8", errors="replace")

@@ -312,7 +312,9 @@ int DtloginStartWaylandGreeter(struct display *d)
             if (strcmp(d->argv[i], "--greeter") == 0 || strcmp(d->argv[i], "-g") == 0) {
                 has_greeter_flag = 1;
             }
-            if (strcmp(d->argv[i], "--no-xwayland") == 0 || strcmp(d->argv[i], "--xwayland") == 0) {
+            if (strcmp(d->argv[i], "--no-xwayland") == 0 ||
+                strcmp(d->argv[i], "-X") == 0 ||
+                strcmp(d->argv[i], "--xwayland") == 0) {
                 has_xwayland_flag = 1;
             }
             if (!appendArg(&cmd_argv, d->argv[i])) {

@@ -265,10 +265,15 @@ static uint32_t store_prepared_print_token(
     return slot->token;
 }
 
-static DtPortalPrintPrepared *take_prepared_print_token(DtPortalCtx *ctx, uint32_t token) {
+static DtPortalPrintPrepared *take_prepared_print_token(
+    DtPortalCtx *ctx, uint32_t token, const char *app_id
+) {
     if (!ctx || token == 0u) return NULL;
+    const char *want_app = app_id ? app_id : "";
     for (int i = 0; i < DTPORTAL_MAX_PRINT_TOKENS; ++i) {
-        if (ctx->print_tokens[i].in_use && ctx->print_tokens[i].token == token) {
+        if (ctx->print_tokens[i].in_use &&
+            ctx->print_tokens[i].token == token &&
+            strcmp(ctx->print_tokens[i].app_id, want_app) == 0) {
             return &ctx->print_tokens[i];
         }
     }
@@ -282,6 +287,7 @@ static void read_print_dialog_widgets(DtPortalRequest *req, const char *override
             snprintf(req->print_output_uri, sizeof(req->print_output_uri), "%s", override_arg);
             snprintf(req->print_printer, sizeof(req->print_printer), "Print to File");
         } else {
+            req->print_output_uri[0] = '\0';
             snprintf(req->print_printer, sizeof(req->print_printer), "%s", override_arg);
         }
         return;
@@ -310,7 +316,9 @@ static void read_print_dialog_widgets(DtPortalRequest *req, const char *override
     if (req->print_file_text) {
         char *txt = XmTextFieldGetString(req->print_file_text);
         if (txt) {
-            if (txt[0] && strncmp(txt, "file://", 7) == 0) {
+            if (txt[0] == '\0') {
+                req->print_output_uri[0] = '\0';
+            } else if (strncmp(txt, "file://", 7) == 0) {
                 snprintf(req->print_output_uri, sizeof(req->print_output_uri), "%s", txt);
             } else if (txt[0] == '/') {
                 gchar *uri = g_filename_to_uri(txt, NULL, NULL);
@@ -666,7 +674,7 @@ void dtportal_handle_print(
         g_variant_unref(options);
 
         if (has_token) {
-            DtPortalPrintPrepared *prep = take_prepared_print_token(ctx, token);
+            DtPortalPrintPrepared *prep = take_prepared_print_token(ctx, token, app_id);
             GVariantBuilder empty;
             g_variant_builder_init(&empty, G_VARIANT_TYPE("a{sv}"));
             if (!prep) {
@@ -880,7 +888,25 @@ static void on_fdo_notify_done(GObject *src, GAsyncResult *res, gpointer user_da
         DtPortalNotifEntry *e = find_notif_by_app_id(
             cookie->ctx, cookie->app_id, cookie->portal_id
         );
-        if (e) e->fdo_id = fdo_id;
+        if (e) {
+            e->fdo_id = fdo_id;
+        } else if (fdo_id != 0u && cookie->ctx && cookie->ctx->bus) {
+            /* Notification was removed while Notify was in flight; close it now */
+            g_dbus_connection_call(
+                cookie->ctx->bus,
+                "org.freedesktop.Notifications",
+                "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications",
+                "CloseNotification",
+                g_variant_new("(u)", fdo_id),
+                NULL,
+                G_DBUS_CALL_FLAGS_NONE,
+                2000,
+                NULL,
+                NULL,
+                NULL
+            );
+        }
     }
     if (err) g_error_free(err);
     g_free(cookie);

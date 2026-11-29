@@ -93,6 +93,10 @@ def main() -> int:
         print("SKIP: check-wayland-greeter-noxwayland (missing dtwm-wayland/grim/wlrctl)")
         return 0
 
+    # Verify --xwayland opt-in flag is accepted by dtwm-wayland
+    xwl_chk = subprocess.run([str(comp_bin), "--xwayland", "--help"], capture_output=True, text=True)
+    assert xwl_chk.returncode == 0, f"dtwm-wayland --xwayland --help failed: {xwl_chk.stderr!r}"
+
     with tempfile.TemporaryDirectory(prefix="dtlogin-noxwl-") as td:
         tmp = Path(td)
         rtbase = tmp / "rtbase"
@@ -200,9 +204,19 @@ def main() -> int:
                 time.sleep(0.2)
             assert "login_shell" in tl_out, f"dtgreet login_shell did not map on Wayland: {tl_out!r}"
 
+            # Allow dtgreet to finish initial expose + XmProcessTraversal before capturing baseline
+            time.sleep(0.5)
             ppm = subprocess.check_output([grim, "-t", "ppm", "-"], env=wl_env, timeout=5.0)
             w, h, ncolors = read_ppm_unique_colors(ppm)
             assert ncolors >= 16, f"expected rich rendered CDE login screen, got only {ncolors} colors ({w}x{h})"
+
+            # Verify keyboard focus & real Wayland text input into native dtgreet (no manual focus/click)
+            subprocess.run([wlrctl, "keyboard", "type", "cktestuser"], env=wl_env, check=True, timeout=5.0)
+            time.sleep(0.5)
+            ppm_after = subprocess.check_output([grim, "-t", "ppm", "-"], env=wl_env, timeout=5.0)
+            assert ppm_after != ppm, (
+                "native Wayland dtgreet frame did not change after keyboard typing (focus/input failure)"
+            )
 
             proc.terminate()
             proc.wait(timeout=8.0)

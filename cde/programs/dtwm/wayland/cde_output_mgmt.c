@@ -29,11 +29,17 @@
 #include <wlr/types/wlr_output_power_management_v1.h>
 #include "ext-image-capture-source-v1-protocol.h"
 
+#ifdef HAVE_WLR_EXT_FOREIGN_TOPLEVEL_LIST_V1
+typedef struct DtwmToplevelCaptureSource DtwmToplevelCaptureSource;
+static void toplevel_capture_source_destroy(DtwmToplevelCaptureSource *src);
+#endif
+
 struct DtwmForeignToplevel {
     DtwmView *view;
     struct wlr_foreign_toplevel_handle_v1 *handle;
 #ifdef HAVE_WLR_EXT_FOREIGN_TOPLEVEL_LIST_V1
     struct wlr_ext_foreign_toplevel_handle_v1 *ext_handle;
+    DtwmToplevelCaptureSource *capture_source;
 #endif
     struct wl_listener request_maximize;
     struct wl_listener request_minimize;
@@ -989,6 +995,12 @@ static void ft_handle_destroy(struct wl_listener *listener, void *data) {
     wl_list_remove(&ft->request_activate.link);
     wl_list_remove(&ft->request_close.link);
     wl_list_remove(&ft->destroy.link);
+#ifdef HAVE_WLR_EXT_FOREIGN_TOPLEVEL_LIST_V1
+    if (ft->capture_source) {
+        toplevel_capture_source_destroy(ft->capture_source);
+        ft->capture_source = nullptr;
+    }
+#endif
     if (ft->view && ft->view->foreign_toplevel == ft) {
         ft->view->foreign_toplevel = nullptr;
     }
@@ -1072,6 +1084,10 @@ void dtwm_foreign_toplevel_destroy(DtwmView *view) {
     view->foreign_toplevel = nullptr;
     ft->view = nullptr;
 #ifdef HAVE_WLR_EXT_FOREIGN_TOPLEVEL_LIST_V1
+    if (ft->capture_source) {
+        toplevel_capture_source_destroy(ft->capture_source);
+        ft->capture_source = nullptr;
+    }
     if (ft->ext_handle) {
         ft->ext_handle->data = nullptr;
         wlr_ext_foreign_toplevel_handle_v1_destroy(ft->ext_handle);
@@ -1088,14 +1104,13 @@ void dtwm_foreign_toplevel_destroy(DtwmView *view) {
  * ext-foreign-toplevel-image-capture-source-manager-v1
  * ------------------------------------------------------------------------- */
 #ifdef HAVE_WLR_EXT_FOREIGN_TOPLEVEL_LIST_V1
-typedef struct {
+struct DtwmToplevelCaptureSource {
     struct wlr_ext_image_capture_source_v1 base;
     DtwmServer *server;
     DtwmView *view;
-    struct wl_listener handle_destroy;
     struct wl_event_source *frame_idle;
     bool started;
-} DtwmToplevelCaptureSource;
+};
 
 static struct wlr_surface *capture_view_surface(DtwmView *view) {
     if (!view || !view->mapped) return nullptr;
@@ -1219,10 +1234,8 @@ static const struct wlr_ext_image_capture_source_v1_interface g_toplevel_capture
     .get_pointer_cursor = nullptr,
 };
 
-static void toplevel_capture_handle_destroy(struct wl_listener *listener, void *data) {
-    (void)data;
-    DtwmToplevelCaptureSource *src = wl_container_of(listener, src, handle_destroy);
-    wl_list_remove(&src->handle_destroy.link);
+static void toplevel_capture_source_destroy(DtwmToplevelCaptureSource *src) {
+    if (!src) return;
     src->view = nullptr;
     if (src->frame_idle) {
         wl_event_source_remove(src->frame_idle);
@@ -1242,28 +1255,36 @@ static void ext_tl_capture_mgr_create_source(
     struct wlr_ext_foreign_toplevel_handle_v1 *ext_h =
         wlr_ext_foreign_toplevel_handle_v1_from_resource(toplevel_handle_res);
     DtwmView *view = ext_h ? ext_h->data : nullptr;
+    DtwmForeignToplevel *ft = view ? view->foreign_toplevel : nullptr;
 
-    DtwmToplevelCaptureSource *src = calloc(1, sizeof(*src));
-    if (!src) {
-        wl_client_post_no_memory(client);
+    if (!ext_h || !ft) {
+        /* Inert toplevel handle: create an inert capture source resource without leaking */
+        struct wlr_ext_image_capture_source_v1 inert;
+        wlr_ext_image_capture_source_v1_init(&inert, &g_toplevel_capture_impl);
+        bool ok = wlr_ext_image_capture_source_v1_create_resource(&inert, client, new_id);
+        wlr_ext_image_capture_source_v1_finish(&inert);
+        if (!ok) {
+            wl_client_post_no_memory(client);
+        }
         return;
     }
-    src->server = server;
-    src->view = view;
-    wlr_ext_image_capture_source_v1_init(&src->base, &g_toplevel_capture_impl);
-    toplevel_capture_refresh_constraints(src);
 
-    if (ext_h) {
-        src->handle_destroy.notify = toplevel_capture_handle_destroy;
-        wl_signal_add(&ext_h->events.destroy, &src->handle_destroy);
-    } else {
-        wl_list_init(&src->handle_destroy.link);
+    if (!ft->capture_source) {
+        DtwmToplevelCaptureSource *src = calloc(1, sizeof(*src));
+        if (!src) {
+            wl_client_post_no_memory(client);
+            return;
+        }
+        src->server = server;
+        src->view = view;
+        wlr_ext_image_capture_source_v1_init(&src->base, &g_toplevel_capture_impl);
+        ft->capture_source = src;
     }
 
-    if (!wlr_ext_image_capture_source_v1_create_resource(&src->base, client, new_id)) {
-        if (ext_h) wl_list_remove(&src->handle_destroy.link);
-        wlr_ext_image_capture_source_v1_finish(&src->base);
-        free(src);
+    toplevel_capture_refresh_constraints(ft->capture_source);
+    if (!wlr_ext_image_capture_source_v1_create_resource(
+            &ft->capture_source->base, client, new_id)) {
+        wl_client_post_no_memory(client);
     }
 }
 

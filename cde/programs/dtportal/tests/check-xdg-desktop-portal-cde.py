@@ -827,6 +827,40 @@ int main(int argc, char **argv) {
         g_variant_unref(pr_res);
         g_variant_unref(pp_rep);
 
+        /* 8b. Cross-app token hijack attempt must be rejected (rc=2) without consuming token */
+        {
+            int hpipe[2];
+            if (pipe(hpipe) != 0) return 33;
+            const char *hijack_pdf = "%PDF-1.4\n%HIJACK\n%%EOF\n";
+            (void)write(hpipe[1], hijack_pdf, strlen(hijack_pdf));
+            close(hpipe[1]);
+            GUnixFDList *hfds = g_unix_fd_list_new();
+            gint hidx = g_unix_fd_list_append(hfds, hpipe[0], &err);
+            close(hpipe[0]);
+            GVariantBuilder hopts;
+            g_variant_builder_init(&hopts, G_VARIANT_TYPE("a{sv}"));
+            g_variant_builder_add(&hopts, "{sv}", "token", g_variant_new_uint32(pr_tok));
+            GVariant *hret = g_dbus_connection_call_with_unix_fd_list_sync(
+                bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.Print", "Print",
+                g_variant_new("(osssha{sv})",
+                              "/org/freedesktop/portal/desktop/request/1/pr_hijack",
+                              "org.evil.OtherApp", "", "Hijack",
+                              hidx, &hopts),
+                G_VARIANT_TYPE("(ua{sv})"), G_DBUS_CALL_FLAGS_NONE, 5000, hfds, NULL, NULL, &err
+            );
+            g_object_unref(hfds);
+            if (!hret) return 34;
+            guint32 hrc = 0;
+            GVariant *hres = NULL;
+            g_variant_get(hret, "(u@a{sv})", &hrc, &hres);
+            g_variant_unref(hres);
+            g_variant_unref(hret);
+            if (hrc != 2u) {
+                fprintf(stderr, "FAIL: cross-app Print(token) hijack succeeded with rc=%u\n", hrc);
+                return 34;
+            }
+        }
+
         /* Pass a real PDF fd to Print() with the prepared token */
         int ppipe[2];
         if (pipe(ppipe) != 0) return 33;
@@ -860,6 +894,97 @@ int main(int argc, char **argv) {
         if (p_rc != 0) {
             fprintf(stderr, "FAIL: Print() returned rc=%u\n", p_rc);
             return 35;
+        }
+
+        /* 8c. PreparePrint cancel path -> rc == 1 */
+        {
+            GVariantBuilder cs, cp, co;
+            g_variant_builder_init(&cs, G_VARIANT_TYPE("a{sv}"));
+            g_variant_builder_init(&cp, G_VARIANT_TYPE("a{sv}"));
+            g_variant_builder_init(&co, G_VARIANT_TYPE("a{sv}"));
+            AsyncCallRes car = {0};
+            g_dbus_connection_call(
+                bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.Print", "PreparePrint",
+                g_variant_new("(osssa{sv}a{sv}a{sv})",
+                              "/org/freedesktop/portal/desktop/request/1/pr_cancel",
+                              "org.cde.TestPrintApp", "", "Cancel Print Test",
+                              &cs, &cp, &co),
+                G_VARIANT_TYPE("(ua{sv})"), G_DBUS_CALL_FLAGS_NONE, 8000, NULL, on_async_done, &car
+            );
+            if (!state_has_dialog("prepare_print")) return 35;
+            send_test_cmd("CANCEL");
+            GVariant *crep = wait_async_reply(&car);
+            if (!crep) return 35;
+            guint32 crc = 99;
+            GVariant *cres = NULL;
+            g_variant_get(crep, "(u@a{sv})", &crc, &cres);
+            g_variant_unref(cres);
+            g_variant_unref(crep);
+            if (crc != 1u) {
+                fprintf(stderr, "FAIL: PreparePrint cancel expected rc=1, got %u\n", crc);
+                return 35;
+            }
+        }
+
+        /* 8d. Direct Print without token -> Print-to-File via file:// output-uri */
+        {
+            const char *spool_dir = getenv("DTPORTAL_PRINT_SPOOL_DIR");
+            char out_pdf[512];
+            char out_uri[600];
+            snprintf(out_pdf, sizeof(out_pdf), "%s/direct-out.pdf", spool_dir ? spool_dir : "/var/tmp");
+            snprintf(out_uri, sizeof(out_uri), "file://%s", out_pdf);
+
+            int dpipe[2];
+            if (pipe(dpipe) != 0) return 35;
+            const char *dpdf = "%PDF-1.4\n%DIRECT-FILE-PRINT\n%%EOF\n";
+            (void)write(dpipe[1], dpdf, strlen(dpdf));
+            close(dpipe[1]);
+            GUnixFDList *dfds = g_unix_fd_list_new();
+            gint didx = g_unix_fd_list_append(dfds, dpipe[0], &err);
+            close(dpipe[0]);
+            GVariantBuilder dopts;
+            g_variant_builder_init(&dopts, G_VARIANT_TYPE("a{sv}"));
+
+            AsyncCallRes dar = {0};
+            g_dbus_connection_call_with_unix_fd_list(
+                bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.Print", "Print",
+                g_variant_new("(osssha{sv})",
+                              "/org/freedesktop/portal/desktop/request/1/pr_direct",
+                              "org.cde.TestPrintApp", "", "Direct Print File",
+                              didx, &dopts),
+                G_VARIANT_TYPE("(ua{sv})"), G_DBUS_CALL_FLAGS_NONE, 8000, dfds, NULL, on_async_done, &dar
+            );
+            g_object_unref(dfds);
+            if (!state_has_dialog("print")) {
+                fprintf(stderr, "FAIL: direct Print dialog did not map\n");
+                return 35;
+            }
+            char acc_cmd[640];
+            snprintf(acc_cmd, sizeof(acc_cmd), "ACCEPT %s", out_uri);
+            send_test_cmd(acc_cmd);
+            GVariant *drep = wait_async_reply(&dar);
+            if (!drep) return 35;
+            guint32 drc = 99;
+            GVariant *dres = NULL;
+            g_variant_get(drep, "(u@a{sv})", &drc, &dres);
+            g_variant_unref(dres);
+            g_variant_unref(drep);
+            if (drc != 0u) {
+                fprintf(stderr, "FAIL: direct Print to file:// returned rc=%u\n", drc);
+                return 35;
+            }
+            FILE *ofp = fopen(out_pdf, "r");
+            if (!ofp) {
+                fprintf(stderr, "FAIL: direct Print output file not created: %s\n", out_pdf);
+                return 35;
+            }
+            char obuf[128] = {0};
+            (void)fread(obuf, 1, sizeof(obuf) - 1, ofp);
+            fclose(ofp);
+            if (!strstr(obuf, "DIRECT-FILE-PRINT")) {
+                fprintf(stderr, "FAIL: direct Print output file mismatch: %s\n", obuf);
+                return 35;
+            }
         }
     }
 
