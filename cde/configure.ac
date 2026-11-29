@@ -808,7 +808,7 @@ AC_SUBST([WAYLAND_COMP_LIBS])
 AC_SUBST([WAYLAND_CLIENT_CFLAGS])
 AC_SUBST([WAYLAND_CLIENT_LIBS])
 
-PKG_CHECK_MODULES([DTPORTAL_DEPS], [gio-unix-2.0 glib-2.0 gobject-2.0 cairo xkbcommon],
+PKG_CHECK_MODULES([DTPORTAL_DEPS], [gio-unix-2.0 glib-2.0 gobject-2.0 cairo xkbcommon wayland-client],
   [build_dtportal=yes],
   [DTPORTAL_DEPS_CFLAGS=""; DTPORTAL_DEPS_LIBS=""; build_dtportal=no])
 AM_CONDITIONAL([BUILD_DTPORTAL], [test "x$build_dtportal" = "xyes"])

@@ -1,4 +1,7 @@
 2026-11-29
+- Include `wayland-client` in `DTPORTAL_DEPS` (`cde/configure.ac`) so
+  `xdg-desktop-portal-cde` always links `-lwayland-client` (or disables cleanly
+  when `wayland-client` is absent) even when `wlroots-0.19` is not installed.
 - Move `choose_disambiguated_path` above `#if HAVE_LIBARCHIVE` in
   `programs/dtfile/Archive.c` so `dtfile` compiles cleanly when built with
   `-DHAVE_LIBARCHIVE=0`.
