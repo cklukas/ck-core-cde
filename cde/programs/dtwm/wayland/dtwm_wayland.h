@@ -43,6 +43,16 @@
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_cursor_shape_v1.h>
 #include <wlr/types/wlr_data_control_v1.h>
+#if defined(__has_include)
+#if __has_include(<wlr/types/wlr_ext_data_control_v1.h>)
+#include <wlr/types/wlr_ext_data_control_v1.h>
+#define HAVE_WLR_EXT_DATA_CONTROL_V1 1
+#endif
+#if __has_include(<wlr/types/wlr_ext_foreign_toplevel_list_v1.h>)
+#include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
+#define HAVE_WLR_EXT_FOREIGN_TOPLEVEL_LIST_V1 1
+#endif
+#endif
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_input_device.h>
@@ -477,6 +487,12 @@ struct DtwmServer {
     struct wlr_output_power_manager_v1 *output_power_mgr;
     struct wlr_export_dmabuf_manager_v1 *export_dmabuf_mgr;
     struct wlr_foreign_toplevel_manager_v1 *foreign_toplevel_mgr;
+#ifdef HAVE_WLR_EXT_FOREIGN_TOPLEVEL_LIST_V1
+    struct wlr_ext_foreign_toplevel_list_v1 *ext_foreign_toplevel_list;
+#endif
+    struct wl_global *ext_toplevel_capture_mgr_global;
+    uint32_t ext_toplevel_capture_frames;
+    bool ext_data_control_enabled;
     DtwmImeState *ime;
     DtwmPowerDisplayState *power_display;
     struct wl_listener output_mgr_apply;
@@ -633,6 +649,10 @@ struct DtwmServer {
     struct wl_list fifo_surfaces;
     uint32_t fifo_barrier_total;
     uint32_t fifo_wait_total;
+    struct wl_global *commit_timing_mgr_global;
+    struct wl_list commit_timing_surfaces;
+    uint32_t commit_timing_scheduled_total;
+    uint32_t commit_timing_released_total;
     uint32_t tearing_flip_attempts;
     struct wl_global *toplevel_drag_global;
     struct wl_list toplevel_drags;

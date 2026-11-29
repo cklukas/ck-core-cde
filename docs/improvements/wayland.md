@@ -968,6 +968,11 @@ atomically once the compositor session is ready.
   parent interior dimming, and click/focus locking, `wp-tearing-control-v1`
   `ASYNC` page-flip commits, and `wp-fifo-v1` `set_barrier`/`wait_barrier`
   frame-pacing queues and protocol error guards),
+  `check-dtwm-wayland-ext-protocols.py` (`ext-foreign-toplevel-list-v1`
+  standardized toplevel discovery, `ext-foreign-toplevel-image-capture-source-manager-v1`
+  per-window `ext-image-copy-capture-v1` pixel capture, `wp-commit-timing-v1`
+  `CLOCK_MONOTONIC` presentation scheduling, and `ext-data-control-v1`
+  clipboard-history selection round-trips),
   `check-dtwm-wayland-drag-ime-scanout.py` (`xdg-toplevel-drag-v1` live window
   and tab tear-off/re-attachment during `wl_data_device` drag-and-drop without
   self-occlusion of drop targets underneath, `zwp_input_popup_surface_v2`

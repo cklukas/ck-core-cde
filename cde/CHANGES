@@ -1,4 +1,20 @@
 2026-11-29
+- Add newer upstream Wayland protocols to `dtwm-wayland`
+  (`cde/programs/dtwm/wayland/cde_output_mgmt.c`, `dtwm_wayland_main.c`,
+  `dtwm_wayland.h`, `cde/programs/dtwm/Makefile.am`):
+  - `ext-foreign-toplevel-list-v1` synchronized alongside
+    `zwlr_foreign_toplevel_manager_v1` for standardized taskbar and screencast
+    toplevel inspection.
+  - `ext-foreign-toplevel-image-capture-source-manager-v1` implementing
+    per-window `ext-image-copy-capture-v1` capture sources over live surface
+    buffers.
+  - `wp-commit-timing-v1` (`wp_commit_timing_manager_v1` / `wp_commit_timer_v1`)
+    with `CLOCK_MONOTONIC` commit timestamp locking and protocol error guards
+    alongside `wp-fifo-v1`.
+  - `ext-data-control-v1` (`wlr_ext_data_control_manager_v1_create`) for
+    native clipboard-history tools.
+  - Added `cde/programs/dtwm/tests/check-dtwm-wayland-ext-protocols.py`
+    verifying all four protocols end-to-end.
 - Complete the remaining `xdg-desktop-portal-cde` backend interfaces (`Print`,
   `Notification`, and `InputCapture`) in `cde/programs/dtportal`:
   - `org.freedesktop.impl.portal.Print` (`PreparePrint`, `Print`) discovers

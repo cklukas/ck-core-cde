@@ -7,6 +7,7 @@
 
 #include "dtwm_wayland.h"
 #include "fifo-v1-protocol.h"
+#include "commit-timing-v1-protocol.h"
 #include "xdg-toplevel-tag-v1-protocol.h"
 
 #include <ctype.h>
@@ -217,6 +218,7 @@ static void publish_presentation_state_ipc(DtwmServer *server);
 static bool output_wants_tearing_flip(DtwmOutput *output);
 static void fifo_latch_output_frame(DtwmServer *server);
 static void fifo_finish_all(DtwmServer *server);
+static void commit_timing_finish_all(DtwmServer *server);
 static void update_view_hdr_tonemap(DtwmView *view);
 static void refresh_all_views_hdr_tonemap(DtwmServer *server);
 static void publish_color_profile_state_all(DtwmServer *server);
@@ -625,12 +627,15 @@ static void publish_presentation_state_ipc(DtwmServer *server) {
             }
         }
     }
-    char buf[512];
+    char buf[768];
     int n = snprintf(
         buf,
         sizeof(buf),
         "xdg_dialog=%d;modal_views=%u;tearing_mgr=%d;tearing_async=%u;tearing_flips=%u;"
         "fifo_mgr=%d;fifo_barriers=%u;fifo_waits=%u;"
+        "commit_timing_mgr=%d;commit_timing_scheduled=%u;commit_timing_released=%u;"
+        "ext_data_control=%d;ext_foreign_toplevel=%d;ext_toplevel_capture=%d;"
+        "ext_toplevel_capture_frames=%u;"
         "toplevel_drag_mgr=%d;toplevel_drags=%u;"
         "scanout_candidates=%u;scanout_commits=%u;scanout_fallbacks=%u",
         server->xdg_wm_dialog ? 1 : 0,
@@ -641,6 +646,17 @@ static void publish_presentation_state_ipc(DtwmServer *server) {
         server->fifo_mgr_global ? 1 : 0,
         server->fifo_barrier_total,
         server->fifo_wait_total,
+        server->commit_timing_mgr_global ? 1 : 0,
+        server->commit_timing_scheduled_total,
+        server->commit_timing_released_total,
+        server->ext_data_control_enabled ? 1 : 0,
+#ifdef HAVE_WLR_EXT_FOREIGN_TOPLEVEL_LIST_V1
+        server->ext_foreign_toplevel_list ? 1 : 0,
+#else
+        0,
+#endif
+        server->ext_toplevel_capture_mgr_global ? 1 : 0,
+        server->ext_toplevel_capture_frames,
         server->toplevel_drag_global ? 1 : 0,
         server->toplevel_drag_attach_total,
         server->scanout_candidates,
@@ -1136,6 +1152,331 @@ static void bind_fifo_manager(
         return;
     }
     wl_resource_set_implementation(res, &g_wp_fifo_mgr_impl, server, nullptr);
+}
+
+/* -------------------------------------------------------------------------
+ * wp-commit-timing-v1 (precise frame-timestamp scheduling)
+ * ------------------------------------------------------------------------- */
+typedef struct {
+    struct wl_list link;
+    uint32_t seq;
+    int64_t target_ns;
+} DtwmCommitTimingLock;
+
+typedef struct DtwmCommitTimingSurface {
+    struct wl_list link;
+    DtwmServer *server;
+    struct wlr_surface *surface;
+    struct wl_resource *timer_resource;
+    bool has_pending_ts;
+    int64_t pending_target_ns;
+    struct wl_list locks;
+    struct wl_event_source *release_timer;
+    struct wl_listener client_commit;
+    struct wl_listener surface_unmap;
+    struct wl_listener surface_destroy;
+} DtwmCommitTimingSurface;
+
+typedef struct {
+    DtwmCommitTimingSurface *cts;
+} DtwmCommitTimerResource;
+
+static int64_t monotonic_now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000LL + (int64_t)ts.tv_nsec;
+}
+
+static void commit_timing_rearm_timer(DtwmCommitTimingSurface *cts) {
+    if (!cts || !cts->release_timer) return;
+    if (wl_list_empty(&cts->locks)) {
+        wl_event_source_timer_update(cts->release_timer, 0);
+        return;
+    }
+    DtwmCommitTimingLock *head = wl_container_of(cts->locks.next, head, link);
+    int64_t now_ns = monotonic_now_ns();
+    int64_t delta_ns = head->target_ns - now_ns;
+    int delay_ms = 1;
+    if (delta_ns > 0) {
+        int64_t ms = (delta_ns + 999999LL) / 1000000LL;
+        if (ms > 10000) ms = 10000;
+        if (ms < 1) ms = 1;
+        delay_ms = (int)ms;
+    }
+    wl_event_source_timer_update(cts->release_timer, delay_ms);
+}
+
+static int handle_commit_timing_timer(void *data) {
+    DtwmCommitTimingSurface *cts = data;
+    if (!cts || !cts->server) return 0;
+    int64_t now_ns = monotonic_now_ns();
+    bool released = false;
+    DtwmCommitTimingLock *lk, *tmp;
+    wl_list_for_each_safe(lk, tmp, &cts->locks, link) {
+        if (lk->target_ns <= now_ns + 1000000LL) {
+            wl_list_remove(&lk->link);
+            uint32_t seq = lk->seq;
+            free(lk);
+            if (cts->surface) {
+                wlr_surface_unlock_cached(cts->surface, seq);
+            }
+            cts->server->commit_timing_released_total++;
+            released = true;
+        } else {
+            break;
+        }
+    }
+    if (released) {
+        schedule_all_outputs_frame(cts->server);
+        publish_presentation_state_ipc(cts->server);
+    }
+    commit_timing_rearm_timer(cts);
+    return 0;
+}
+
+static void commit_timing_unlock_all(DtwmCommitTimingSurface *cts) {
+    if (!cts) return;
+    DtwmCommitTimingLock *lk, *tmp;
+    wl_list_for_each_safe(lk, tmp, &cts->locks, link) {
+        wl_list_remove(&lk->link);
+        uint32_t seq = lk->seq;
+        free(lk);
+        if (cts->surface) {
+            wlr_surface_unlock_cached(cts->surface, seq);
+        }
+        if (cts->server) {
+            cts->server->commit_timing_released_total++;
+        }
+    }
+    if (cts->release_timer) {
+        wl_event_source_timer_update(cts->release_timer, 0);
+    }
+}
+
+static void handle_commit_timing_client_commit(struct wl_listener *listener, void *data) {
+    (void)data;
+    DtwmCommitTimingSurface *cts = wl_container_of(listener, cts, client_commit);
+    if (!cts || !cts->surface || !cts->server || !cts->has_pending_ts) return;
+
+    int64_t target_ns = cts->pending_target_ns;
+    cts->has_pending_ts = false;
+    cts->pending_target_ns = 0;
+
+    int64_t now_ns = monotonic_now_ns();
+    if (target_ns <= now_ns && wl_list_empty(&cts->locks)) {
+        /* Target time already passed: allow immediate presentation */
+        cts->server->commit_timing_scheduled_total++;
+        cts->server->commit_timing_released_total++;
+        publish_presentation_state_ipc(cts->server);
+        return;
+    }
+
+    /* Cap maximum hold to 10s so a buggy client cannot wedge surface state */
+    if (target_ns - now_ns > 10000000000LL) {
+        target_ns = now_ns + 10000000000LL;
+    }
+    DtwmCommitTimingLock *lk = calloc(1, sizeof(*lk));
+    if (!lk) return;
+    lk->seq = wlr_surface_lock_pending(cts->surface);
+    lk->target_ns = target_ns;
+    wl_list_insert(cts->locks.prev, &lk->link);
+    cts->server->commit_timing_scheduled_total++;
+    commit_timing_rearm_timer(cts);
+    publish_presentation_state_ipc(cts->server);
+}
+
+static void handle_commit_timing_unmap(struct wl_listener *listener, void *data) {
+    (void)data;
+    DtwmCommitTimingSurface *cts = wl_container_of(listener, cts, surface_unmap);
+    commit_timing_unlock_all(cts);
+}
+
+static void commit_timing_surface_destroy_internal(DtwmCommitTimingSurface *cts) {
+    if (!cts) return;
+    commit_timing_unlock_all(cts);
+    if (cts->release_timer) {
+        wl_event_source_remove(cts->release_timer);
+        cts->release_timer = nullptr;
+    }
+    if (cts->timer_resource) {
+        DtwmCommitTimerResource *ctr = wl_resource_get_user_data(cts->timer_resource);
+        if (ctr) ctr->cts = nullptr;
+        cts->timer_resource = nullptr;
+    }
+    wl_list_remove(&cts->client_commit.link);
+    wl_list_remove(&cts->surface_unmap.link);
+    wl_list_remove(&cts->surface_destroy.link);
+    wl_list_remove(&cts->link);
+    free(cts);
+}
+
+static void handle_commit_timing_surface_destroy(struct wl_listener *listener, void *data) {
+    (void)data;
+    DtwmCommitTimingSurface *cts = wl_container_of(listener, cts, surface_destroy);
+    cts->surface = nullptr;
+    commit_timing_surface_destroy_internal(cts);
+}
+
+static void commit_timing_finish_all(DtwmServer *server) {
+    if (!server) return;
+    DtwmCommitTimingSurface *cts, *tmp;
+    wl_list_for_each_safe(cts, tmp, &server->commit_timing_surfaces, link) {
+        commit_timing_surface_destroy_internal(cts);
+    }
+    if (server->commit_timing_mgr_global) {
+        wl_global_destroy(server->commit_timing_mgr_global);
+        server->commit_timing_mgr_global = nullptr;
+    }
+}
+
+static void wp_commit_timer_handle_set_timestamp(
+    struct wl_client *client,
+    struct wl_resource *resource,
+    uint32_t tv_sec_hi,
+    uint32_t tv_sec_lo,
+    uint32_t tv_nsec
+) {
+    (void)client;
+    DtwmCommitTimerResource *ctr = wl_resource_get_user_data(resource);
+    if (!ctr || !ctr->cts || !ctr->cts->surface) {
+        wl_resource_post_error(
+            resource,
+            WP_COMMIT_TIMER_V1_ERROR_SURFACE_DESTROYED,
+            "wl_surface was destroyed"
+        );
+        return;
+    }
+    if (tv_nsec >= 1000000000u) {
+        wl_resource_post_error(
+            resource,
+            WP_COMMIT_TIMER_V1_ERROR_INVALID_TIMESTAMP,
+            "tv_nsec must be < 1000000000"
+        );
+        return;
+    }
+    if (ctr->cts->has_pending_ts) {
+        wl_resource_post_error(
+            resource,
+            WP_COMMIT_TIMER_V1_ERROR_TIMESTAMP_EXISTS,
+            "timestamp already set for pending commit"
+        );
+        return;
+    }
+    uint64_t sec = ((uint64_t)tv_sec_hi << 32) | (uint64_t)tv_sec_lo;
+    ctr->cts->pending_target_ns = (int64_t)(sec * 1000000000ULL + (uint64_t)tv_nsec);
+    ctr->cts->has_pending_ts = true;
+}
+
+static void wp_commit_timer_handle_destroy(struct wl_client *client, struct wl_resource *resource) {
+    (void)client;
+    wl_resource_destroy(resource);
+}
+
+static const struct wp_commit_timer_v1_interface g_wp_commit_timer_impl = {
+    .set_timestamp = wp_commit_timer_handle_set_timestamp,
+    .destroy = wp_commit_timer_handle_destroy,
+};
+
+static void wp_commit_timer_resource_destroy(struct wl_resource *resource) {
+    DtwmCommitTimerResource *ctr = wl_resource_get_user_data(resource);
+    if (!ctr) return;
+    if (ctr->cts && ctr->cts->timer_resource == resource) {
+        ctr->cts->timer_resource = nullptr;
+    }
+    free(ctr);
+}
+
+static DtwmCommitTimingSurface *find_or_create_commit_timing_surface(
+    DtwmServer *server, struct wlr_surface *surface
+) {
+    DtwmCommitTimingSurface *cts;
+    wl_list_for_each(cts, &server->commit_timing_surfaces, link) {
+        if (cts->surface == surface) return cts;
+    }
+    cts = calloc(1, sizeof(*cts));
+    if (!cts) return nullptr;
+    cts->server = server;
+    cts->surface = surface;
+    wl_list_init(&cts->locks);
+    struct wl_event_loop *ev_loop = wl_display_get_event_loop(server->wl_display);
+    if (ev_loop) {
+        cts->release_timer = wl_event_loop_add_timer(ev_loop, handle_commit_timing_timer, cts);
+    }
+    cts->client_commit.notify = handle_commit_timing_client_commit;
+    wl_signal_add(&surface->events.client_commit, &cts->client_commit);
+    cts->surface_unmap.notify = handle_commit_timing_unmap;
+    wl_signal_add(&surface->events.unmap, &cts->surface_unmap);
+    cts->surface_destroy.notify = handle_commit_timing_surface_destroy;
+    wl_signal_add(&surface->events.destroy, &cts->surface_destroy);
+    wl_list_insert(&server->commit_timing_surfaces, &cts->link);
+    return cts;
+}
+
+static void wp_commit_timing_mgr_destroy(struct wl_client *client, struct wl_resource *resource) {
+    (void)client;
+    wl_resource_destroy(resource);
+}
+
+static void wp_commit_timing_mgr_get_timer(
+    struct wl_client *client,
+    struct wl_resource *mgr_res,
+    uint32_t id,
+    struct wl_resource *surface_res
+) {
+    DtwmServer *server = wl_resource_get_user_data(mgr_res);
+    struct wlr_surface *surface = wlr_surface_from_resource(surface_res);
+    if (!server || !surface) {
+        wl_client_post_no_memory(client);
+        return;
+    }
+    DtwmCommitTimingSurface *cts = find_or_create_commit_timing_surface(server, surface);
+    if (!cts) {
+        wl_client_post_no_memory(client);
+        return;
+    }
+    if (cts->timer_resource) {
+        wl_resource_post_error(
+            mgr_res,
+            WP_COMMIT_TIMING_MANAGER_V1_ERROR_COMMIT_TIMER_EXISTS,
+            "wp_commit_timer_v1 already exists for wl_surface"
+        );
+        return;
+    }
+    DtwmCommitTimerResource *ctr = calloc(1, sizeof(*ctr));
+    if (!ctr) {
+        wl_client_post_no_memory(client);
+        return;
+    }
+    struct wl_resource *res = wl_resource_create(
+        client, &wp_commit_timer_v1_interface, wl_resource_get_version(mgr_res), id
+    );
+    if (!res) {
+        free(ctr);
+        wl_client_post_no_memory(client);
+        return;
+    }
+    ctr->cts = cts;
+    cts->timer_resource = res;
+    wl_resource_set_implementation(res, &g_wp_commit_timer_impl, ctr, wp_commit_timer_resource_destroy);
+}
+
+static const struct wp_commit_timing_manager_v1_interface g_wp_commit_timing_mgr_impl = {
+    .destroy = wp_commit_timing_mgr_destroy,
+    .get_timer = wp_commit_timing_mgr_get_timer,
+};
+
+static void bind_commit_timing_manager(
+    struct wl_client *client, void *data, uint32_t version, uint32_t id
+) {
+    DtwmServer *server = data;
+    struct wl_resource *res = wl_resource_create(
+        client, &wp_commit_timing_manager_v1_interface, version < 1 ? version : 1, id
+    );
+    if (!res) {
+        wl_client_post_no_memory(client);
+        return;
+    }
+    wl_resource_set_implementation(res, &g_wp_commit_timing_mgr_impl, server, nullptr);
 }
 
 static void notify_one_surface_scale_iter(
@@ -13322,6 +13663,7 @@ int main(int argc, char **argv) {
     wl_list_init(&server.xdg_dialogs);
     wl_list_init(&server.tearing_controls);
     wl_list_init(&server.fifo_surfaces);
+    wl_list_init(&server.commit_timing_surfaces);
 
     server.wl_display = wl_display_create();
     if (!server.wl_display) {
@@ -13380,6 +13722,11 @@ int main(int argc, char **argv) {
     wlr_subcompositor_create(server.wl_display);
     wlr_data_device_manager_create(server.wl_display);
     wlr_data_control_manager_v1_create(server.wl_display);
+#ifdef HAVE_WLR_EXT_DATA_CONTROL_V1
+    if (wlr_ext_data_control_manager_v1_create(server.wl_display, 1) != nullptr) {
+        server.ext_data_control_enabled = true;
+    }
+#endif
     wlr_primary_selection_v1_device_manager_create(server.wl_display);
     wlr_viewporter_create(server.wl_display);
     wlr_fractional_scale_manager_v1_create(server.wl_display, 1);
@@ -13527,6 +13874,10 @@ int main(int argc, char **argv) {
     }
     server.fifo_mgr_global = wl_global_create(
         server.wl_display, &wp_fifo_manager_v1_interface, 1, &server, bind_fifo_manager
+    );
+    server.commit_timing_mgr_global = wl_global_create(
+        server.wl_display, &wp_commit_timing_manager_v1_interface, 1, &server,
+        bind_commit_timing_manager
     );
 
     server.xdg_activation = wlr_xdg_activation_v1_create(server.wl_display);
@@ -13809,6 +14160,7 @@ cleanup:
     dtwm_icons_finish(&server);
     dtwm_workspaces_finish(&server);
     fifo_finish_all(&server);
+    commit_timing_finish_all(&server);
     if (server.toplevel_tag_global) {
         wl_global_destroy(server.toplevel_tag_global);
         server.toplevel_tag_global = nullptr;
