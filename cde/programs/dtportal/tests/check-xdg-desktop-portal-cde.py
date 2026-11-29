@@ -1146,14 +1146,18 @@ int main(int argc, char **argv) {
         g_variant_unref(gz);
         if (zw == 0 || zh == 0) return 44;
 
-        /* Barrier 10 = valid left edge; Barrier 99 = invalid diagonal */
-        GVariantBuilder sb_opts, barr_arr, b1, b2;
+        /* Barrier 10 = valid left edge; Barrier 11 = valid top edge; Barrier 99 = invalid diagonal */
+        GVariantBuilder sb_opts, barr_arr, b1, b1b, b2;
         g_variant_builder_init(&sb_opts, G_VARIANT_TYPE("a{sv}"));
         g_variant_builder_init(&barr_arr, G_VARIANT_TYPE("aa{sv}"));
         g_variant_builder_init(&b1, G_VARIANT_TYPE("a{sv}"));
         g_variant_builder_add(&b1, "{sv}", "barrier_id", g_variant_new_uint32(10u));
         g_variant_builder_add(&b1, "{sv}", "position", g_variant_new("(iiii)", 0, 0, 0, (gint32)zh));
         g_variant_builder_add(&barr_arr, "@a{sv}", g_variant_builder_end(&b1));
+        g_variant_builder_init(&b1b, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&b1b, "{sv}", "barrier_id", g_variant_new_uint32(11u));
+        g_variant_builder_add(&b1b, "{sv}", "position", g_variant_new("(iiii)", 0, 0, (gint32)zw, 0));
+        g_variant_builder_add(&barr_arr, "@a{sv}", g_variant_builder_end(&b1b));
         g_variant_builder_init(&b2, G_VARIANT_TYPE("a{sv}"));
         g_variant_builder_add(&b2, "{sv}", "barrier_id", g_variant_new_uint32(99u));
         g_variant_builder_add(&b2, "{sv}", "position", g_variant_new("(iiii)", 10, 10, 50, 50));
@@ -1259,6 +1263,35 @@ int main(int argc, char **argv) {
             usleep(20000);
         }
         if (g_ic_deactivated_count == 0) return 50;
+
+        /* Verify re-arming after Release by crossing horizontal top-edge barrier 11 (x=200, y=0) */
+        GVariantBuilder pm_opts3, pm_opts4;
+        g_variant_builder_init(&pm_opts3, G_VARIANT_TYPE("a{sv}"));
+        g_variant_unref(g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.RemoteDesktop",
+            "NotifyPointerMotionAbsolute",
+            g_variant_new("(oa{sv}udd)", "/org/freedesktop/portal/desktop/session/1/rd2",
+                          &pm_opts3, (guint32)1, 200.0, 100.0),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        ));
+        usleep(60000);
+        g_variant_builder_init(&pm_opts4, G_VARIANT_TYPE("a{sv}"));
+        g_variant_unref(g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.RemoteDesktop",
+            "NotifyPointerMotion",
+            g_variant_new("(oa{sv}dd)", "/org/freedesktop/portal/desktop/session/1/rd2",
+                          &pm_opts4, 0.0, -200.0),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        ));
+        for (int i = 0; i < 80 && g_ic_activated_count < 2; ++i) {
+            g_main_context_iteration(NULL, FALSE);
+            usleep(20000);
+        }
+        if (g_ic_activated_count < 2 || g_ic_last_barrier_id != 11u) {
+            fprintf(stderr, "FAIL: InputCapture re-arm + horizontal top barrier 11 failed (cnt=%d bid=%u)\n",
+                    g_ic_activated_count, g_ic_last_barrier_id);
+            return 51;
+        }
 
         GVariantBuilder dis_opts;
         g_variant_builder_init(&dis_opts, G_VARIANT_TYPE("a{sv}"));
