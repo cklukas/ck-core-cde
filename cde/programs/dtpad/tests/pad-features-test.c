@@ -16,13 +16,13 @@ int main(void)
     char cwd[PATH_MAX];
     assert(getcwd(cwd, sizeof(cwd)) != NULL);
 
-    char recent_store[PATH_MAX];
-    char autosave_dir[PATH_MAX];
+    char recent_store[PATH_MAX + 64];
+    char autosave_dir[PATH_MAX + 64];
     snprintf(recent_store, sizeof(recent_store), "%s/dtpad.recent", cwd);
     snprintf(autosave_dir, sizeof(autosave_dir), "%s/autosave", cwd);
 
     /* 1. Recent files MRU ordering + deduplication + cap at DTPAD_MAX_RECENT */
-    char f1[PATH_MAX], f2[PATH_MAX], f3[PATH_MAX];
+    char f1[PATH_MAX + 64], f2[PATH_MAX + 64], f3[PATH_MAX + 64];
     snprintf(f1, sizeof(f1), "%s/alpha.txt", cwd);
     snprintf(f2, sizeof(f2), "%s/beta.txt", cwd);
     snprintf(f3, sizeof(f3), "%s/gamma.txt", cwd);

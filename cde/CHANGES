@@ -1,4 +1,12 @@
 2026-11-29
+- Fix two host-dependent `make check` regressions in `dtpad` and `dtwm` tests:
+  - Size path buffers in `programs/dtpad/tests/pad-features-test.c` to
+    `PATH_MAX + 64` so GCC 14 `-Werror=format-truncation=` accepts appending
+    test filenames to `cwd`.
+  - Isolate `PATH` to `mock_bin` in
+    `programs/dtwm/tests/check-dtappintegrate-curated.py` so preinstalled host
+    `/usr/bin/firefox` does not mask the uninstalled-package `ck-pkg-install`
+    fixture.
 - Discover `MOTIF_PREFIX` from `LD_LIBRARY_PATH` in
   `lib/DtPrint/tests/check-dtprint-pdf-cups.py`, export `MOTIF_PREFIX` in
   `.github/workflows/build.yml`, and advance CK Core Motif pin to `a0816c60bd31`.

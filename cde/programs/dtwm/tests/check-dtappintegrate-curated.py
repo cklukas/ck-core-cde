@@ -59,7 +59,7 @@ def main() -> int:
             "HOME": str(home),
             "XDG_DATA_HOME": str(home / ".local" / "share"),
             "XDG_DATA_DIRS": str(work / "empty-xdg"),
-            "PATH": f"{mock_bin}:/usr/bin:/bin",
+            "PATH": str(mock_bin),
             "CK_SYS_APPMANAGER_DIR": str(sys_appman),
             "CK_PKG_BACKEND": "apt",
             "CK_PKG_MOCK_DIR": str(mock_pkg),
