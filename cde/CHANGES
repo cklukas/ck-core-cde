@@ -1,4 +1,7 @@
 2026-11-29
+- Add missing X11 extension headers (`libxrandr-dev`, `libxcursor-dev`,
+  `libxfixes-dev`, `libxtst-dev`) to `.github/workflows/build.yml` for
+  `dtstyle/Display.c` and advance CK Core Motif pin to `09cfbe046bc5`.
 - Gate optional `libcurl` and `libarchive` dependencies cleanly in autotools
   and CI workflows, and advance CK Core Motif pin to `2a635edc8071`:
   - Added `HAVE_LIBCURL` `AM_CONDITIONAL` and `PKG_CHECK_MODULES([LIBARCHIVE], [libarchive])`

@@ -77,8 +77,9 @@ jobs:
             libarchive-dev libatspi2.0-dev libcairo2-dev libcups2-dev libcurl4-openssl-dev \
             libdbus-1-dev libharfbuzz-dev libicu-dev libjpeg-dev liblmdb-dev libpam0g-dev \
             libpango1.0-dev libpixman-1-dev libpng-dev librsvg2-dev libssl-dev libtirpc-dev \
-            libtool libutempter-dev libxaw7-dev libxft-dev libxinerama-dev libxml2-dev \
-            libxmu-dev libxpm-dev libxrender-dev libxss-dev \
+            libtool libutempter-dev libxaw7-dev libxcursor-dev libxfixes-dev libxft-dev \
+            libxinerama-dev libxml2-dev libxmu-dev libxpm-dev libxrandr-dev libxrender-dev \
+            libxss-dev libxtst-dev \
             m4 ncompress opensp pkg-config python3 rpcbind rpcsvc-proto tcl-dev x11-xserver-utils \
             xbitmaps xfonts-utils curl patch xvfb xauth
       - name: Build CK Core Motif ABI 9
@@ -238,8 +239,9 @@ jobs:
             libarchive-dev libatspi2.0-dev libcairo2-dev libclang-rt-19-dev libcups2-dev \
             libcurl4-openssl-dev libdbus-1-dev libharfbuzz-dev libicu-dev libjpeg-dev liblmdb-dev \
             libpam0g-dev libpango1.0-dev libpixman-1-dev libpng-dev librsvg2-dev libssl-dev \
-            libtirpc-dev libtool libutempter-dev libxaw7-dev libxft-dev libxinerama-dev libxml2-dev \
-            libxmu-dev libxpm-dev libxrender-dev libxss-dev \
+            libtirpc-dev libtool libutempter-dev libxaw7-dev libxcursor-dev libxfixes-dev libxft-dev \
+            libxinerama-dev libxml2-dev libxmu-dev libxpm-dev libxrandr-dev libxrender-dev \
+            libxss-dev libxtst-dev \
             llvm-19 m4 ncompress opensp pkg-config python3 rpcbind rpcsvc-proto tcl-dev x11-xserver-utils \
             xbitmaps xfonts-utils curl patch xvfb xauth
       - name: Configure the sanitizer runtime
