@@ -1,4 +1,7 @@
 2026-11-29
+- Discover `MOTIF_PREFIX` from `LD_LIBRARY_PATH` in
+  `lib/DtPrint/tests/check-dtprint-pdf-cups.py`, export `MOTIF_PREFIX` in
+  `.github/workflows/build.yml`, and advance CK Core Motif pin to `a0816c60bd31`.
 - Eliminate remaining `-Wcast-function-type` / `-Wcast-function-type-strict`
   diagnostics in `dtcm/server_status.c` and `dtfile/Devices.c`:
   - Replace `(xdrproc_t)xdr_void` in `programs/dtcm/dtcm/server_status.c` with

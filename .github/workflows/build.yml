@@ -118,6 +118,7 @@ jobs:
             > "$xinerama_probe.c"
           '${{ matrix.cc }}' "$xinerama_probe.c" -lXinerama -o "$xinerama_probe"
           prefix="$RUNNER_TEMP/motif"
+          export MOTIF_PREFIX="$prefix"
           export PATH="$prefix/bin:/usr/sbin:$PATH"
           export CPPFLAGS="-I$prefix/include $(pkg-config --cflags xft)"
           export LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib"
@@ -169,6 +170,7 @@ jobs:
           cmake --build "$RUNNER_TEMP/filesystem-build" --parallel 4
           cmake --install "$RUNNER_TEMP/filesystem-build"
           prefix="$RUNNER_TEMP/motif"
+          export MOTIF_PREFIX="$prefix"
           export PATH="$prefix/bin:/usr/sbin:$PATH"
           export CPPFLAGS="-I$prefix/include $(pkg-config --cflags xft)"
           export LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib"
@@ -289,6 +291,7 @@ jobs:
           export CC='${{ matrix.cc }}'
           export CXX='${{ matrix.cxx }}'
           prefix="$RUNNER_TEMP/motif"
+          export MOTIF_PREFIX="$prefix"
           export PATH="$prefix/bin:/usr/sbin:$PATH"
           export CPPFLAGS="-I$prefix/include $(pkg-config --cflags xft)"
           export LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib"

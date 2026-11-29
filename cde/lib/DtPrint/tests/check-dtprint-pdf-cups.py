@@ -282,8 +282,22 @@ def main() -> int:
         print("SKIP: libDtPrint.so build directory not found; set CDE_BUILD_DIR", file=sys.stderr)
         return 77
 
-    motif_prefix = Path(os.environ.get("MOTIF_PREFIX", "/var/tmp/ck-wayland-build/wp00/motif-prefix"))
-    if not (motif_prefix / "lib/libXm.so.9").is_file():
+    motif_prefix: Path | None = None
+    motif_candidates: list[Path] = []
+    if os.environ.get("MOTIF_PREFIX"):
+        motif_candidates.append(Path(os.environ["MOTIF_PREFIX"]))
+    for lib_dir in os.environ.get("LD_LIBRARY_PATH", "").split(":"):
+        if lib_dir:
+            motif_candidates.append(Path(lib_dir).parent)
+    motif_candidates.extend([
+        Path("/var/tmp/ck-wayland-build/wp00/motif-prefix"),
+        Path("/usr/dt"),
+    ])
+    for cand in motif_candidates:
+        if (cand / "lib/libXm.so.9").is_file() and (cand / "include/Xm/Xm.h").is_file():
+            motif_prefix = cand
+            break
+    if motif_prefix is None:
         motif_prefix = Path("/usr/dt")
 
     xvfb_bin = shutil.which("Xvfb")
