@@ -11,6 +11,7 @@ bin_PROGRAMS = xdg-desktop-portal-cde
 xdg_desktop_portal_cde_SOURCES = dtportal.h \
                                  portal_dialogs.c \
                                  portal_remote_eis.c \
+                                 portal_print_notify_capture.c \
                                  dtportal_main.c
 
 xdg_desktop_portal_cde_CPPFLAGS = -DCDE_INSTALLATION_TOP=\"$(CDE_INSTALLATION_TOP)\" \

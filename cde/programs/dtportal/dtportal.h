@@ -3,7 +3,9 @@
  *
  * dtportal.h: Native Motif XDG Desktop Portal backend (xdg-desktop-portal-cde)
  * providing FileChooser, AppChooser, Inhibit, Wallpaper, GlobalShortcuts,
- * RemoteDesktop (Notify* + EIS socket), and Settings for CDE (Wayland & X11).
+ * RemoteDesktop (Notify* + EIS socket), Settings, Print (libDtPrint/CUPS),
+ * Notification (ck-status/org.freedesktop.Notifications), and InputCapture
+ * (pointer barriers + EIS socket) for CDE (Wayland & X11).
  */
 
 #ifndef CDE_DTPORTAL_H
@@ -24,6 +26,10 @@
 #define DTPORTAL_MAX_CHOICES 16
 #define DTPORTAL_MAX_FILTERS 16
 #define DTPORTAL_MAX_EIS_CLIENTS 16
+#define DTPORTAL_MAX_PRINT_TOKENS 32
+#define DTPORTAL_MAX_NOTIFICATIONS 64
+#define DTPORTAL_MAX_NOTIF_BUTTONS 8
+#define DTPORTAL_MAX_BARRIERS_PER_SESSION 32
 
 typedef enum {
     DTPORTAL_REQ_NONE = 0,
@@ -34,6 +40,9 @@ typedef enum {
     DTPORTAL_REQ_WALLPAPER,
     DTPORTAL_REQ_INHIBIT,
     DTPORTAL_REQ_REMOTEDESKTOP_START,
+    DTPORTAL_REQ_PREPARE_PRINT,
+    DTPORTAL_REQ_PRINT,
+    DTPORTAL_REQ_INPUT_CAPTURE_CREATE,
 } DtPortalReqKind;
 
 typedef enum {
@@ -41,6 +50,7 @@ typedef enum {
     DTPORTAL_SESS_INHIBIT_MONITOR,
     DTPORTAL_SESS_GLOBAL_SHORTCUTS,
     DTPORTAL_SESS_REMOTE_DESKTOP,
+    DTPORTAL_SESS_INPUT_CAPTURE,
 } DtPortalSessionKind;
 
 typedef struct DtPortalCtx DtPortalCtx;
@@ -104,10 +114,62 @@ typedef struct {
     uint32_t inhibit_flags;
     char inhibit_reason[256];
 
-    /* RemoteDesktop Start state */
+    /* RemoteDesktop Start / InputCapture CreateSession state */
     char session_path[256];
     Widget remember_toggle;
+
+    /* Print dialog state */
+    char print_title[256];
+    char print_printer[128];
+    char print_output_uri[1024];
+    char print_paper[64];
+    char print_duplex[64];
+    char print_orientation[32];
+    char print_page_range[128];
+    int print_copies;
+    char print_staged_pdf[1024];
+    Widget print_printer_list;
+    Widget print_copies_text;
+    Widget print_file_text;
+    int print_queue_count;
+    char print_queues[32][128];
 } DtPortalRequest;
+
+typedef struct {
+    bool in_use;
+    uint32_t token;
+    char app_id[128];
+    char printer[128];
+    char output_uri[1024];
+    char paper[64];
+    char duplex[64];
+    char orientation[32];
+    char page_range[128];
+    int copies;
+} DtPortalPrintPrepared;
+
+typedef struct {
+    char key[64];
+    char action[128];
+    GVariant *target; /* nullable owned ref */
+} DtPortalNotifAction;
+
+typedef struct {
+    bool in_use;
+    uint32_t fdo_id;
+    char app_id[128];
+    char portal_id[128];
+    int action_count;
+    DtPortalNotifAction actions[DTPORTAL_MAX_NOTIF_BUTTONS + 1];
+} DtPortalNotifEntry;
+
+typedef struct {
+    uint32_t barrier_id;
+    int32_t x1;
+    int32_t y1;
+    int32_t x2;
+    int32_t y2;
+} DtPortalBarrier;
 
 typedef struct {
     char id[96];
@@ -148,6 +210,15 @@ typedef struct {
     bool persist_mode_allow;
     bool started;
     char restore_token[96];
+
+    /* InputCapture session */
+    uint32_t ic_capabilities; /* 1=KEYBOARD, 2=POINTER, 4=TOUCHSCREEN */
+    uint32_t ic_zone_set;
+    bool ic_enabled;
+    bool ic_active;
+    uint32_t ic_activation_id;
+    int ic_barrier_count;
+    DtPortalBarrier ic_barriers[DTPORTAL_MAX_BARRIERS_PER_SESSION];
 } DtPortalSession;
 
 struct DtPortalCtx {
@@ -189,6 +260,14 @@ struct DtPortalCtx {
     DtPortalRequest requests[DTPORTAL_MAX_REQUESTS];
     DtPortalSession sessions[DTPORTAL_MAX_SESSIONS];
     DtPortalEisClient eis_clients[DTPORTAL_MAX_EIS_CLIENTS];
+
+    /* Print prepared tokens & Notification bridge */
+    uint32_t next_print_token;
+    DtPortalPrintPrepared print_tokens[DTPORTAL_MAX_PRINT_TOKENS];
+    DtPortalNotifEntry notifications[DTPORTAL_MAX_NOTIFICATIONS];
+    guint notif_action_sub_id;
+    guint notif_closed_sub_id;
+    uint32_t next_ic_activation_id;
 };
 
 /* Core request/session lifecycle & IPC helpers (dtportal_main.c) */
@@ -270,6 +349,35 @@ void dtportal_handle_remote_desktop(
     GVariant *parameters,
     GDBusMethodInvocation *invocation
 );
+void dtportal_connect_eis_session(
+    DtPortalCtx *ctx,
+    DtPortalSession *sess,
+    GDBusMethodInvocation *invocation
+);
 void dtportal_cleanup_remote_input(DtPortalCtx *ctx);
+
+/* Print, Notification & InputCapture (portal_print_notify_capture.c) */
+void dtportal_handle_print(
+    DtPortalCtx *ctx,
+    const char *method_name,
+    GVariant *parameters,
+    GDBusMethodInvocation *invocation
+);
+void dtportal_handle_notification(
+    DtPortalCtx *ctx,
+    const char *method_name,
+    GVariant *parameters,
+    GDBusMethodInvocation *invocation
+);
+void dtportal_init_notification_watch(DtPortalCtx *ctx);
+void dtportal_cleanup_notifications(DtPortalCtx *ctx);
+void dtportal_handle_input_capture(
+    DtPortalCtx *ctx,
+    const char *method_name,
+    GVariant *parameters,
+    GDBusMethodInvocation *invocation
+);
+void dtportal_on_barrier_ipc_event(DtPortalCtx *ctx, const char *payload);
+void dtportal_test_accept_print_or_capture(DtPortalRequest *req, const char *arg);
 
 #endif /* CDE_DTPORTAL_H */

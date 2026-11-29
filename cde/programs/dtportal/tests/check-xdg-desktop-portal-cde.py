@@ -63,6 +63,115 @@ static int g_deactivated_count = 0;
 static char g_last_shortcut_id[96] = {0};
 static int g_inhibit_state_signals = 0;
 
+/* Mock org.freedesktop.Notifications + Notification/InputCapture signal state */
+static int g_fdo_notify_calls = 0;
+static uint32_t g_fdo_last_id = 0;
+static char g_fdo_last_summary[128] = {0};
+static int g_fdo_close_calls = 0;
+static uint32_t g_fdo_closed_id = 0;
+static int g_portal_notif_action_count = 0;
+static char g_portal_notif_last_action[128] = {0};
+static int g_portal_notif_last_param_i32 = 0;
+static int g_ic_activated_count = 0;
+static uint32_t g_ic_last_act_id = 0;
+static uint32_t g_ic_last_barrier_id = 0;
+static int g_ic_deactivated_count = 0;
+
+static const gchar MOCK_FDO_NOTIF_XML[] =
+    "<node>"
+    "  <interface name='org.freedesktop.Notifications'>"
+    "    <method name='Notify'>"
+    "      <arg type='s' name='app_name' direction='in'/>"
+    "      <arg type='u' name='replaces_id' direction='in'/>"
+    "      <arg type='s' name='app_icon' direction='in'/>"
+    "      <arg type='s' name='summary' direction='in'/>"
+    "      <arg type='s' name='body' direction='in'/>"
+    "      <arg type='as' name='actions' direction='in'/>"
+    "      <arg type='a{sv}' name='hints' direction='in'/>"
+    "      <arg type='i' name='expire_timeout' direction='in'/>"
+    "      <arg type='u' name='id' direction='out'/>"
+    "    </method>"
+    "    <method name='CloseNotification'>"
+    "      <arg type='u' name='id' direction='in'/>"
+    "    </method>"
+    "    <signal name='ActionInvoked'>"
+    "      <arg type='u' name='id'/>"
+    "      <arg type='s' name='action_key'/>"
+    "    </signal>"
+    "  </interface>"
+    "</node>";
+
+static void on_mock_fdo_notif_call(
+    GDBusConnection *conn, const gchar *sender, const gchar *path,
+    const gchar *iface, const gchar *method, GVariant *params,
+    GDBusMethodInvocation *inv, gpointer ud
+) {
+    (void)conn; (void)sender; (void)path; (void)iface; (void)ud;
+    if (strcmp(method, "Notify") == 0) {
+        const char *app = NULL, *icon = NULL, *summary = NULL, *body = NULL;
+        guint32 rep_id = 0;
+        GVariant *actions = NULL, *hints = NULL;
+        gint32 timeout = 0;
+        g_variant_get(params, "(&su&s&s&s@as@a{sv}i)",
+                      &app, &rep_id, &icon, &summary, &body, &actions, &hints, &timeout);
+        g_fdo_notify_calls++;
+        g_fdo_last_id = rep_id ? rep_id : (uint32_t)(100 + g_fdo_notify_calls);
+        snprintf(g_fdo_last_summary, sizeof(g_fdo_last_summary), "%s", summary ? summary : "");
+        if (actions) g_variant_unref(actions);
+        if (hints) g_variant_unref(hints);
+        g_dbus_method_invocation_return_value(inv, g_variant_new("(u)", g_fdo_last_id));
+    } else if (strcmp(method, "CloseNotification") == 0) {
+        guint32 cid = 0;
+        g_variant_get(params, "(u)", &cid);
+        g_fdo_close_calls++;
+        g_fdo_closed_id = cid;
+        g_dbus_method_invocation_return_value(inv, NULL);
+    } else {
+        g_dbus_method_invocation_return_dbus_error(
+            inv, "org.freedesktop.DBus.Error.UnknownMethod", "Unknown method"
+        );
+    }
+}
+
+static void on_portal_notif_action_sig(
+    GDBusConnection *conn, const gchar *sender, const gchar *path,
+    const gchar *iface, const gchar *sig, GVariant *params, gpointer ud
+) {
+    (void)conn; (void)sender; (void)path; (void)iface; (void)sig; (void)ud;
+    const char *app = NULL, *id = NULL, *action = NULL;
+    GVariant *parr = NULL;
+    g_variant_get(params, "(&s&s&s@av)", &app, &id, &action, &parr);
+    g_portal_notif_action_count++;
+    snprintf(g_portal_notif_last_action, sizeof(g_portal_notif_last_action), "%s", action ? action : "");
+    if (parr && g_variant_n_children(parr) > 0) {
+        GVariant *v = NULL;
+        g_variant_get_child(parr, 0, "v", &v);
+        if (v && g_variant_is_of_type(v, G_VARIANT_TYPE_INT32)) {
+            g_portal_notif_last_param_i32 = g_variant_get_int32(v);
+        }
+        if (v) g_variant_unref(v);
+    }
+    if (parr) g_variant_unref(parr);
+}
+
+static void on_ic_sig(
+    GDBusConnection *conn, const gchar *sender, const gchar *path,
+    const gchar *iface, const gchar *sig, GVariant *params, gpointer ud
+) {
+    (void)conn; (void)sender; (void)path; (void)iface; (void)ud;
+    const char *sh = NULL;
+    GVariant *opts = NULL;
+    g_variant_get(params, "(&o@a{sv})", &sh, &opts);
+    if (strcmp(sig, "Activated") == 0) {
+        g_ic_activated_count++;
+        g_variant_lookup(opts, "activation_id", "u", &g_ic_last_act_id);
+        g_variant_lookup(opts, "barrier_id", "u", &g_ic_last_barrier_id);
+    } else if (strcmp(sig, "Deactivated") == 0) {
+        g_ic_deactivated_count++;
+    }
+    if (opts) g_variant_unref(opts);
+}
+
 static bool state_has_dialog(const char *expected_kind) {
     for (int attempt = 0; attempt < 150; ++attempt) {
         FILE *fp = fopen(g_state_path, "r");
@@ -676,6 +785,346 @@ int main(int argc, char **argv) {
     run_eis_click_test(eis_fd, (float)target_x, (float)target_y);
     close(eis_fd);
 
+    /* ------------------------------------------------------------------
+     * 8. Print Portal (PreparePrint + Print via FD -> spool & Print-to-File)
+     * ------------------------------------------------------------------ */
+    {
+        GVariantBuilder p_set, p_page, p_opts;
+        g_variant_builder_init(&p_set, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&p_set, "{sv}", "n-copies", g_variant_new_string("2"));
+        g_variant_builder_add(&p_set, "{sv}", "duplex", g_variant_new_string("vertical"));
+        g_variant_builder_init(&p_page, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&p_page, "{sv}", "PPDName", g_variant_new_string("A4"));
+        g_variant_builder_init(&p_opts, G_VARIANT_TYPE("a{sv}"));
+
+        AsyncCallRes pp_ar = {0};
+        g_dbus_connection_call(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.Print", "PreparePrint",
+            g_variant_new("(osssa{sv}a{sv}a{sv})",
+                          "/org/freedesktop/portal/desktop/request/1/pr1",
+                          "org.cde.TestPrintApp", "", "Portal Print Test",
+                          &p_set, &p_page, &p_opts),
+            G_VARIANT_TYPE("(ua{sv})"), G_DBUS_CALL_FLAGS_NONE, 8000, NULL, on_async_done, &pp_ar
+        );
+        if (!state_has_dialog("prepare_print")) {
+            fprintf(stderr, "FAIL: Print PreparePrint Motif dialog did not map\n");
+            return 30;
+        }
+        send_test_cmd("ACCEPT TestLaserPrinter");
+        GVariant *pp_rep = wait_async_reply(&pp_ar);
+        if (!pp_rep) {
+            fprintf(stderr, "FAIL: PreparePrint did not reply\n");
+            return 31;
+        }
+        guint32 pr_rc = 99;
+        GVariant *pr_res = NULL;
+        g_variant_get(pp_rep, "(u@a{sv})", &pr_rc, &pr_res);
+        guint32 pr_tok = 0;
+        if (pr_rc != 0 || !g_variant_lookup(pr_res, "token", "u", &pr_tok) || pr_tok == 0) {
+            fprintf(stderr, "FAIL: PreparePrint rc=%u tok=%u\n", pr_rc, pr_tok);
+            return 32;
+        }
+        g_variant_unref(pr_res);
+        g_variant_unref(pp_rep);
+
+        /* Pass a real PDF fd to Print() with the prepared token */
+        int ppipe[2];
+        if (pipe(ppipe) != 0) return 33;
+        const char *pdf_bytes = "%PDF-1.4\n%CDE-PORTAL-PRINT-TEST\n%%EOF\n";
+        (void)write(ppipe[1], pdf_bytes, strlen(pdf_bytes));
+        close(ppipe[1]);
+        GUnixFDList *in_fds = g_unix_fd_list_new();
+        gint pfd_idx = g_unix_fd_list_append(in_fds, ppipe[0], &err);
+        close(ppipe[0]);
+        GVariantBuilder pr_opts;
+        g_variant_builder_init(&pr_opts, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&pr_opts, "{sv}", "token", g_variant_new_uint32(pr_tok));
+        GVariant *print_ret = g_dbus_connection_call_with_unix_fd_list_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.Print", "Print",
+            g_variant_new("(osssha{sv})",
+                          "/org/freedesktop/portal/desktop/request/1/pr2",
+                          "org.cde.TestPrintApp", "", "Portal Print Test",
+                          pfd_idx, &pr_opts),
+            G_VARIANT_TYPE("(ua{sv})"), G_DBUS_CALL_FLAGS_NONE, 5000, in_fds, NULL, NULL, &err
+        );
+        g_object_unref(in_fds);
+        if (!print_ret) {
+            fprintf(stderr, "FAIL: Print() call failed: %s\n", err ? err->message : "?");
+            return 34;
+        }
+        guint32 p_rc = 99;
+        GVariant *p_res = NULL;
+        g_variant_get(print_ret, "(u@a{sv})", &p_rc, &p_res);
+        g_variant_unref(p_res);
+        g_variant_unref(print_ret);
+        if (p_rc != 0) {
+            fprintf(stderr, "FAIL: Print() returned rc=%u\n", p_rc);
+            return 35;
+        }
+    }
+
+    /* ------------------------------------------------------------------
+     * 9. Notification Portal (AddNotification -> fdo Notify -> ActionInvoked -> RemoveNotification)
+     * ------------------------------------------------------------------ */
+    {
+        GDBusNodeInfo *fdo_node = g_dbus_node_info_new_for_xml(MOCK_FDO_NOTIF_XML, NULL);
+        static const GDBusInterfaceVTable fdo_vt = {
+            .method_call = on_mock_fdo_notif_call,
+            .get_property = NULL,
+            .set_property = NULL,
+        };
+        guint fdo_reg = g_dbus_connection_register_object(
+            bus, "/org/freedesktop/Notifications", fdo_node->interfaces[0], &fdo_vt, NULL, NULL, NULL
+        );
+        GVariant *req_name = g_dbus_connection_call_sync(
+            bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+            "RequestName", g_variant_new("(su)", "org.freedesktop.Notifications", 0u),
+            G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        );
+        if (req_name) g_variant_unref(req_name);
+
+        g_dbus_connection_signal_subscribe(
+            bus, BUS_NAME, "org.freedesktop.impl.portal.Notification", "ActionInvoked",
+            OBJ_PATH, NULL, G_DBUS_SIGNAL_FLAGS_NONE, on_portal_notif_action_sig, NULL, NULL
+        );
+
+        GVariantBuilder n_dict, btns, btn0;
+        g_variant_builder_init(&n_dict, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&n_dict, "{sv}", "title", g_variant_new_string("CDE Mail"));
+        g_variant_builder_add(&n_dict, "{sv}", "body", g_variant_new_string("New message arrived"));
+        g_variant_builder_add(&n_dict, "{sv}", "priority", g_variant_new_string("urgent"));
+        g_variant_builder_add(&n_dict, "{sv}", "default-action", g_variant_new_string("open-mail"));
+        g_variant_builder_init(&btns, G_VARIANT_TYPE("aa{sv}"));
+        g_variant_builder_init(&btn0, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&btn0, "{sv}", "label", g_variant_new_string("Reply"));
+        g_variant_builder_add(&btn0, "{sv}", "action", g_variant_new_string("reply-msg"));
+        g_variant_builder_add(&btn0, "{sv}", "target", g_variant_new_int32(42));
+        g_variant_builder_add(&btns, "@a{sv}", g_variant_builder_end(&btn0));
+        g_variant_builder_add(&n_dict, "{sv}", "buttons", g_variant_builder_end(&btns));
+
+        GVariant *an = g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.Notification", "AddNotification",
+            g_variant_new("(ssa{sv})", "org.cde.DtMail", "msg-1", &n_dict),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        );
+        if (!an) {
+            fprintf(stderr, "FAIL: AddNotification failed: %s\n", err ? err->message : "?");
+            return 36;
+        }
+        g_variant_unref(an);
+
+        for (int i = 0; i < 80 && g_fdo_notify_calls == 0; ++i) {
+            g_main_context_iteration(NULL, FALSE);
+            usleep(20000);
+        }
+        if (g_fdo_notify_calls == 0 || strcmp(g_fdo_last_summary, "CDE Mail") != 0) {
+            fprintf(stderr, "FAIL: mock fdo Notify not called (calls=%d, sum=%s)\n",
+                    g_fdo_notify_calls, g_fdo_last_summary);
+            return 37;
+        }
+
+        /* Emit fdo ActionInvoked and verify portal relays it with target=42 */
+        g_dbus_connection_emit_signal(
+            bus, NULL, "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications", "ActionInvoked",
+            g_variant_new("(us)", g_fdo_last_id, "btn0"), NULL
+        );
+        for (int i = 0; i < 80 && g_portal_notif_action_count == 0; ++i) {
+            g_main_context_iteration(NULL, FALSE);
+            usleep(20000);
+        }
+        if (g_portal_notif_action_count == 0 ||
+            strcmp(g_portal_notif_last_action, "reply-msg") != 0 ||
+            g_portal_notif_last_param_i32 != 42) {
+            fprintf(stderr, "FAIL: Notification ActionInvoked relay failed (cnt=%d act=%s p=%d)\n",
+                    g_portal_notif_action_count, g_portal_notif_last_action, g_portal_notif_last_param_i32);
+            return 38;
+        }
+
+        /* RemoveNotification -> verify CloseNotification forwarded */
+        GVariant *rn = g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.Notification", "RemoveNotification",
+            g_variant_new("(ss)", "org.cde.DtMail", "msg-1"),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        );
+        if (rn) g_variant_unref(rn);
+        for (int i = 0; i < 80 && g_fdo_close_calls == 0; ++i) {
+            g_main_context_iteration(NULL, FALSE);
+            usleep(20000);
+        }
+        if (g_fdo_close_calls == 0 || g_fdo_closed_id != g_fdo_last_id) {
+            fprintf(stderr, "FAIL: RemoveNotification did not forward CloseNotification\n");
+            return 39;
+        }
+        g_dbus_connection_unregister_object(bus, fdo_reg);
+        g_dbus_node_info_unref(fdo_node);
+    }
+
+    /* ------------------------------------------------------------------
+     * 10. InputCapture Portal (CreateSession, GetZones, SetPointerBarriers,
+     *     Enable, Activated, ConnectToEIS, Release, Deactivated, Disable)
+     * ------------------------------------------------------------------ */
+    {
+        g_dbus_connection_signal_subscribe(
+            bus, BUS_NAME, "org.freedesktop.impl.portal.InputCapture", NULL,
+            OBJ_PATH, NULL, G_DBUS_SIGNAL_FLAGS_NONE, on_ic_sig, NULL, NULL
+        );
+
+        GVariantBuilder ic_opts;
+        g_variant_builder_init(&ic_opts, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&ic_opts, "{sv}", "capabilities", g_variant_new_uint32(3u));
+        AsyncCallRes ic_ar = {0};
+        g_dbus_connection_call(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.InputCapture", "CreateSession",
+            g_variant_new("(oossa{sv})",
+                          "/org/freedesktop/portal/desktop/request/1/ic1",
+                          "/org/freedesktop/portal/desktop/session/1/ic1",
+                          "org.deskflow.Deskflow", "", &ic_opts),
+            G_VARIANT_TYPE("(ua{sv})"), G_DBUS_CALL_FLAGS_NONE, 8000, NULL, on_async_done, &ic_ar
+        );
+        if (!state_has_dialog("input_capture_create")) {
+            fprintf(stderr, "FAIL: InputCapture consent dialog did not map\n");
+            return 40;
+        }
+        send_test_cmd("ACCEPT");
+        GVariant *ic_rep = wait_async_reply(&ic_ar);
+        if (!ic_rep) return 41;
+        guint32 ic_rc = 99;
+        GVariant *ic_res = NULL;
+        g_variant_get(ic_rep, "(u@a{sv})", &ic_rc, &ic_res);
+        g_variant_unref(ic_res);
+        g_variant_unref(ic_rep);
+        if (ic_rc != 0) return 42;
+
+        GVariantBuilder gz_opts;
+        g_variant_builder_init(&gz_opts, G_VARIANT_TYPE("a{sv}"));
+        GVariant *gz = g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.InputCapture", "GetZones",
+            g_variant_new("(oosa{sv})",
+                          "/org/freedesktop/portal/desktop/request/1/ic2",
+                          "/org/freedesktop/portal/desktop/session/1/ic1",
+                          "org.deskflow.Deskflow", &gz_opts),
+            G_VARIANT_TYPE("(ua{sv})"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        );
+        if (!gz) return 43;
+        guint32 gz_rc = 99, zone_set = 0;
+        GVariant *gz_res = NULL;
+        g_variant_get(gz, "(u@a{sv})", &gz_rc, &gz_res);
+        g_variant_lookup(gz_res, "zone_set", "u", &zone_set);
+        GVariant *zones_v = g_variant_lookup_value(gz_res, "zones", G_VARIANT_TYPE("a(uuii)"));
+        guint32 zw = 0, zh = 0;
+        gint32 zx = 0, zy = 0;
+        if (gz_rc != 0 || !zones_v || g_variant_n_children(zones_v) < 1) return 44;
+        g_variant_get_child(zones_v, 0, "(uuii)", &zw, &zh, &zx, &zy);
+        g_variant_unref(zones_v);
+        g_variant_unref(gz_res);
+        g_variant_unref(gz);
+        if (zw == 0 || zh == 0) return 44;
+
+        /* Barrier 10 = valid left edge; Barrier 99 = invalid diagonal */
+        GVariantBuilder sb_opts, barr_arr, b1, b2;
+        g_variant_builder_init(&sb_opts, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_init(&barr_arr, G_VARIANT_TYPE("aa{sv}"));
+        g_variant_builder_init(&b1, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&b1, "{sv}", "barrier_id", g_variant_new_uint32(10u));
+        g_variant_builder_add(&b1, "{sv}", "position", g_variant_new("(iiii)", 0, 0, 0, (gint32)zh));
+        g_variant_builder_add(&barr_arr, "@a{sv}", g_variant_builder_end(&b1));
+        g_variant_builder_init(&b2, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&b2, "{sv}", "barrier_id", g_variant_new_uint32(99u));
+        g_variant_builder_add(&b2, "{sv}", "position", g_variant_new("(iiii)", 10, 10, 50, 50));
+        g_variant_builder_add(&barr_arr, "@a{sv}", g_variant_builder_end(&b2));
+
+        GVariant *sb = g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.InputCapture", "SetPointerBarriers",
+            g_variant_new("(oosa{sv}aa{sv}u)",
+                          "/org/freedesktop/portal/desktop/request/1/ic3",
+                          "/org/freedesktop/portal/desktop/session/1/ic1",
+                          "org.deskflow.Deskflow", &sb_opts, &barr_arr, zone_set),
+            G_VARIANT_TYPE("(ua{sv})"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        );
+        if (!sb) return 45;
+        guint32 sb_rc = 99;
+        GVariant *sb_res = NULL;
+        g_variant_get(sb, "(u@a{sv})", &sb_rc, &sb_res);
+        GVariant *failed_v = g_variant_lookup_value(sb_res, "failed_barriers", G_VARIANT_TYPE("au"));
+        guint32 failed_id = 0;
+        if (sb_rc != 0 || !failed_v || g_variant_n_children(failed_v) != 1) return 46;
+        g_variant_get_child(failed_v, 0, "u", &failed_id);
+        g_variant_unref(failed_v);
+        g_variant_unref(sb_res);
+        g_variant_unref(sb);
+        if (failed_id != 99u) return 46;
+
+        /* Enable, trigger barrier 10, verify Activated, ConnectToEIS, Release -> Deactivated */
+        GVariantBuilder en_opts;
+        g_variant_builder_init(&en_opts, G_VARIANT_TYPE("a{sv}"));
+        g_variant_unref(g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.InputCapture", "Enable",
+            g_variant_new("(osa{sv})", "/org/freedesktop/portal/desktop/session/1/ic1",
+                          "org.deskflow.Deskflow", &en_opts),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        ));
+
+        send_test_cmd("TRIGGER_BARRIER 10 0.0 120.0");
+        for (int i = 0; i < 80 && g_ic_activated_count == 0; ++i) {
+            g_main_context_iteration(NULL, FALSE);
+            usleep(20000);
+        }
+        if (g_ic_activated_count == 0 || g_ic_last_barrier_id != 10u || g_ic_last_act_id == 0u) {
+            fprintf(stderr, "FAIL: InputCapture Activated signal missing (cnt=%d bid=%u aid=%u)\n",
+                    g_ic_activated_count, g_ic_last_barrier_id, g_ic_last_act_id);
+            return 47;
+        }
+
+        GVariantBuilder ic_eis_opts;
+        g_variant_builder_init(&ic_eis_opts, G_VARIANT_TYPE("a{sv}"));
+        GUnixFDList *ic_fds = NULL;
+        GVariant *ic_eis = g_dbus_connection_call_with_unix_fd_list_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.InputCapture", "ConnectToEIS",
+            g_variant_new("(osa{sv})", "/org/freedesktop/portal/desktop/session/1/ic1",
+                          "org.deskflow.Deskflow", &ic_eis_opts),
+            G_VARIANT_TYPE("(h)"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &ic_fds, NULL, &err
+        );
+        if (!ic_eis || !ic_fds) return 48;
+        gint32 ic_fdi = 0;
+        g_variant_get(ic_eis, "(h)", &ic_fdi);
+        int ic_eis_fd = g_unix_fd_list_get(ic_fds, ic_fdi, &err);
+        g_variant_unref(ic_eis);
+        g_object_unref(ic_fds);
+        if (ic_eis_fd < 0) return 48;
+        uint8_t greet_hdr[16] = {0};
+        struct pollfd pfd = {.fd = ic_eis_fd, .events = POLLIN};
+        if (poll(&pfd, 1, 2000) <= 0 || read(ic_eis_fd, greet_hdr, 16) < 16) {
+            close(ic_eis_fd);
+            return 49;
+        }
+        close(ic_eis_fd);
+
+        GVariantBuilder rel_opts;
+        g_variant_builder_init(&rel_opts, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&rel_opts, "{sv}", "activation_id", g_variant_new_uint32(g_ic_last_act_id));
+        g_variant_unref(g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.InputCapture", "Release",
+            g_variant_new("(osa{sv})", "/org/freedesktop/portal/desktop/session/1/ic1",
+                          "org.deskflow.Deskflow", &rel_opts),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        ));
+        for (int i = 0; i < 80 && g_ic_deactivated_count == 0; ++i) {
+            g_main_context_iteration(NULL, FALSE);
+            usleep(20000);
+        }
+        if (g_ic_deactivated_count == 0) return 50;
+
+        GVariantBuilder dis_opts;
+        g_variant_builder_init(&dis_opts, G_VARIANT_TYPE("a{sv}"));
+        g_variant_unref(g_dbus_connection_call_sync(
+            bus, BUS_NAME, OBJ_PATH, "org.freedesktop.impl.portal.InputCapture", "Disable",
+            g_variant_new("(osa{sv})", "/org/freedesktop/portal/desktop/session/1/ic1",
+                          "org.deskflow.Deskflow", &dis_opts),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, &err
+        ));
+    }
+
     printf("DRIVER_PHASE1_OK=1\n");
     fflush(stdout);
 
@@ -979,10 +1428,12 @@ def main() -> int:
             # Launch xdg-desktop-portal-cde (note: libtool wrapper in build dir spawns .libs/lt-xdg-desktop-portal-cde)
             p_state = tmp / "portal.state"
             p_cmd = tmp / "portal.cmd"
+            spool_dir = tmp / "print-spool"
             portal_env = {
                 **env,
                 "DTPORTAL_TEST_STATE": str(p_state),
                 "DTPORTAL_TEST_CMD": str(p_cmd),
+                "DTPORTAL_PRINT_SPOOL_DIR": str(spool_dir),
             }
             portal_proc = subprocess.Popen([str(portal_bin)], env=portal_env)
             if not wait_until(lambda: parse_kv(p_state).get("READY") == "1", timeout=8.0):
@@ -1042,6 +1493,15 @@ def main() -> int:
                 got_act = ipc_read_props(ipc_path).get("_DT_POWER_POLICY_LAST_ACTION", b"")
                 raise AssertionError(f"expected action=inhibited_by_portal, got {got_act!r}")
 
+            # Verify Print portal spooled the PDF and metadata via libDtPrint pipeline
+            spool_meta = parse_kv(spool_dir / "job-1.meta")
+            assert spool_meta.get("PRINTER") == "TestLaserPrinter", f"unexpected print meta: {spool_meta}"
+            assert spool_meta.get("COPIES") == "2", f"unexpected print copies: {spool_meta}"
+            assert spool_meta.get("PAPER") == "iso_a4_210x297mm", f"unexpected print paper: {spool_meta}"
+            assert spool_meta.get("DUPLEX") == "two-sided-long-edge", f"unexpected print duplex: {spool_meta}"
+            spool_pdf = (spool_dir / "job-1.pdf").read_text(encoding="utf-8")
+            assert "%CDE-PORTAL-PRINT-TEST" in spool_pdf, f"unexpected spool PDF: {spool_pdf!r}"
+
             # Release inhibitor via Request.Close in driver and verify COUNT returns to 0
             drv_proc.stdin.write("release\n")
             drv_proc.stdin.flush()
@@ -1056,7 +1516,7 @@ def main() -> int:
             p_cmd.write_text("QUIT\n", encoding="utf-8")
             portal_proc.wait(timeout=5.0)
             portal_proc = None
-            print("PASS: check-xdg-desktop-portal-cde (FileChooser, AppChooser, Inhibit, Wallpaper, GlobalShortcuts, Settings, RemoteDesktop + EIS)")
+            print("PASS: check-xdg-desktop-portal-cde (FileChooser, AppChooser, Inhibit, Wallpaper, GlobalShortcuts, Settings, RemoteDesktop + EIS, Print, Notification, InputCapture)")
             return 0
         finally:
             for p in (drv_proc, portal_proc, tgt_proc, comp_proc, dbus_proc):

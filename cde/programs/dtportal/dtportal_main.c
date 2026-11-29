@@ -286,6 +286,119 @@ static const gchar PORTAL_DESKTOP_INTROSPECTION_XML[] =
     "      <arg type='v' name='value'/>"
     "    </signal>"
     "  </interface>"
+    "  <interface name='org.freedesktop.impl.portal.Print'>"
+    "    <property name='version' type='u' access='read'/>"
+    "    <method name='PreparePrint'>"
+    "      <arg type='o' name='handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='s' name='parent_window' direction='in'/>"
+    "      <arg type='s' name='title' direction='in'/>"
+    "      <arg type='a{sv}' name='settings' direction='in'/>"
+    "      <arg type='a{sv}' name='page_setup' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "      <arg type='u' name='response' direction='out'/>"
+    "      <arg type='a{sv}' name='results' direction='out'/>"
+    "    </method>"
+    "    <method name='Print'>"
+    "      <annotation name='org.gtk.GDBus.C.UnixFD' value='true'/>"
+    "      <arg type='o' name='handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='s' name='parent_window' direction='in'/>"
+    "      <arg type='s' name='title' direction='in'/>"
+    "      <arg type='h' name='fd' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "      <arg type='u' name='response' direction='out'/>"
+    "      <arg type='a{sv}' name='results' direction='out'/>"
+    "    </method>"
+    "  </interface>"
+    "  <interface name='org.freedesktop.impl.portal.Notification'>"
+    "    <property name='version' type='u' access='read'/>"
+    "    <property name='SupportedOptions' type='a{sv}' access='read'/>"
+    "    <method name='AddNotification'>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='s' name='id' direction='in'/>"
+    "      <arg type='a{sv}' name='notification' direction='in'/>"
+    "    </method>"
+    "    <method name='RemoveNotification'>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='s' name='id' direction='in'/>"
+    "    </method>"
+    "    <signal name='ActionInvoked'>"
+    "      <arg type='s' name='app_id'/>"
+    "      <arg type='s' name='id'/>"
+    "      <arg type='s' name='action'/>"
+    "      <arg type='av' name='parameter'/>"
+    "    </signal>"
+    "  </interface>"
+    "  <interface name='org.freedesktop.impl.portal.InputCapture'>"
+    "    <property name='version' type='u' access='read'/>"
+    "    <property name='SupportedCapabilities' type='u' access='read'/>"
+    "    <method name='CreateSession'>"
+    "      <arg type='o' name='handle' direction='in'/>"
+    "      <arg type='o' name='session_handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='s' name='parent_window' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "      <arg type='u' name='response' direction='out'/>"
+    "      <arg type='a{sv}' name='results' direction='out'/>"
+    "    </method>"
+    "    <method name='GetZones'>"
+    "      <arg type='o' name='handle' direction='in'/>"
+    "      <arg type='o' name='session_handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "      <arg type='u' name='response' direction='out'/>"
+    "      <arg type='a{sv}' name='results' direction='out'/>"
+    "    </method>"
+    "    <method name='SetPointerBarriers'>"
+    "      <arg type='o' name='handle' direction='in'/>"
+    "      <arg type='o' name='session_handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "      <arg type='aa{sv}' name='barriers' direction='in'/>"
+    "      <arg type='u' name='zone_set' direction='in'/>"
+    "      <arg type='u' name='response' direction='out'/>"
+    "      <arg type='a{sv}' name='results' direction='out'/>"
+    "    </method>"
+    "    <method name='Enable'>"
+    "      <arg type='o' name='session_handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "    </method>"
+    "    <method name='Disable'>"
+    "      <arg type='o' name='session_handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "    </method>"
+    "    <method name='Release'>"
+    "      <arg type='o' name='session_handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "    </method>"
+    "    <method name='ConnectToEIS'>"
+    "      <annotation name='org.gtk.GDBus.C.UnixFD' value='true'/>"
+    "      <arg type='o' name='session_handle' direction='in'/>"
+    "      <arg type='s' name='app_id' direction='in'/>"
+    "      <arg type='a{sv}' name='options' direction='in'/>"
+    "      <arg type='h' name='fd' direction='out'/>"
+    "    </method>"
+    "    <signal name='Disabled'>"
+    "      <arg type='o' name='session_handle'/>"
+    "      <arg type='a{sv}' name='options'/>"
+    "    </signal>"
+    "    <signal name='Activated'>"
+    "      <arg type='o' name='session_handle'/>"
+    "      <arg type='a{sv}' name='options'/>"
+    "    </signal>"
+    "    <signal name='Deactivated'>"
+    "      <arg type='o' name='session_handle'/>"
+    "      <arg type='a{sv}' name='options'/>"
+    "    </signal>"
+    "    <signal name='ZonesChanged'>"
+    "      <arg type='o' name='session_handle'/>"
+    "      <arg type='a{sv}' name='options'/>"
+    "    </signal>"
+    "  </interface>"
     "</node>";
 
 static const gchar REQUEST_INTROSPECTION_XML[] =
@@ -672,6 +785,19 @@ static void poll_wayland_ipc(DtPortalCtx *ctx) {
                 }
                 decoded[di] = '\0';
                 dtportal_on_shortcut_ipc_event(ctx, decoded);
+            } else if (strncmp(start, "PROP _DT_PORTAL_BARRIER_HIT ", 28) == 0) {
+                const char *hex = start + 28;
+                size_t hlen = strlen(hex);
+                char decoded[256] = {0};
+                size_t di = 0;
+                for (size_t i = 0; i + 1 < hlen && di + 1 < sizeof(decoded); i += 2) {
+                    unsigned int byte = 0;
+                    if (sscanf(hex + i, "%2x", &byte) == 1) {
+                        decoded[di++] = (char)byte;
+                    }
+                }
+                decoded[di] = '\0';
+                dtportal_on_barrier_ipc_event(ctx, decoded);
             }
             start = nl + 1;
         }
@@ -714,6 +840,9 @@ void dtportal_write_test_state(DtPortalCtx *ctx) {
                 break;
             case DTPORTAL_REQ_WALLPAPER: active_kind = "wallpaper"; break;
             case DTPORTAL_REQ_REMOTEDESKTOP_START: active_kind = "remotedesktop_start"; break;
+            case DTPORTAL_REQ_PREPARE_PRINT: active_kind = "prepare_print"; break;
+            case DTPORTAL_REQ_PRINT: active_kind = "print"; break;
+            case DTPORTAL_REQ_INPUT_CAPTURE_CREATE: active_kind = "input_capture_create"; break;
             default: break;
             }
         }
@@ -754,6 +883,8 @@ static void poll_test_cmd_file(DtPortalCtx *ctx) {
         dtportal_test_accept_active_dialog(ctx, arg);
     } else if (strcmp(line, "CANCEL") == 0) {
         dtportal_test_cancel_active_dialog(ctx);
+    } else if (strncmp(line, "TRIGGER_BARRIER ", 16) == 0) {
+        dtportal_on_barrier_ipc_event(ctx, line + 16);
     } else if (strcmp(line, "QUIT") == 0) {
         g_stop_portal = 1;
     }
@@ -785,6 +916,12 @@ static void on_portal_method_call(
         dtportal_handle_remote_desktop(ctx, method_name, parameters, invocation);
     } else if (strcmp(interface_name, "org.freedesktop.impl.portal.Settings") == 0) {
         dtportal_handle_settings(ctx, method_name, parameters, invocation);
+    } else if (strcmp(interface_name, "org.freedesktop.impl.portal.Print") == 0) {
+        dtportal_handle_print(ctx, method_name, parameters, invocation);
+    } else if (strcmp(interface_name, "org.freedesktop.impl.portal.Notification") == 0) {
+        dtportal_handle_notification(ctx, method_name, parameters, invocation);
+    } else if (strcmp(interface_name, "org.freedesktop.impl.portal.InputCapture") == 0) {
+        dtportal_handle_input_capture(ctx, method_name, parameters, invocation);
     } else {
         g_dbus_method_invocation_return_dbus_error(
             invocation, "org.freedesktop.DBus.Error.UnknownInterface", "Unknown portal interface"
@@ -807,11 +944,28 @@ static GVariant *on_portal_get_property(
             return g_variant_new_uint32(3u);
         if (strcmp(interface_name, "org.freedesktop.impl.portal.RemoteDesktop") == 0)
             return g_variant_new_uint32(2u);
+        if (strcmp(interface_name, "org.freedesktop.impl.portal.Print") == 0)
+            return g_variant_new_uint32(2u);
+        if (strcmp(interface_name, "org.freedesktop.impl.portal.Notification") == 0)
+            return g_variant_new_uint32(2u);
+        if (strcmp(interface_name, "org.freedesktop.impl.portal.InputCapture") == 0)
+            return g_variant_new_uint32(1u);
         return g_variant_new_uint32(1u);
     }
     if (strcmp(interface_name, "org.freedesktop.impl.portal.RemoteDesktop") == 0 &&
         strcmp(property_name, "AvailableDeviceTypes") == 0) {
         return g_variant_new_uint32(7u); /* KEYBOARD | POINTER | TOUCHSCREEN */
+    }
+    if (strcmp(interface_name, "org.freedesktop.impl.portal.InputCapture") == 0 &&
+        strcmp(property_name, "SupportedCapabilities") == 0) {
+        return g_variant_new_uint32(3u); /* KEYBOARD | POINTER */
+    }
+    if (strcmp(interface_name, "org.freedesktop.impl.portal.Notification") == 0 &&
+        strcmp(property_name, "SupportedOptions") == 0) {
+        GVariantBuilder b;
+        g_variant_builder_init(&b, G_VARIANT_TYPE("a{sv}"));
+        g_variant_builder_add(&b, "{sv}", "category", g_variant_new_boolean(TRUE));
+        return g_variant_builder_end(&b);
     }
     return NULL;
 }
@@ -849,6 +1003,7 @@ static void on_bus_acquired(GDBusConnection *conn, const gchar *name, gpointer u
         NULL, G_DBUS_SIGNAL_FLAGS_NONE, on_appearance_signal_cb, ctx, NULL
     );
     dtportal_sync_settings_from_appearance(ctx);
+    dtportal_init_notification_watch(ctx);
 }
 
 static void on_name_acquired(GDBusConnection *conn, const gchar *name, gpointer user_data) {
@@ -946,6 +1101,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < DTPORTAL_MAX_SESSIONS; ++i) {
         if (ctx.sessions[i].in_use) dtportal_close_session(&ctx.sessions[i], false);
     }
+    dtportal_cleanup_notifications(&ctx);
     dtportal_cleanup_remote_input(&ctx);
     if (ctx.wl_ipc_fd >= 0) close(ctx.wl_ipc_fd);
     if (ctx.bus_owner_id) g_bus_unown_name(ctx.bus_owner_id);

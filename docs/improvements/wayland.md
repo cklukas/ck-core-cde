@@ -600,7 +600,7 @@ synchronization:
   `_XSETTINGS_SETTINGS` (`Net/ThemeName`), `gsettings`, and
   `~/.config/gtk-{3,4}.0/settings.ini` live.
 
-## Native Motif `xdg-desktop-portal-cde` (`FileChooser`, `AppChooser`, `Inhibit`, `Wallpaper`, `GlobalShortcuts`, `Settings`, `RemoteDesktop` & EIS)
+## Native Motif `xdg-desktop-portal-cde` (`FileChooser`, `AppChooser`, `Inhibit`, `Wallpaper`, `GlobalShortcuts`, `Settings`, `RemoteDesktop`, `Print`, `Notification`, `InputCapture` & EIS)
 
 `cde/programs/dtportal/xdg-desktop-portal-cde` (`cde.portal` +
 `cde-portals.conf` `default=cde;wlr;gtk`) provides a native CK Core Motif ABI 9
@@ -644,6 +644,22 @@ clients open genuine CDE Motif dialogs and integrate directly with `dtwm-wayland
   Server) binary wire-protocol `socketpair` endpoint in `ConnectToEIS`
   (`ei_handshake` -> `ei_connection` -> `ei_seat` -> `ei_device` + `ei_pointer_abs`
   / `ei_button` / `ei_scroll` / `ei_keyboard` / `ei_touchscreen`).
+- **`Print` (`PreparePrint`, `Print`):** Opens a native Motif Print dialog
+  backed by `libDtPrint`'s CUPS/IPP queue discovery (`DtPrintDiscoverCupsQueues`)
+  plus a Print-to-File PDF target, returns prepared `settings`, `page-setup`,
+  and a `token`, and routes sandboxed PDF file descriptors through
+  `DtPrintSubmitCupsPdfJob` or `output-uri` file output.
+- **`Notification` (`AddNotification`, `RemoveNotification`, `ActionInvoked`):**
+  Bridges sandboxed portal notifications (title, body, priority/urgency,
+  default action, and action buttons with typed targets) to
+  `org.freedesktop.Notifications` (`ck-status`), relaying `ActionInvoked`
+  callbacks and `CloseNotification` removals back to callers.
+- **`InputCapture` (`CreateSession`, `GetZones`, `SetPointerBarriers`, `Enable`, `Disable`, `Release`, `ConnectToEIS`):**
+  Presents a Motif consent dialog for barrier-based software KVM clients
+  (Deskflow / Input Leap), advertises output zone geometry, validates
+  horizontal/vertical zone-edge pointer barriers (returning invalid IDs in
+  `failed_barriers`), emits `Activated` / `Deactivated` signals on barrier
+  hits and releases, and shares the native **EIS v1** `socketpair` server.
 
 ## Polkit authentication, Secret Service PAM auto-unlock, and interactive region/clipboard capture (`WP-14`)
 

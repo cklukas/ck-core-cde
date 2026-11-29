@@ -1344,6 +1344,11 @@ void dtportal_test_accept_active_dialog(DtPortalCtx *ctx, const char *arg) {
         case DTPORTAL_REQ_REMOTEDESKTOP_START:
             XtCallCallbacks(req->dialog, XmNokCallback, NULL);
             return;
+        case DTPORTAL_REQ_PREPARE_PRINT:
+        case DTPORTAL_REQ_PRINT:
+        case DTPORTAL_REQ_INPUT_CAPTURE_CREATE:
+            dtportal_test_accept_print_or_capture(req, arg);
+            return;
         default:
             break;
         }

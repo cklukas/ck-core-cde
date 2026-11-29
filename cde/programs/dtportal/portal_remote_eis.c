@@ -869,6 +869,80 @@ static void on_rd_deny(Widget w, XtPointer client_data, XtPointer call_data) {
     dtportal_write_test_state(ctx);
 }
 
+void dtportal_connect_eis_session(
+    DtPortalCtx *ctx,
+    DtPortalSession *sess,
+    GDBusMethodInvocation *invocation
+) {
+    if (!ctx || !sess || !sess->started) {
+        g_dbus_method_invocation_return_dbus_error(
+            invocation, "org.freedesktop.portal.Error.Failed", "EIS session not started"
+        );
+        return;
+    }
+
+    int sv[2] = {-1, -1};
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) < 0) {
+        g_dbus_method_invocation_return_dbus_error(
+            invocation, "org.freedesktop.portal.Error.Failed", "socketpair failed"
+        );
+        return;
+    }
+
+    DtPortalEisClient *ec = NULL;
+    for (int i = 0; i < DTPORTAL_MAX_EIS_CLIENTS; ++i) {
+        if (!ctx->eis_clients[i].in_use) {
+            ec = &ctx->eis_clients[i];
+            break;
+        }
+    }
+    if (!ec) {
+        close(sv[0]);
+        close(sv[1]);
+        g_dbus_method_invocation_return_dbus_error(
+            invocation, "org.freedesktop.portal.Error.Failed", "Too many EIS clients"
+        );
+        return;
+    }
+
+    memset(ec, 0, sizeof(*ec));
+    ec->in_use = true;
+    ec->fd = sv[0];
+    ec->ctx = ctx;
+    snprintf(ec->session_path, sizeof(ec->session_path), "%s", sess->session_path);
+
+    /* Immediately greet client with ei_handshake.handshake_version(1) */
+    EisPkt greet;
+    eis_pkt_begin(&greet, EIS_OBJ_HANDSHAKE, 0u);
+    eis_pkt_u32(&greet, 1u);
+    eis_pkt_send(ec->fd, &greet);
+
+    GIOChannel *ch = g_io_channel_unix_new(ec->fd);
+    g_io_channel_set_encoding(ch, NULL, NULL);
+    g_io_channel_set_buffered(ch, FALSE);
+    ec->io_watch_id = g_io_add_watch(
+        ch, G_IO_IN | G_IO_HUP | G_IO_ERR | G_IO_NVAL, on_eis_client_readable, ec
+    );
+    g_io_channel_unref(ch);
+
+    GUnixFDList *fd_list = g_unix_fd_list_new();
+    GError *ferr = NULL;
+    gint fd_idx = g_unix_fd_list_append(fd_list, sv[1], &ferr);
+    close(sv[1]); /* g_unix_fd_list_append dups sv[1] */
+    if (fd_idx < 0) {
+        if (ferr) g_error_free(ferr);
+        g_object_unref(fd_list);
+        g_dbus_method_invocation_return_dbus_error(
+            invocation, "org.freedesktop.portal.Error.Failed", "FD append failed"
+        );
+        return;
+    }
+    g_dbus_method_invocation_return_value_with_unix_fd_list(
+        invocation, g_variant_new("(h)", fd_idx), fd_list
+    );
+    g_object_unref(fd_list);
+}
+
 void dtportal_handle_remote_desktop(
     DtPortalCtx *ctx,
     const char *method_name,
@@ -1019,67 +1093,7 @@ void dtportal_handle_remote_desktop(
             );
             return;
         }
-
-        int sv[2] = {-1, -1};
-        if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) < 0) {
-            g_dbus_method_invocation_return_dbus_error(
-                invocation, "org.freedesktop.portal.Error.Failed", "socketpair failed"
-            );
-            return;
-        }
-
-        DtPortalEisClient *ec = NULL;
-        for (int i = 0; i < DTPORTAL_MAX_EIS_CLIENTS; ++i) {
-            if (!ctx->eis_clients[i].in_use) {
-                ec = &ctx->eis_clients[i];
-                break;
-            }
-        }
-        if (!ec) {
-            close(sv[0]);
-            close(sv[1]);
-            g_dbus_method_invocation_return_dbus_error(
-                invocation, "org.freedesktop.portal.Error.Failed", "Too many EIS clients"
-            );
-            return;
-        }
-
-        memset(ec, 0, sizeof(*ec));
-        ec->in_use = true;
-        ec->fd = sv[0];
-        ec->ctx = ctx;
-        snprintf(ec->session_path, sizeof(ec->session_path), "%s", session_handle);
-
-        /* Immediately greet client with ei_handshake.handshake_version(1) */
-        EisPkt greet;
-        eis_pkt_begin(&greet, EIS_OBJ_HANDSHAKE, 0u);
-        eis_pkt_u32(&greet, 1u);
-        eis_pkt_send(ec->fd, &greet);
-
-        GIOChannel *ch = g_io_channel_unix_new(ec->fd);
-        g_io_channel_set_encoding(ch, NULL, NULL);
-        g_io_channel_set_buffered(ch, FALSE);
-        ec->io_watch_id = g_io_add_watch(
-            ch, G_IO_IN | G_IO_HUP | G_IO_ERR | G_IO_NVAL, on_eis_client_readable, ec
-        );
-        g_io_channel_unref(ch);
-
-        GUnixFDList *fd_list = g_unix_fd_list_new();
-        GError *ferr = NULL;
-        gint fd_idx = g_unix_fd_list_append(fd_list, sv[1], &ferr);
-        close(sv[1]); /* g_unix_fd_list_append dups sv[1] */
-        if (fd_idx < 0) {
-            if (ferr) g_error_free(ferr);
-            g_object_unref(fd_list);
-            g_dbus_method_invocation_return_dbus_error(
-                invocation, "org.freedesktop.portal.Error.Failed", "FD append failed"
-            );
-            return;
-        }
-        g_dbus_method_invocation_return_value_with_unix_fd_list(
-            invocation, g_variant_new("(h)", fd_idx), fd_list
-        );
-        g_object_unref(fd_list);
+        dtportal_connect_eis_session(ctx, sess, invocation);
         return;
     }
 

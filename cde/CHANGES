@@ -1,3 +1,22 @@
+2026-11-29
+- Complete the remaining `xdg-desktop-portal-cde` backend interfaces (`Print`,
+  `Notification`, and `InputCapture`) in `cde/programs/dtportal`:
+  - `org.freedesktop.impl.portal.Print` (`PreparePrint`, `Print`) discovers
+    CUPS/IPP queues via `libDtPrint` (`DtPrintDiscoverCupsQueues`), presents a
+    native Motif print setup dialog with copies and Print-to-File support, and
+    submits sandboxed PDF file descriptors through `DtPrintSubmitCupsPdfJob` or
+    `output-uri`.
+  - `org.freedesktop.impl.portal.Notification` (`AddNotification`,
+    `RemoveNotification`, `ActionInvoked`) bridges portal notifications,
+    priorities, and action buttons with typed targets to
+    `org.freedesktop.Notifications` (`ck-status`).
+  - `org.freedesktop.impl.portal.InputCapture` (`CreateSession`, `GetZones`,
+    `SetPointerBarriers`, `Enable`, `Disable`, `Release`, `ConnectToEIS`) adds
+    Motif consent, output zone geometry, zone-edge pointer barrier validation,
+    `Activated`/`Deactivated` signals, and shared EIS v1 socket handoff.
+  - Extended `cde/programs/dtportal/tests/check-xdg-desktop-portal-cde.py` to
+    cover all 10 portal interfaces end-to-end on native Wayland.
+
 2026-11-27
 - Advance the CK Core Motif dependency pin to `af3c49863100` (`_XmRenderTableRec`
   16-bit rendition-count caps and `ILP32` `-Werror=type-limits` / `XmRenderFormat`
