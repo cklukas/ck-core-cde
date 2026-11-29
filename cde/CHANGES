@@ -1,4 +1,10 @@
 2026-11-29
+- Move `choose_disambiguated_path` above `#if HAVE_LIBARCHIVE` in
+  `programs/dtfile/Archive.c` so `dtfile` compiles cleanly when built with
+  `-DHAVE_LIBARCHIVE=0`.
+- Bound `CATEGORIES`, `ORGANIZER`, and `ATTENDEE` formatting buffers in
+  `programs/dtcm/dtcm/ics_io.c` so GCC 14 `-Werror=format-truncation=` passes
+  `check-ics-io.py`.
 - Reject over-length (`>= PATH_MAX`) recent-file entries and copy with `memcpy`
   in `programs/dtpad/padFeatures.c` (`dtpad_recent_load`) so GCC 14
   `-Werror=format-truncation=` passes `check-pad-features.py`.

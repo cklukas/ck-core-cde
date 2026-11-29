@@ -487,7 +487,8 @@ static void handle_unfolded_line(const char *line,
         ics_unescape_text(val, raw_cat, sizeof(raw_cat));
         char *comma = strchr(raw_cat, ',');
         if (comma) *comma = '\0';
-        snprintf(cur->category, sizeof(cur->category), "%s", raw_cat);
+        snprintf(cur->category, sizeof(cur->category), "%.*s",
+                 (int)(sizeof(cur->category) - 1), raw_cat);
     } else if (strcasecmp(key_part, "DTSTART") == 0) {
         (void)parse_ics_datetime(val, params, &cur->start_utc, &cur->all_day);
     } else if (strcasecmp(key_part, "DTEND") == 0) {
@@ -513,11 +514,11 @@ static void handle_unfolded_line(const char *line,
         strip_mailto(val, addr, sizeof(addr));
         snprintf(cur->organizer_mailto, sizeof(cur->organizer_mailto), "%s", addr);
         if (cn[0] && addr[0])
-            snprintf(cur->organizer, sizeof(cur->organizer), "%s <%s>", cn, addr);
+            snprintf(cur->organizer, sizeof(cur->organizer), "%.120s <%.130s>", cn, addr);
         else
             snprintf(cur->organizer, sizeof(cur->organizer), "%s", addr[0] ? addr : cn);
     } else if (strcasecmp(key_part, "ATTENDEE") == 0) {
-        char cn[128], addr[200], pstat[32], entry[320];
+        char cn[128], addr[200], pstat[32], entry[384];
         extract_param_value(params, "CN", cn, sizeof(cn));
         extract_param_value(params, "PARTSTAT", pstat, sizeof(pstat));
         strip_mailto(val, addr, sizeof(addr));

@@ -170,6 +170,42 @@ static void strip_archive_stem(const char *archive_path, char *stem_out, size_t 
     if (stem_out[0] == '\0' || strcmp(stem_out, ".") == 0 || strcmp(stem_out, "..") == 0)
         snprintf(stem_out, stem_sz, "Archive");
 }
+
+static bool choose_disambiguated_path(
+    const char *parent_dir,
+    const char *desired_name,
+    char *out_path,
+    size_t out_sz,
+    char *out_leaf,
+    size_t out_leaf_sz)
+{
+    for (int idx = 1; idx < 10000; ++idx) {
+        char candidate_leaf[NAME_MAX + 1];
+        if (idx == 1) {
+            snprintf(candidate_leaf, sizeof(candidate_leaf), "%s", desired_name);
+        } else {
+            const char *dot = strrchr(desired_name, '.');
+            if (dot && dot != desired_name && strlen(dot) <= 10) {
+                int stem_len = (int)(dot - desired_name);
+                snprintf(candidate_leaf, sizeof(candidate_leaf), "%.*s (%d)%s",
+                         stem_len, desired_name, idx, dot);
+            } else {
+                snprintf(candidate_leaf, sizeof(candidate_leaf), "%s (%d)",
+                         desired_name, idx);
+            }
+        }
+        int n = snprintf(out_path, out_sz, "%s/%s", parent_dir, candidate_leaf);
+        if (n <= 0 || (size_t)n >= out_sz)
+            return false;
+        struct stat st;
+        if (lstat(out_path, &st) != 0 && errno == ENOENT) {
+            if (out_leaf && out_leaf_sz > 0)
+                snprintf(out_leaf, out_leaf_sz, "%s", candidate_leaf);
+            return true;
+        }
+    }
+    return false;
+}
 #endif
 
 #if HAVE_LIBARCHIVE
@@ -349,42 +385,6 @@ static int open_parent_dir_nofollow(int root_fd, const char *rel_path, const cha
     if (leaf_out)
         *leaf_out = slash + 1;
     return cur_fd;
-}
-
-static bool choose_disambiguated_path(
-    const char *parent_dir,
-    const char *desired_name,
-    char *out_path,
-    size_t out_sz,
-    char *out_leaf,
-    size_t out_leaf_sz)
-{
-    for (int idx = 1; idx < 10000; ++idx) {
-        char candidate_leaf[NAME_MAX + 1];
-        if (idx == 1) {
-            snprintf(candidate_leaf, sizeof(candidate_leaf), "%s", desired_name);
-        } else {
-            const char *dot = strrchr(desired_name, '.');
-            if (dot && dot != desired_name && strlen(dot) <= 10) {
-                int stem_len = (int)(dot - desired_name);
-                snprintf(candidate_leaf, sizeof(candidate_leaf), "%.*s (%d)%s",
-                         stem_len, desired_name, idx, dot);
-            } else {
-                snprintf(candidate_leaf, sizeof(candidate_leaf), "%s (%d)",
-                         desired_name, idx);
-            }
-        }
-        int n = snprintf(out_path, out_sz, "%s/%s", parent_dir, candidate_leaf);
-        if (n <= 0 || (size_t)n >= out_sz)
-            return false;
-        struct stat st;
-        if (lstat(out_path, &st) != 0 && errno == ENOENT) {
-            if (out_leaf && out_leaf_sz > 0)
-                snprintf(out_leaf, out_leaf_sz, "%s", candidate_leaf);
-            return true;
-        }
-    }
-    return false;
 }
 
 static void remove_tree_at(const char *path) {
