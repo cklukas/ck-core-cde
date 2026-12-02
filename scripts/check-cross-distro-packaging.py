@@ -237,6 +237,15 @@ def test_rpm_staging_and_spec(tmp: Path) -> None:
     ):
         assert required in spec_txt, f"missing RPM spec directive: {required}"
     assert "cmake -S ck-core-apps" not in spec_txt, "ck-core-apps uses GNU Make, not CMake"
+    # Both packages ship ck-core-fs-lib, so both must build dtfile folder
+    # synchronization; configure defaults --with-ck-core-fs to no.
+    rules_txt = (REPO_ROOT / "cde" / "debian" / "rules").read_text(encoding="utf-8")
+    for name, txt in (("RPM spec", spec_txt), ("debian/rules", rules_txt)):
+        cde_configure = [ln for ln in txt.splitlines()
+                         if "./configure --prefix=/usr/dt" in ln and "--enable-wayland" not in ln]
+        assert cde_configure, f"{name}: CDE configure line not found"
+        assert all("--with-ck-core-fs" in ln for ln in cde_configure), (
+            f"{name}: CDE configure lacks --with-ck-core-fs: {cde_configure}")
 
     # Create synthetic prefix layout matching real wp00 guest build root (apps-src/build/bin)
     fake_build = tmp / "fake-build-root"

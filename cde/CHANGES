@@ -1,4 +1,10 @@
 2026-12-02
+- Fix the RPM packages shipping `dtfile` without folder synchronization: the
+  spec built and packaged `ck-core-fs-lib` but configured CDE without
+  `--with-ck-core-fs`, so **File → Synchronize Folders...** and its
+  **Apply reviewed plan** were compiled out, unlike the Debian package
+  (`packaging/rpm/ck-core-cde.spec`). `scripts/check-cross-distro-packaging.py`
+  now fails when the RPM or Debian CDE configure line lacks the option.
 - Fix GTK 3 applications not following the dark scheme on systems without an
   installed `Adwaita-dark` theme (Debian without `gnome-themes-extra`):
   `cde-color-sync` published `Adwaita-dark`, which GTK 3 does not have built

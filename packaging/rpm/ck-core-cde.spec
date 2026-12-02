@@ -214,7 +214,7 @@ export PKG_CONFIG_PATH="$STAGE/motif/usr/dt/lib/pkgconfig:$STAGE/fs/usr/dt/lib/p
 export CPPFLAGS="-I$STAGE/motif/usr/dt/include -I$STAGE/fs/usr/dt/include"
 export LDFLAGS="-L$STAGE/motif/usr/dt/lib -L$STAGE/fs/usr/dt/lib -Wl,-rpath,/usr/dt/lib"
 ./autogen.sh
-./configure --prefix=/usr/dt --sysconfdir=/etc
+./configure --prefix=/usr/dt --sysconfdir=/etc --with-ck-core-fs
 %make_build
 make install DESTDIR="$STAGE/cde"
 find "$STAGE/cde/usr/dt" -name '*.la' -delete
