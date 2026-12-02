@@ -30,6 +30,13 @@
   GTK platform theme in the Debian and RPM desktop packages, and add
   `pkgconfig(libxcrypt)` to the RPM build so `ck-admin` can hash new user
   passwords (`debian/control`, `packaging/rpm/ck-core-cde.spec`).
+- Revise `planning/GAPS.md` to match the delivered work packages. Sections 1-3
+  now describe the current state, the gap catalog is replaced by a status
+  table with the evidence behind each item, and a new section lists exactly
+  what has been verified on physical hardware (the rpi4 V3D GPU qualification
+  and the uConsole X11 smoke session) versus a Lima VM, including the
+  2026-12-02 live `ckdev` runs of the `ck-admin` Users panel and the Style
+  Manager screen-reader option.
 
 2026-11-29
 - Probe-execute `-fsanitize=address,undefined` with fallback to
