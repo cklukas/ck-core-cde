@@ -1,4 +1,14 @@
 2026-12-02
+- Turn the Motif AT-SPI2 screen-reader bridge on by default in both CDE
+  sessions: `0070.dtdesktopenv` now exports `XM_ACCESSIBILITY=1` unless
+  Style Manager saved **Make desktop applications readable by screen readers**
+  unchecked (`atspi_bridge=0`), in which case it exports `XM_ACCESSIBILITY=0`
+  unless the system screen reader is on. `dtsession` applies the same default
+  when the hook did not run, and the Style Manager box is checked by default,
+  with the opt-out explained beside it. An `XM_ACCESSIBILITY` value set by the
+  user and `NO_AT_BRIDGE=1` still win (`programs/dtlogin`, `programs/dtsession`,
+  `programs/dtstyle`, `docs/improvements/accessibility.md`).
+  `check-desktop-env.py` covers the default, the opt-out and the overrides.
 - Fix the RPM packages shipping `dtfile` without folder synchronization: the
   spec built and packaged `ck-core-fs-lib` but configured CDE without
   `--with-ck-core-fs`, so **File → Synchronize Folders...** and its

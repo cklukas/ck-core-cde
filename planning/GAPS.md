@@ -74,7 +74,7 @@ The 2026-12-01 follow-ups closed the last settings and integration items:
 | **Settings Panels** | Default apps, users, date/time, firmware, printers | `ck-admin` Default Applications, Date/Time & NTP, Firmware (fwupd), **Users** (2026-12-01); `dtprintinfo` driverless CUPS / IPP Everywhere | **Parity** |
 | **Dark / Light Mode** | One switch for GTK4/libadwaita, Firefox, Qt, Electron | `cde-color-sync` → portal `color-scheme`, GSettings, GTK `settings.ini`, XSETTINGS; Qt via `QT_QPA_PLATFORMTHEME` (2026-12-01) | **Near parity** (Qt 5 palette needs `qt5ct`) |
 | **Default Everyday Apps** | *Papers*, *Loupe*, *Text Editor*, *System Monitor*, *Calendar* | `ck-pdf`, `ck-view`, `dtpad` (tabs/autosave), actionable `ck-tasks`, `dtcm` `.ics`, `dtmail` OAuth2/JMAP/HTML | **Near parity** |
-| **Accessibility (a11y)** | Orca (AT-SPI2), zoom, AccessX, reduced motion | AccessX, compositor / `ck-magnifier` zoom, Reduced Motion, Motif AT-SPI2 bridge (on with the screen reader, 2026-12-01) | **Near parity** (no recorded Orca speech run) |
+| **Accessibility (a11y)** | Orca (AT-SPI2), zoom, AccessX, reduced motion | AccessX, compositor / `ck-magnifier` zoom, Reduced Motion, Motif AT-SPI2 bridge (on by default, 2026-12-02) | **Near parity** (no recorded Orca speech run) |
 
 ---
 
@@ -112,15 +112,15 @@ The 2026-12-01 follow-ups closed the last settings and integration items:
 | `GAP-SYS-06` | No printers, default apps, users, time, firmware panels | `dtprintinfo` driverless CUPS; `ck-admin` Default Applications, Date/Time & NTP, Firmware, Users (2026-12-01) | Delivered (`WP-18`, 2026-12-01) | VM, Mock; Users: Dev VM (real accountsservice as root, no Polkit prompt); printers: Dev VM (user-mode `cupsd` + `ippeveprinter`, no physical printer) |
 | `GAP-APPS-01` | No PDF/image viewer; read-only task manager | `ck-pdf`, `ck-view`; `ck-tasks` `SIGTERM`/`SIGKILL`/renice and `systemd` Start/Stop/Restart | Delivered (`WP-19`) | VM, Mock; `ck-tasks`: Dev VM (real processes and `systemd`, as root for units) |
 | `GAP-APPS-02` | Legacy PIM and editor | `dtpad` tabs/autosave, `dtcm` `.ics`, `dtmail` OAuth2/JMAP/HTML | Delivered (`WP-19` and later) | VM, Mock |
-| `GAP-APPS-03` | No screen reader, magnifier, AccessX | AccessX, magnifier, Reduced Motion, AT-SPI2 bridge; auto-on with the screen reader (2026-12-01) | Delivered (`WP-20`, 2026-12-01) | VM (live `org.a11y.atspi` tree, no Orca speech); Dev VM (Style Manager toggle to login hook) |
+| `GAP-APPS-03` | No screen reader, magnifier, AccessX | AccessX, magnifier, Reduced Motion, AT-SPI2 bridge on by default, Style Manager opt-out, forced on with the screen reader (2026-12-02) | Delivered (`WP-20`, 2026-12-01) | VM (live `org.a11y.atspi` tree, no Orca speech); Dev VM (Style Manager toggle to login hook) |
 
 ### 3.2 Remaining work
 - **Hardware pass** for every row marked "no physical ... run" (section 3.3).
 - **Tiling layout picker** on drag to the top edge (GNOME 51 *Tiling Assistant*).
 - **Qt 5 dark palette** without `qt5ct`.
-- **Screen reader enabled mid-session**: Motif applications already running do
-  not join the accessibility tree until the next login or the Style Manager
-  toggle.
+- **Screen reader enabled mid-session after an opt-out**: with the Style
+  Manager box unchecked, Motif applications already running do not join the
+  accessibility tree until the next login or the Style Manager toggle.
 - **`ck-tasks` Services details** show "File path: (none)" for a unit in
   `/etc/systemd/system`, and the **Order** column stays empty (seen live in
   `ckdev`, 2026-12-02).
@@ -191,6 +191,6 @@ been repeated on physical hardware yet (section 3.3).
 | --- | --- | --- | --- |
 | Users panel | `GAP-SYS-06` | `ck-admin` **Users** tab over `org.freedesktop.Accounts` with interactive Polkit, local libxcrypt password hashing and self-protection | `tests/ck_admin_test.c` against a mocked accountsservice; live in `ckdev` as root against the real accountsservice: add with password (yescrypt hash verified), Administrator and lock toggles, delete keeping and removing the home folder |
 | Qt dark/light sync | `GAP-SYS-05` | `0070.dtdesktopenv` selects the Qt `gtk3` / `xdgdesktopportal` platform theme in both sessions | `check-desktop-env.py` (sourced hook across four shells) |
-| Screen reader by default | `GAP-APPS-03` | `0070.dtdesktopenv` enables `XM_ACCESSIBILITY=1` when the system screen reader is on; Style Manager wording explains it | `check-desktop-env.py`; live in `ckdev`: checking the box and **Apply** wrote `atspi_bridge=1` and `*enableAccessibility: True`, and the installed hook then exported `XM_ACCESSIBILITY=1` |
+| Screen reader by default | `GAP-APPS-03` | `0070.dtdesktopenv` exports `XM_ACCESSIBILITY=1` by default and `0` only when Style Manager saved the box unchecked and no screen reader is on; `dtsession` applies the same default; the Style Manager box is checked by default (2026-12-02) | `check-desktop-env.py`; live in `ckdev`: checking the box and **Apply** wrote `atspi_bridge=1` and `*enableAccessibility: True`, and the installed hook then exported `XM_ACCESSIBILITY=1`; default-on live in `ckdev` (2026-12-02): with no saved settings the box opened checked and **Apply** saved `atspi_bridge=1`, the hook exported `1`; unchecking saved `atspi_bridge=0`, `*enableAccessibility: False`, and the hook exported `0` |
 | GTK 3 dark scheme | `GAP-SYS-05` | `cde-color-sync` no longer publishes the missing `Adwaita-dark`; Adwaita uses `CDE-Adwaita-dark` / `CDE-Adwaita-light` wrapper themes unless `Adwaita-dark` is installed | `check-color-sync-theme.py` (13 cases); live in `ckdev`: `gtk3-widget-factory` started dark under the daemon and switched to light and back while running (before the fix it stayed light, then switched inverted). Firefox not run |
 | Live action checks | `GAP-APPS-01`, `GAP-SYS-06`, notifications | No code change in CDE; three Apps defects found and fixed (ck-core-apps `07c4e60`): the black selected row in `ck-tasks` **Processes**, **Force Kill** defaulting to the destructive button, and `ck-status` dropping summary, body and actions for clients that marshal from introspection (`gdbus`) | Live in `ckdev` (2026-12-02): `ck-tasks` **Priority** set nice 10, **End Process** and **Force Kill** ended real processes, `Return` in **Force Kill** cancels, and **Start**/**Restart**/**Stop** drove a test `systemd` unit as root; `ck-status` showed a two-button toast and emitted `ActionInvoked(id, "open")` and `NotificationClosed(id, 2)`, and its **Prev**/**Play / Pause**/**Next** reached an MPRIS stub player; `dtprintinfo` listed an IPP Everywhere queue from a user-mode `cupsd` (no `lpstat` on `PATH`), showed a held job and cancelled it through libcups |

@@ -109,25 +109,35 @@ def main():
 
     cases = [
         # (name, kwargs, expected QT, expected XM)
-        ("qt6 gtk3 preferred", dict(plugins=(QT6_GTK3, QT6_PORTAL, QT5_GTK3)), "gtk3", "<unset>"),
-        ("qt6 portal without gtk3", dict(plugins=(QT6_PORTAL, QT5_GTK3)), "xdgdesktopportal", "<unset>"),
-        ("qt6 portal in lib64", dict(plugins=(QT6_LIB64,)), "xdgdesktopportal", "<unset>"),
-        ("qt5 gtk3 only", dict(plugins=(QT5_GTK3,)), "gtk3", "<unset>"),
-        ("no qt plugins", dict(), "<unset>", "<unset>"),
+        # The bridge is on by default; only a saved "off" without a running
+        # screen reader exports XM_ACCESSIBILITY=0.
+        ("qt6 gtk3 preferred", dict(plugins=(QT6_GTK3, QT6_PORTAL, QT5_GTK3)), "gtk3", "1"),
+        ("qt6 portal without gtk3", dict(plugins=(QT6_PORTAL, QT5_GTK3)), "xdgdesktopportal", "1"),
+        ("qt6 portal in lib64", dict(plugins=(QT6_LIB64,)), "xdgdesktopportal", "1"),
+        ("qt5 gtk3 only", dict(plugins=(QT5_GTK3,)), "gtk3", "1"),
+        ("no qt plugins", dict(), "<unset>", "1"),
         ("user qt theme wins", dict(plugins=(QT6_GTK3,), env_extra={"QT_QPA_PLATFORMTHEME": "kde"}),
-         "kde", "<unset>"),
+         "kde", "1"),
         ("style manager bridge on", dict(conf="sticky_keys=1\natspi_bridge=1\n"), "<unset>", "1"),
         ("style manager spaced yes", dict(conf="atspi_bridge = yes\r\n"), "<unset>", "1"),
         ("legacy key", dict(conf="xm_accessibility=on\n"), "<unset>", "1"),
-        ("screen reader overrides saved default", dict(conf="atspi_bridge=0\n", screen_reader="true"),
+        ("conf without bridge key", dict(conf="sticky_keys=1\n"), "<unset>", "1"),
+        ("unrecognised value keeps default", dict(conf="atspi_bridge=maybe\n"), "<unset>", "1"),
+        ("last value wins", dict(conf="atspi_bridge=0\natspi_bridge=1\n"), "<unset>", "1"),
+        ("screen reader overrides saved off", dict(conf="atspi_bridge=0\n", screen_reader="true"),
          "<unset>", "1"),
         ("screen reader without conf", dict(screen_reader="true"), "<unset>", "1"),
-        ("screen reader off", dict(screen_reader="false"), "<unset>", "<unset>"),
-        ("bridge off, no reader", dict(conf="atspi_bridge=0\n", screen_reader="false"), "<unset>", "<unset>"),
-        ("schema missing", dict(), "<unset>", "<unset>"),
-        ("gsettings missing", dict(gsettings=False, screen_reader="true"), "<unset>", "<unset>"),
+        ("screen reader off, default on", dict(screen_reader="false"), "<unset>", "1"),
+        ("saved off, no reader", dict(conf="atspi_bridge=0\n", screen_reader="false"), "<unset>", "0"),
+        ("saved Off with CRLF", dict(conf="atspi_bridge = Off\r\n"), "<unset>", "0"),
+        ("legacy key off", dict(conf="xm_accessibility=false\n"), "<unset>", "0"),
+        ("saved off, schema missing", dict(conf="atspi_bridge=0\n"), "<unset>", "0"),
+        ("saved off, gsettings missing", dict(conf="atspi_bridge=no\n", gsettings=False, screen_reader="true"),
+         "<unset>", "0"),
         ("explicit env wins", dict(screen_reader="true", env_extra={"XM_ACCESSIBILITY": "0"}), "<unset>", "0"),
-        ("no HOME under set -u", dict(home=False, plugins=(QT6_GTK3,)), "gtk3", "<unset>"),
+        ("explicit env on wins over saved off", dict(conf="atspi_bridge=0\n", env_extra={"XM_ACCESSIBILITY": "1"}),
+         "<unset>", "1"),
+        ("no HOME under set -u", dict(home=False, plugins=(QT6_GTK3,)), "gtk3", "1"),
     ]
 
     tmp_base = os.environ.get("TMPDIR") or None

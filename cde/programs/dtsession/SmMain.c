@@ -209,33 +209,48 @@ main (int argc, char **argv)
      _DtEnvControl(DT_ENV_SET);
      _DtEnvControl(DT_ENV_SET_BIN);
 
-     /* Restore opt-in Motif AT-SPI2 bridge environment from ~/.dt/accessibility.conf */
+     /* The Motif AT-SPI2 bridge is on by default.  The session hook
+      * (0070.dtdesktopenv) normally exports XM_ACCESSIBILITY already; when it
+      * did not run, enable the bridge unless Style Manager saved
+      * atspi_bridge=0 in ~/.dt/accessibility.conf (the last value wins). */
      {
          const char *home = getenv("HOME");
          const char *cur_xm = getenv("XM_ACCESSIBILITY");
-         if (home && home[0] && (!cur_xm || !cur_xm[0])) {
+         if (!cur_xm || !cur_xm[0]) {
+             Boolean bridge = True;
              char apath[1024];
-             FILE *afp;
-             snprintf(apath, sizeof(apath), "%s/.dt/accessibility.conf", home);
-             afp = fopen(apath, "r");
+             FILE *afp = NULL;
+             if (home && home[0]) {
+                 snprintf(apath, sizeof(apath), "%s/.dt/accessibility.conf", home);
+                 afp = fopen(apath, "r");
+             }
              if (afp) {
                  char line[256];
                  while (fgets(line, sizeof(line), afp)) {
                      char *eq = strchr(line, '=');
+                     char *k = line, *v, *end;
                      if (!eq) continue;
                      *eq = '\0';
-                     char *k = line;
-                     char *v = eq + 1;
+                     v = eq + 1;
                      while (*k == ' ' || *k == '\t') k++;
+                     end = k + strlen(k);
+                     while (end > k && (end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
+                     if (strcasecmp(k, "atspi_bridge") != 0 &&
+                         strcasecmp(k, "xm_accessibility") != 0) continue;
                      while (*v == ' ' || *v == '\t') v++;
-                     if (strncmp(k, "atspi_bridge", 12) == 0 &&
-                         (v[0] == '1' || strncasecmp(v, "true", 4) == 0)) {
-                         setenv("XM_ACCESSIBILITY", "1", 0);
-                         break;
-                     }
+                     end = v + strlen(v);
+                     while (end > v && (end[-1] == ' ' || end[-1] == '\t' ||
+                                        end[-1] == '\r' || end[-1] == '\n')) *--end = '\0';
+                     if (!strcmp(v, "0") || !strcasecmp(v, "false") ||
+                         !strcasecmp(v, "no") || !strcasecmp(v, "off"))
+                         bridge = False;
+                     else if (!strcmp(v, "1") || !strcasecmp(v, "true") ||
+                              !strcasecmp(v, "yes") || !strcasecmp(v, "on"))
+                         bridge = True;
                  }
                  fclose(afp);
              }
+             setenv("XM_ACCESSIBILITY", bridge ? "1" : "0", 0);
          }
      }
 

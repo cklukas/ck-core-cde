@@ -3,7 +3,7 @@
  * Accessibility.c: Style Manager Accessibility dialog, ~/.dt/accessibility.conf
  * persistence, X11 XKB AccessX / Wayland compositor synchronization, Screen
  * Magnifier configuration, Visual Bell, Reduced Motion, and Motif AT-SPI2
- * screen-reader bridge opt-in (WP-20).
+ * screen-reader bridge (on by default; WP-20).
  */
 
 #include <ctype.h>
@@ -147,7 +147,7 @@ InitDefaultA11yConfig(A11yConfig *cfg)
     cfg->reduced_motion = False;
     cfg->magnifier = False;
     cfg->zoom_pct = 200;
-    cfg->atspi_bridge = False;
+    cfg->atspi_bridge = True;   /* AT-SPI2 bridge is on by default */
 }
 
 static void
@@ -868,12 +868,12 @@ BuildAccessibilityDialog(Widget shell)
         NULL);
     XmStringFree(xms);
 
-    /* The session (0070.dtdesktopenv) also turns the bridge on at login
-     * whenever the system screen-reader setting is on, even if this box
-     * was saved unchecked. */
+    /* The bridge is on by default.  The session (0070.dtdesktopenv) also
+     * turns it on at login whenever the system screen-reader setting is on,
+     * even if this box was saved unchecked. */
     xms = XmStringCreateLtoR(
-        (char *)"Turned on automatically at login while the screen reader (Orca) is enabled.\n"
-                "Applies to applications started after you click OK or Apply.",
+        (char *)"On by default. Turned on at login while the screen reader (Orca) is enabled,\n"
+                "even when unchecked. Applies to applications started after OK or Apply.",
         XmFONTLIST_DEFAULT_TAG);
     XtVaCreateManagedWidget(
         "atspiBridgeNote", xmLabelWidgetClass, srRC,

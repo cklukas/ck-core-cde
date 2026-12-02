@@ -20,7 +20,7 @@ Opening **Accessibility** in `dtstyle` (or running `dtstyle -accessibility` / `d
 | **Visual Alerts & Motion** | Visual Bell (*Off*, *Flash Active Window*, *Flash Screen*) | `visual_bell=off\|window\|screen` | Flashes a `120 ms` high-contrast overlay across the focused window frame or active output whenever an X11 `XkbBell` / `XBell`, Wayland `xdg_system_bell_v1.ring`, or `_DT_WM_REQUEST` `f.visual_bell` occurs. |
 | **Visual Alerts & Motion** | Reduced Motion | `reduced_motion=0\|1` | Disables wireframe zoom animations during window minimize and restore in both `dtwm-wayland` and X11 `dtwm`. |
 | **Screen Magnifier** | Enable Full-Screen Magnifier & Zoom (`125%`–`400%`) | `magnifier=0\|1`, `zoom_pct=200` | Enables proportional cursor-aligned full-screen magnification in `25%` increments (`Super` or `Ctrl+Alt` + `=`/`+`, `-`, `0`, and `Scroll` on Wayland; `Super` + `=`/`-`/`0` on X11). |
-| **Screen Reader & Assistive Technology** | Make desktop applications readable by screen readers (AT-SPI2) | `atspi_bridge=0\|1` | Clicking **OK** or **Apply** updates `*enableAccessibility` in `RESOURCE_MANAGER`, `dbus-update-activation-environment` and `org.a11y.Status.IsEnabled` for applications started afterwards; the session exports `XM_ACCESSIBILITY=1` at the next login. The bridge is also turned on at login whenever the system screen reader is enabled (see below). |
+| **Screen Reader & Assistive Technology** | Make desktop applications readable by screen readers (AT-SPI2) — checked by default | `atspi_bridge=0\|1` (default `1`) | Clicking **OK** or **Apply** updates `*enableAccessibility` in `RESOURCE_MANAGER`, `dbus-update-activation-environment` and `org.a11y.Status.IsEnabled` for applications started afterwards; the session exports `XM_ACCESSIBILITY=1` or `0` at the next login. Unchecking it is the opt-out; the bridge still turns on at login whenever the system screen reader is enabled (see below). |
 
 ## Dual-backend implementation
 
@@ -42,20 +42,33 @@ sticky=<0|1> latched=<mask> locked=<mask> slow=<0|1> slow_ms=<int> bounce=<0|1> 
 
 ### When the bridge is on
 
-The session hook `/usr/dt/config/Xsession.d/0070.dtdesktopenv`, sourced by the
-X11 `Xsession` and by `Xsession.wayland`, decides at login:
+The bridge is **on by default** in both CDE sessions, as the GTK and Qt
+accessibility bridges are on GNOME and KDE, so an assistive technology started
+at any time finds Motif applications. The session hook
+`/usr/dt/config/Xsession.d/0070.dtdesktopenv`, sourced by the X11 `Xsession`
+and by `Xsession.wayland`, decides at login and always exports a value:
 
 | Situation | Motif bridge |
 | --- | --- |
 | `XM_ACCESSIBILITY` already set in the environment (for example in `~/.dtprofile`) | That value is kept. |
-| Style Manager saved `atspi_bridge=1` | On. |
-| The system screen reader is enabled (`gsettings get org.gnome.desktop.a11y.applications screen-reader-enabled` is `true`, the setting Orca and GNOME use) | On, even if Style Manager saved the box unchecked. A screen reader cannot read Motif applications without the bridge. |
-| Otherwise | Off. |
+| No `~/.dt/accessibility.conf`, or it has no `atspi_bridge` line, or it saved `atspi_bridge=1` | On (`XM_ACCESSIBILITY=1`). |
+| Style Manager saved the box unchecked (`atspi_bridge=0`) and the system screen reader is enabled (`gsettings get org.gnome.desktop.a11y.applications screen-reader-enabled` is `true`, the setting Orca and GNOME use) | On. A screen reader cannot read Motif applications without the bridge. |
+| Style Manager saved the box unchecked and no screen reader is enabled | Off (`XM_ACCESSIBILITY=0`). |
 
-`NO_AT_BRIDGE=1` keeps Motif applications out of the accessibility tree in every
-case. A screen reader that is first enabled during a session reaches Motif
-applications after the next login, or immediately after checking the box in
-Style Manager for applications started afterwards.
+If the hook did not run, `dtsession` applies the same default from
+`accessibility.conf` (without the screen-reader check). `NO_AT_BRIDGE=1` keeps
+Motif applications out of the accessibility tree in every case.
+
+With the bridge on, each Motif application asks the session bus once at start
+for the `org.a11y.Bus` address (at most one second; it gives up at once when
+`at-spi2-core` is not installed) and, while connected, offers each key press
+to the AT-SPI registry with a 500 ms limit, the same handshake GTK's bridge
+performs. Measured in the Debian 13 `ckdev` VM with `at-spi2-core`
+installed (2026-12-02), Style Manager's Accessibility window appeared in
+about 520–610 ms with the bridge on and 340–440 ms with it off; the first one
+or two launches in a fresh session took 1.1–1.4 s while the session bus
+started the AT-SPI bus. Users who run no assistive technology and want to
+avoid that work can uncheck the box.
 
 ### How it works
 

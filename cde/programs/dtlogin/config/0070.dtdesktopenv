@@ -21,13 +21,12 @@
 #      Qt 6 gtk3, Qt 6 xdgdesktopportal, Qt 5 gtk3.
 #    A value set by the user (for example in ~/.dtprofile) always wins.
 #
-# 2. The Motif accessibility (AT-SPI2) bridge follows the screen reader.
-#    The bridge is enabled (XM_ACCESSIBILITY=1) when either
-#      - Style Manager > Accessibility saved atspi_bridge=1 in
-#        ~/.dt/accessibility.conf, or
-#      - the standard screen-reader setting
-#        (org.gnome.desktop.a11y.applications screen-reader-enabled) is on,
-#        so Orca users get accessible Motif applications at first login.
+# 2. The Motif accessibility (AT-SPI2) bridge is on by default.
+#    XM_ACCESSIBILITY=1 is exported unless Style Manager > Accessibility
+#    saved atspi_bridge=0 in ~/.dt/accessibility.conf; then XM_ACCESSIBILITY=0
+#    is exported instead, except while the standard screen-reader setting
+#    (org.gnome.desktop.a11y.applications screen-reader-enabled) is on, so
+#    Orca always gets accessible Motif applications.
 #    An XM_ACCESSIBILITY value already in the environment always wins, and
 #    NO_AT_BRIDGE=1 still keeps Motif out of the accessibility tree.
 #
@@ -81,8 +80,12 @@ if [ -z "${XM_ACCESSIBILITY:-}" ]; then
             }
             k == "atspi_bridge" || k == "xm_accessibility" { val = v }
             END {
-                if (val == "1" || val == "true" || val == "yes" || val == "on") print "1"
+                if (val == "0" || val == "false" || val == "no" || val == "off") print "0"
             }' "$HOME/.dt/accessibility.conf" 2>/dev/null) || _dtde_a11y=
+    fi
+    # Only an explicit "off" saved by Style Manager disables the default.
+    if [ "$_dtde_a11y" != 0 ]; then
+        _dtde_a11y=1
     fi
     if [ "$_dtde_a11y" != 1 ]; then
         _dtde_gs="${CK_CDE_GSETTINGS:-gsettings}"
@@ -98,8 +101,10 @@ if [ -z "${XM_ACCESSIBILITY:-}" ]; then
     fi
     if [ "$_dtde_a11y" = 1 ]; then
         XM_ACCESSIBILITY=1
-        export XM_ACCESSIBILITY
+    else
+        XM_ACCESSIBILITY=0
     fi
+    export XM_ACCESSIBILITY
     unset _dtde_a11y
 fi
 
