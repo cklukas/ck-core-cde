@@ -7,7 +7,7 @@ description: Optional folder comparison, saved preferences, shelf, image preview
 
 An optional native [folder comparison window](folder-comparison.md) opens from
 **File → Synchronize Folders...** when CDE is built with `--with-ck-core-fs`
-and installed ck-core-fs-lib 0.3 or newer. It provides paged comparison, metadata
+and installed ck-core-fs-lib 0.5 or newer. It provides paged comparison, metadata
 assessment, byte/date filters, scoped matching-rule review and saved named
 preferences. Apply remains compile-time disabled: operation choices preview a
 plan, and mirror/two-way execution is not delivered.

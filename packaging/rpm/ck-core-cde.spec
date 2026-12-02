@@ -1,7 +1,7 @@
 # Matched RPM cohort spec for Fedora 41+, RHEL / AlmaLinux / Rocky 9-10, and openSUSE Tumbleweed / Leap 15.6.
 # Produces:
 #   - ck-core-motif9  (2.4.0, /usr/dt/lib/libXm.so.9, coexists with system motif / libXm4)
-#   - ck-core-fs-lib  (0.3.0, /usr/dt/lib/libck_file_engine.so*)
+#   - ck-core-fs-lib  (0.5.0, /usr/dt/lib/libck-core-fs-lib.so.0.5*)
 #   - ck-core-cde     (3.0.0, X11/XLibre and Wayland desktop + xdg-desktop-portal-cde + rpc-cmsd)
 #   - ck-core-dtlogin (3.0.0, Wayland seat + X11 display manager, _dtgreeter + PAM + systemd)
 #   - ck-core-apps    (1.0.0, CK Core Motif desktop applications)
@@ -23,7 +23,7 @@
 %global __requires_exclude ^(libXm|libMrm|libUil|libDt.*|libtt|libcsa|libck[-_].*|libast|libcmd|libdll|libshell|libcef)\\.so.*$
 
 %global motif_ver 2.4.0
-%global fs_ver    0.3.0
+%global fs_ver    0.5.0
 %global cde_ver   3.0.0
 %global apps_ver  1.0.0
 

@@ -252,7 +252,7 @@ def test_rpm_staging_and_spec(tmp: Path) -> None:
     (fake_build / "motif-prefix" / "lib").mkdir(parents=True)
     (fake_build / "motif-prefix" / "lib" / "libXm.so.9").write_bytes(b"fake-xm9")
     (fake_build / "fs-prefix" / "lib").mkdir(parents=True)
-    (fake_build / "fs-prefix" / "lib" / "libck_file_engine.so").write_bytes(b"fake-fs")
+    (fake_build / "fs-prefix" / "lib" / "libck-core-fs-lib.so").write_bytes(b"fake-fs")
     for b in ("dtwm", "dtwm-wayland", "dtwm-panel", "dtsession", "dtlogin", "dtgreet", "dtchooser", "rpc.cmsd", "xdg-desktop-portal-cde"):
         p = fake_build / "cde-stage" / "usr" / "dt" / "bin" / b
         p.parent.mkdir(parents=True, exist_ok=True)

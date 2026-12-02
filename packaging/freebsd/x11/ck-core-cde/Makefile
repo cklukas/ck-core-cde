@@ -10,7 +10,7 @@ LICENSE=	LGPL21+ EPL
 LICENSE_COMB=	multi
 
 BUILD_DEPENDS=	/usr/dt/lib/libXm.so.9:x11-toolkits/ck-core-motif9 \
-		/usr/dt/lib/libck_file_engine.so:sysutils/ck-core-fs-lib \
+		/usr/dt/lib/libck-core-fs-lib.so:sysutils/ck-core-fs-lib \
 		evdev-proto>0:devel/evdev-proto \
 		wayland-protocols>=1.38:graphics/wayland-protocols
 LIB_DEPENDS=	libarchive.so:archivers/libarchive \
@@ -32,7 +32,7 @@ LIB_DEPENDS=	libarchive.so:archivers/libarchive \
 		libxcb-randr.so:x11/libxcb \
 		libxkbcommon.so:x11/libxkbcommon
 RUN_DEPENDS=	/usr/dt/lib/libXm.so.9:x11-toolkits/ck-core-motif9 \
-		/usr/dt/lib/libck_file_engine.so:sysutils/ck-core-fs-lib \
+		/usr/dt/lib/libck-core-fs-lib.so:sysutils/ck-core-fs-lib \
 		dbus-daemon:devel/dbus \
 		ksh93:shells/ksh \
 		seatd:sysutils/seatd \

@@ -72,7 +72,7 @@ def build_freebsd_pkgs(args: argparse.Namespace) -> int:
         },
         {
             "name": "ck-core-fs-lib",
-            "version": "0.3.0",
+            "version": "0.5.0",
             "origin": "sysutils/ck-core-fs-lib",
             "prefix": "/usr/dt",
             "comment": "CK Core headless filesystem synchronization, trash, and search engine",
@@ -86,7 +86,7 @@ def build_freebsd_pkgs(args: argparse.Namespace) -> int:
             "comment": "CK Core Common Desktop Environment (Wayland seatd/drm-kmod and X11)",
             "deps": {
                 "ck-core-motif9": {"origin": "x11-toolkits/ck-core-motif9", "version": "2.4.0"},
-                "ck-core-fs-lib": {"origin": "sysutils/ck-core-fs-lib", "version": "0.3.0"},
+                "ck-core-fs-lib": {"origin": "sysutils/ck-core-fs-lib", "version": "0.5.0"},
             },
             "users": ["_dtgreeter"],
             "groups": ["_dtgreeter"],

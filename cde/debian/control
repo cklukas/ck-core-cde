@@ -49,7 +49,7 @@ Build-Depends: debhelper-compat (= 13),
                libsqlite3-dev,
                libdbus-1-dev,
                ck-core-motif9 (>= 2.4.0),
-               ck-core-fs-lib (>= 0.3.0)
+               ck-core-fs-lib (>= 0.5.0)
 Standards-Version: 4.7.0
 Homepage: https://github.com/cklukas/ck-core-cde
 Rules-Requires-Root: fakeroot
@@ -57,7 +57,7 @@ Rules-Requires-Root: fakeroot
 Package: ck-core-cde
 Architecture: any
 Depends: ck-core-motif9 (>= 2.4.0),
-         ck-core-fs-lib (>= 0.3.0),
+         ck-core-fs-lib (>= 0.5.0),
          ksh93u+m | ksh,
          rpcbind,
          x11-xserver-utils,

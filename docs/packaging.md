@@ -21,7 +21,7 @@ Fedora/RHEL, `libXm4` on openSUSE, and `x11-toolkits/open-motif` under
 | Package | Version | Prefix | Contents |
 |---|---|---|---|
 | `ck-core-motif9` | `2.4.0` | `/usr/dt` | Native ABI 9 `libXm.so.9`, `libMrm.so.9`, `libUil.so.9`, `<Xm/Wayland.h>`, `uil`, `xmbind`, loader path drop-in |
-| `ck-core-fs-lib` | `0.3.0` | `/usr/dt` | `libck_file_engine.so` comparison, atomic copy/move, trash, and `ck_fs_search.h` streaming search |
+| `ck-core-fs-lib` | `0.5.0` | `/usr/dt` | `libck-core-fs-lib.so.0.5` comparison, prepared journal roots, recursive two-way synchronization, atomic copy/move, trash, and `ck_fs_search.h` streaming search |
 | `ck-core-cde` | `3.0.0` | `/usr/dt` | `dtwm`, `dtwm-wayland`, `dtwm-panel`, `dtsession`, `dtfile`, `dtmail`, `dtcm`, `dtpad`, `dtterm`, `xdg-desktop-portal-cde`, `rpc.cmsd` |
 | `ck-core-dtlogin` | `3.0.0` | `/usr/dt` | `dtlogin`, `dtgreet`, `dtchooser`, unprivileged `_dtgreeter` Wayland seat supervisor, PAM stacks, service unit (bundled into `x11/ck-core-cde` on FreeBSD) |
 | `ck-core-apps` | `1.0.0` | `/usr` (`/usr/local` on FreeBSD) | `ck-calc`, `ck-clock`, `ck-grab`, `ck-pdf`, `ck-video`, `ck-view`, `ck-browser`, `ck-status`, `ck-tasks` |

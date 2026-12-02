@@ -1,4 +1,12 @@
 2026-12-02
+- Build/packaging: require ck-core-fs-lib 0.5 (the pinned revision already
+  installs 0.5.0). `--with-ck-core-fs` now checks for `>= 0.5` and link-tests
+  the tree v2, prepared journal-root, recursive two-way and search entry points
+  dtfile uses. Debian, RPM, FreeBSD and the deb/pkg build scripts label the
+  library 0.5.0. The FreeBSD port builds the pinned revision, installs the
+  real `libck-core-fs-lib.so.0.5` file set, declares LGPL-2.0-or-later, and
+  `x11/ck-core-cde` depends on that library name instead of the old
+  `libck_file_engine.so`.
 - dtfile_sync: **Browse source...** and **Browse destination...** open a
   picker titled for their field, start at that field's current absolute folder
   (including native names retained from File Manager or a profile) and keep it

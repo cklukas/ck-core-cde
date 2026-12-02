@@ -8,7 +8,7 @@ description: Read-only folder comparison delivery status and remaining shared-en
 ## Current delivery
 
 CDE can optionally build `dtfile_sync`, a native **read-only folder comparison
-and rule-review window**, using installed ck-core-fs-lib >= 0.3. Enable it with
+and rule-review window**, using installed ck-core-fs-lib >= 0.5. Enable it with
 `--with-ck-core-fs`; default builds do not require that dependency or show its
 menu command. Configuration checks C11 atomics, platform `closefrom` support
 and the required tree C API symbols, including rule counts, command

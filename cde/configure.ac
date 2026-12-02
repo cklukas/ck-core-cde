@@ -53,10 +53,10 @@ PKG_PROG_PKG_CONFIG
 
 AC_ARG_WITH([ck-core-fs],
   [AS_HELP_STRING([--with-ck-core-fs],
-    [build dtfile_sync using installed ck-core-fs-lib >= 0.3 (default: no)])],
+    [build dtfile_sync using installed ck-core-fs-lib >= 0.5 (default: no)])],
   [], [with_ck_core_fs=no])
 AS_CASE([$with_ck_core_fs],
-  [yes], [PKG_CHECK_MODULES([CK_CORE_FS], [ck-core-fs-lib >= 0.3],
+  [yes], [PKG_CHECK_MODULES([CK_CORE_FS], [ck-core-fs-lib >= 0.5],
     [ck_core_fs_save_CPPFLAGS="$CPPFLAGS"
      ck_core_fs_save_CFLAGS="$CFLAGS"
      ck_core_fs_save_LIBS="$LIBS"
@@ -64,7 +64,7 @@ AS_CASE([$with_ck_core_fs],
      CFLAGS="$CFLAGS -std=c11"
      LIBS="$CK_CORE_FS_LIBS $LIBS"
      AC_LANG_PUSH([C])
-     AC_MSG_CHECKING([for the complete CK Core filesystem 0.3 tree C API])
+     AC_MSG_CHECKING([for the CK Core filesystem 0.5 tree, journal-root, two-way and search C API])
      dnl Link only: these calls deliberately do not perform runtime operations.
      AC_LINK_IFELSE([AC_LANG_PROGRAM([[
 #ifndef _DEFAULT_SOURCE
@@ -75,11 +75,21 @@ AS_CASE([$with_ck_core_fs],
 #endif
 #include <stddef.h>
 #include <ck_fs_tree.h>
+#include <ck_fs_journal_root.h>
+#include <ck_fs_diagnostics.h>
+#include <ck_fs_session.h>
+#include <ck_fs_search.h>
 #include <stdatomic.h>
 #include <unistd.h>
 ]], [[
        ckfet_job *job = NULL;
-       ckfet_options_v1 options;
+       ckfjr_root *root = NULL;
+       ckfjr_options_v1 root_options;
+       ckfjr_snapshot_v1 root_snapshot;
+       ckfss_two_way_tree_options_v1 tree;
+       ckfes_options_v1 search;
+       ckfet_options_v2 options;
+       ckfet_failure_details_v1 details;
        ckfet_snapshot_v1 snapshot;
        ckfet_row_v1 row;
        ckfet_page_v1 page;
@@ -87,8 +97,22 @@ AS_CASE([$with_ck_core_fs],
        uint64_t required = 0, command = 0, count = 0, coalesced = 0;
        uint32_t encoding = 0, drained = 0;
        atomic_int cancelled = ATOMIC_VAR_INIT(0);
-       ckfet_options_init_v1(&options);
-       ckfet_start_v1(NULL, NULL, &options, &job, NULL);
+       ckfjr_options_init_v1(&root_options);
+       ckfjr_snapshot_init_v1(&root_snapshot);
+       ckfjr_start_v1(&root_options, &root);
+       ckfjr_poll_v1(root, &root_snapshot);
+       ckfjr_finish_v1(root);
+       ckfjr_cancel_v1(root);
+       ckfjr_worker_drained_v1(root, &drained);
+       ckfjr_wait_v1(root, 0);
+       ckfss_two_way_tree_options_init_v1(&tree);
+       ckfss_two_way_open_tree_v1(NULL, NULL, NULL, &tree, root, NULL, NULL);
+       ckfes_options_init_v1(&search);
+       ckfet_options_init_v2(&options);
+       ckfet_failure_details_init_v1(&details);
+       ckfet_start_v2(NULL, NULL, &options, &job, NULL);
+       ckfet_start_with_journal_root_v2(NULL, NULL, &options, root, &job, NULL);
+       ckfet_get_failure_details_v1(job, &details);
        ckfet_poll_v1(job, &snapshot);
        ckfet_drain_v1(job, &snapshot, 1, &count, &coalesced);
        ckfet_page_v1_get(job, 0, 0, &row, 1, &page);
@@ -104,6 +128,7 @@ AS_CASE([$with_ck_core_fs],
        ckfet_request_cancel(job);
        ckfet_worker_drained_v1(job, &drained);
        ckfet_release(job);
+       ckfjr_release(root);
        atomic_store(&cancelled, 1);
        closefrom(3);
        return atomic_load(&cancelled) != 1;
@@ -114,8 +139,8 @@ AS_CASE([$with_ck_core_fs],
      CFLAGS="$ck_core_fs_save_CFLAGS"
      LIBS="$ck_core_fs_save_LIBS"
      AS_IF([test "x$ck_core_fs_tree_api" != xyes],
-       [AC_MSG_ERROR([--with-ck-core-fs requires closefrom, C11 atomics and the complete frozen ck-core-fs-lib 0.3 tree C API, including rule counts and command acknowledgement; check config.log and the selected installed headers/library.])])],
-    [AC_MSG_ERROR([--with-ck-core-fs requires installed ck-core-fs-lib >= 0.3; set PKG_CONFIG_PATH to its pkgconfig directory. $CK_CORE_FS_PKG_ERRORS])])],
+       [AC_MSG_ERROR([--with-ck-core-fs requires closefrom, C11 atomics and the ck-core-fs-lib 0.5 C API (tree v2, prepared journal root, recursive two-way sync and search); check config.log and the selected installed headers/library.])])],
+    [AC_MSG_ERROR([--with-ck-core-fs requires installed ck-core-fs-lib >= 0.5; set PKG_CONFIG_PATH to its pkgconfig directory. $CK_CORE_FS_PKG_ERRORS])])],
   [no], [],
   [AC_MSG_ERROR([--with-ck-core-fs accepts only yes or no; use PKG_CONFIG_PATH to select an installation.])])
 AM_CONDITIONAL([HAVE_CK_CORE_FS], [test "x$with_ck_core_fs" = xyes])

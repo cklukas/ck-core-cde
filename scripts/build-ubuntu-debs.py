@@ -3,7 +3,7 @@
 
 Produces:
   - ck-core-motif9_2.4.0-1_<arch>.deb
-  - ck-core-fs-lib_0.3.0-1_<arch>.deb
+  - ck-core-fs-lib_0.5.0-1_<arch>.deb
   - ck-core-cde_3.0.0-1_<arch>.deb
   - ck-core-dtlogin_3.0.0-1_<arch>.deb
   - ck-core-apps_1.0.0-1_<arch>.deb
@@ -695,17 +695,17 @@ def guest_build_and_verify(args: argparse.Namespace) -> int:
         r_fs,
         {
             "Package": "ck-core-fs-lib",
-            "Version": "0.3.0-1",
+            "Version": "0.5.0-1",
             "Section": "libs",
             "Priority": "optional",
             "Architecture": arch,
             "Installed-Size": str(installed_size_kb(r_fs)),
             "Depends": ", ".join(fs_deps),
             "Maintainer": "CK Core Project <cklukas@users.noreply.github.com>",
-            "Description": "CK Core headless filesystem synchronization engine (0.3 ABI)",
+            "Description": "CK Core headless filesystem synchronization engine (0.5 ABI)",
         },
     )
-    deb_fs = out_dir / f"ck-core-fs-lib_0.3.0-1_{arch}.deb"
+    deb_fs = out_dir / f"ck-core-fs-lib_0.5.0-1_{arch}.deb"
     build_deb(r_fs, deb_fs)
     built_debs["ck-core-fs-lib"] = deb_fs
 
@@ -778,7 +778,7 @@ def guest_build_and_verify(args: argparse.Namespace) -> int:
     cde_shlibs = resolve_system_deb_deps(cde_needed, internal_sonames, multiarch)
     cde_deps = [
         "ck-core-motif9 (= 2.4.0-1)",
-        "ck-core-fs-lib (= 0.3.0-1)",
+        "ck-core-fs-lib (= 0.5.0-1)",
         "ksh93u+m | ksh",
         "rpcbind",
         "x11-xserver-utils",
