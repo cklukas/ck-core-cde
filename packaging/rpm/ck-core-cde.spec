@@ -58,6 +58,7 @@ BuildRequires:  systemd-rpm-macros
 BuildRequires:  pkgconfig(cairo)
 BuildRequires:  pkgconfig(cairo-pdf)
 BuildRequires:  pkgconfig(dbus-1)
+BuildRequires:  pkgconfig(libxcrypt)
 BuildRequires:  pkgconfig(fontconfig)
 BuildRequires:  pkgconfig(freetype2)
 BuildRequires:  pkgconfig(gio-2.0)
@@ -116,7 +117,9 @@ Requires:       rpcbind
 Requires:       ksh
 Requires:       xorg-x11-fonts-core
 Requires:       (xwayland or xorg-x11-server)
+Recommends:     accountsservice
 Recommends:     ck-core-apps
+Recommends:     qt6-platformtheme-gtk3
 Recommends:     xdg-desktop-portal
 Recommends:     xdg-desktop-portal-wlr
 Recommends:     pipewire
@@ -124,6 +127,7 @@ Recommends:     pipewire
 Requires:       ksh
 Requires:       xorg-x11-server-utils
 Requires:       (xorg-x11-server-Xwayland or xorg-x11-server-Xorg)
+Recommends:     accountsservice
 Recommends:     ck-core-apps
 Recommends:     gnome-keyring
 Recommends:     gnupg2

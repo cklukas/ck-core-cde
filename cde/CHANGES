@@ -26,6 +26,10 @@
   (`programs/dtstyle/Accessibility.c`). The Qt platform-theme selection is
   documented in `docs/improvements/wayland.md` and the screen-reader decision
   in `docs/improvements/accessibility.md`.
+- Recommend `accountsservice` (for the `ck-admin` **Users** panel) and the Qt 6
+  GTK platform theme in the Debian and RPM desktop packages, and add
+  `pkgconfig(libxcrypt)` to the RPM build so `ck-admin` can hash new user
+  passwords (`debian/control`, `packaging/rpm/ck-core-cde.spec`).
 
 2026-11-29
 - Probe-execute `-fsanitize=address,undefined` with fallback to
