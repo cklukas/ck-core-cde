@@ -599,6 +599,16 @@ synchronization:
   `prefer-light` + `SettingChanged`), X11 `_XSETTINGS_S0` binary
   `_XSETTINGS_SETTINGS` (`Net/ThemeName`), `gsettings`, and
   `~/.config/gtk-{3,4}.0/settings.ini` live.
+  A running GTK 3 application reloads its theme only when the theme name
+  changes and keeps the `gtk-application-prefer-dark-theme` value it read at
+  start, and GTK 3 has no built-in `Adwaita-dark`. For the default Adwaita
+  theme, `cde-color-sync` therefore publishes a name that fixes the variant:
+  `Adwaita-dark` when that theme is installed (for example by
+  `gnome-themes-extra`), otherwise the small `CDE-Adwaita-dark` and
+  `CDE-Adwaita-light` themes it writes to `~/.local/share/themes`, which import
+  GTK 3's built-in stylesheets. GTK 4 is given `Adwaita` with the prefer-dark
+  flag. Yaru or a `CK_CDE_GTK_THEME_BASE` theme switches to `<name>-dark` when
+  that theme is installed.
   GTK applications and Firefox follow these settings directly. Qt reads them
   only through a platform theme plugin, and outside GNOME and KDE it otherwise
   uses its generic theme and stays light. The session hook

@@ -613,6 +613,34 @@ def parse_kv_lines(txt: str) -> dict[str, str]:
     return out
 
 
+def gtk_theme_installed(env: dict[str, str], name: str) -> bool:
+    """Mirror of cde-color-sync's search: XDG_DATA_HOME, ~/.themes, XDG_DATA_DIRS."""
+    home = env.get("HOME", "")
+    dirs = []
+    data_home = env.get("XDG_DATA_HOME") or (f"{home}/.local/share" if home else "")
+    if data_home:
+        dirs.append(Path(data_home) / "themes")
+    if home:
+        dirs.append(Path(home) / ".themes")
+    for d in (env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"):
+        if d:
+            dirs.append(Path(d) / "themes")
+    return any((d / name / "gtk-3.0").exists() for d in dirs)
+
+
+def expected_gtk_theme(env: dict[str, str], expect_dark: bool) -> str:
+    """Mirror of cde-color-sync: for Adwaita, Adwaita-dark when installed and
+    otherwise the CDE-Adwaita-dark / CDE-Adwaita-light wrappers; for other
+    bases "<base>-dark" when installed, else the base."""
+    base = env.get("CK_CDE_GTK_THEME_BASE") or ("Yaru" if gtk_theme_installed(env, "Yaru") else "Adwaita")
+    if not expect_dark:
+        return "CDE-Adwaita-light" if base == "Adwaita" else base
+    if gtk_theme_installed(env, f"{base}-dark"):
+        return f"{base}-dark"
+    # GTK 3-only wrapper that cde-color-sync writes for Adwaita.
+    return "CDE-Adwaita-dark" if base == "Adwaita" else base
+
+
 def verify_portal_and_gtk_dark_sync(
     lane_tag: str,
     env: dict[str, str],
@@ -623,7 +651,7 @@ def verify_portal_and_gtk_dark_sync(
     expected_u32 = "uint32 1" if expect_dark else "uint32 2"
     expected_scheme = "prefer-dark" if expect_dark else "prefer-light"
     expected_ini_flag = "gtk-application-prefer-dark-theme=1" if expect_dark else "gtk-application-prefer-dark-theme=0"
-    expected_theme = "Adwaita-dark" if expect_dark else "Adwaita"
+    expected_theme = expected_gtk_theme(env, expect_dark)
 
     def check_all():
         try:
@@ -655,11 +683,12 @@ def verify_portal_and_gtk_dark_sync(
             return None
         if xs_out.get("_CDE_COLOR_SCHEME") != expected_scheme:
             return None
-        if expect_dark and xs_out.get("XSETTINGS_HAS_ADWAITA_DARK") != "1":
+        if xs_out.get("_CDE_GTK_THEME") != expected_theme:
             return None
-        if not expect_dark and (
+        want_dark_name = "1" if expected_theme.endswith("Adwaita-dark") else "0"
+        if "Adwaita" in expected_theme and (
             xs_out.get("XSETTINGS_HAS_ADWAITA") != "1"
-            or xs_out.get("XSETTINGS_HAS_ADWAITA_DARK") != "0"
+            or xs_out.get("XSETTINGS_HAS_ADWAITA_DARK") != want_dark_name
         ):
             return None
 
@@ -668,7 +697,8 @@ def verify_portal_and_gtk_dark_sync(
             if not ini.is_file():
                 return None
             body = ini.read_text(encoding="utf-8", errors="replace")
-            if expected_ini_flag not in body or f"gtk-theme-name={expected_theme}" not in body:
+            want = "Adwaita" if (ver == "gtk-4.0" and expected_theme.startswith("CDE-Adwaita-")) else expected_theme
+            if expected_ini_flag not in body or f"gtk-theme-name={want}\n" not in body:
                 return None
         return portal_out
 

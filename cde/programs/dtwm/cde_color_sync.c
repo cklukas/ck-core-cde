@@ -71,26 +71,131 @@ static uint32_t scheme_contrast_u32(CdeScheme sc) {
     return (sc == CDE_SCHEME_HIGH_CONTRAST) ? 1u : 0u;
 }
 
-static const char *resolve_gtk_theme_for_scheme(CdeScheme sc) {
-    const char *override_theme = getenv("CK_CDE_GTK_THEME_BASE");
-    if (override_theme && override_theme[0]) {
-        if (sc == CDE_SCHEME_DARK) {
-            static char dark_buf[128];
-            snprintf(dark_buf, sizeof(dark_buf), "%s-dark", override_theme);
-            return dark_buf;
+/* True when a GTK 3 theme called `name` is installed in one of the
+ * directories GTK searches: $XDG_DATA_HOME/themes, ~/.themes and each
+ * $XDG_DATA_DIRS/themes. */
+static bool gtk_theme_installed(const char *name) {
+    char path[PATH_MAX];
+    const char *home = getenv("HOME");
+    const char *data_home = getenv("XDG_DATA_HOME");
+    if (data_home && data_home[0]) {
+        snprintf(path, sizeof(path), "%s/themes/%s/gtk-3.0", data_home, name);
+        if (access(path, F_OK) == 0) return true;
+    } else if (home && home[0]) {
+        snprintf(path, sizeof(path), "%s/.local/share/themes/%s/gtk-3.0", home, name);
+        if (access(path, F_OK) == 0) return true;
+    }
+    if (home && home[0]) {
+        snprintf(path, sizeof(path), "%s/.themes/%s/gtk-3.0", home, name);
+        if (access(path, F_OK) == 0) return true;
+    }
+    const char *dirs = getenv("XDG_DATA_DIRS");
+    if (!dirs || !dirs[0]) dirs = "/usr/local/share:/usr/share";
+    const char *p = dirs;
+    while (*p) {
+        const char *end = strchr(p, ':');
+        size_t len = end ? (size_t)(end - p) : strlen(p);
+        if (len > 0 && len < sizeof(path) - 64) {
+            snprintf(path, sizeof(path), "%.*s/themes/%s/gtk-3.0", (int)len, p, name);
+            if (access(path, F_OK) == 0) return true;
         }
-        if (sc == CDE_SCHEME_HIGH_CONTRAST) return "HighContrast";
-        return override_theme;
+        if (!end) break;
+        p = end + 1;
     }
-    if (sc == CDE_SCHEME_HIGH_CONTRAST) {
-        return "HighContrast";
+    return false;
+}
+
+#define CDE_ADWAITA_DARK_WRAPPER "CDE-Adwaita-dark"
+#define CDE_ADWAITA_LIGHT_WRAPPER "CDE-Adwaita-light"
+#define GTK3_ADWAITA_RESOURCE "resource:///org/gtk/libgtk/theme/Adwaita/"
+
+static void mkdir_p(const char *dir);
+
+/* Write $XDG_DATA_HOME/themes/<name>/gtk-3.0/gtk.css importing one of GTK 3's
+ * built-in Adwaita stylesheets.  The theme has no gtk-dark.css, so GTK 3 uses
+ * gtk.css whatever gtk-application-prefer-dark-theme says.  Returns false when
+ * it cannot be written. */
+static bool ensure_adwaita_wrapper(const char *name, const char *stylesheet) {
+    char css[256];
+    snprintf(css, sizeof(css),
+             "/* Written by cde-color-sync: GTK 3's built-in %s. */\n"
+             "@import url(\"" GTK3_ADWAITA_RESOURCE "%s\");\n", stylesheet, stylesheet);
+    size_t css_len = strlen(css);
+    char dir[PATH_MAX], path[PATH_MAX], tmp[PATH_MAX];
+    const char *data_home = getenv("XDG_DATA_HOME");
+    const char *home = getenv("HOME");
+    if (data_home && data_home[0]) {
+        snprintf(dir, sizeof(dir), "%s/themes/%s/gtk-3.0", data_home, name);
+    } else if (home && home[0]) {
+        snprintf(dir, sizeof(dir), "%s/.local/share/themes/%s/gtk-3.0", home, name);
+    } else {
+        return false;
     }
-    if (sc == CDE_SCHEME_DARK) {
-        if (access("/usr/share/themes/Yaru-dark", F_OK) == 0) return "Yaru-dark";
-        return "Adwaita-dark";
+    snprintf(path, sizeof(path), "%s/gtk.css", dir);
+    FILE *in = fopen(path, "r");
+    if (in) {
+        char buf[sizeof(css) + 16];
+        size_t n = fread(buf, 1, sizeof(buf), in);
+        fclose(in);
+        if (n == css_len && memcmp(buf, css, n) == 0) return true;
     }
-    if (access("/usr/share/themes/Yaru", F_OK) == 0) return "Yaru";
-    return "Adwaita";
+    mkdir_p(dir);
+    snprintf(tmp, sizeof(tmp), "%s/.gtk.css.%d.tmp", dir, (int)getpid());
+    FILE *out = fopen(tmp, "w");
+    if (!out) return false;
+    bool ok = fputs(css, out) >= 0;
+    ok = (fclose(out) == 0) && ok;
+    if (!ok || rename(tmp, path) != 0) {
+        unlink(tmp);
+        return false;
+    }
+    return true;
+}
+
+/* Theme name for the scheme.  A running GTK 3 application reloads its theme
+ * only when the theme name changes, and it does not take
+ * gtk-application-prefer-dark-theme from XSETTINGS: it keeps the value it read
+ * at startup.  Plain "Adwaita" therefore stays dark in an application started
+ * in the dark scheme, and GTK 3 has no built-in "Adwaita-dark".  For Adwaita
+ * both schemes use a name that fixes the variant: "Adwaita-dark" when that
+ * theme is installed, otherwise the CDE-Adwaita-dark / CDE-Adwaita-light
+ * wrappers.  Other bases use "<base>-dark" when installed, else the base. */
+static const char *resolve_gtk_theme_for_scheme(CdeScheme sc) {
+    static char dark_buf[128];
+    const char *override_theme = getenv("CK_CDE_GTK_THEME_BASE");
+    const char *base;
+    if (sc == CDE_SCHEME_HIGH_CONTRAST) return "HighContrast";
+    if (override_theme && override_theme[0]) {
+        base = override_theme;
+    } else if (gtk_theme_installed("Yaru")) {
+        base = "Yaru";
+    } else {
+        base = "Adwaita";
+    }
+    bool adwaita = strcmp(base, "Adwaita") == 0;
+    if (sc != CDE_SCHEME_DARK) {
+        if (adwaita && ensure_adwaita_wrapper(CDE_ADWAITA_LIGHT_WRAPPER, "gtk-contained.css")) {
+            return CDE_ADWAITA_LIGHT_WRAPPER;
+        }
+        return base;
+    }
+    snprintf(dark_buf, sizeof(dark_buf), "%s-dark", base);
+    if (gtk_theme_installed(dark_buf)) return dark_buf;
+    if (adwaita && ensure_adwaita_wrapper(CDE_ADWAITA_DARK_WRAPPER, "gtk-contained-dark.css")) {
+        return CDE_ADWAITA_DARK_WRAPPER;
+    }
+    return base;
+}
+
+/* GTK 4 does not read gtk-3.0 theme directories: give it "Adwaita" for the
+ * GTK 3-only wrappers and let gtk-application-prefer-dark-theme pick the
+ * variant. */
+static const char *gtk4_theme_name(const char *gtk3_theme) {
+    if (strcmp(gtk3_theme, CDE_ADWAITA_DARK_WRAPPER) == 0 ||
+        strcmp(gtk3_theme, CDE_ADWAITA_LIGHT_WRAPPER) == 0) {
+        return "Adwaita";
+    }
+    return gtk3_theme;
 }
 
 static void mkdir_p(const char *dir) {
@@ -459,7 +564,7 @@ static void daemon_set_scheme(DaemonCtx *ctx, CdeScheme sc, bool broadcast_signa
     ctx->scheme = sc;
     snprintf(ctx->gtk_theme, sizeof(ctx->gtk_theme), "%s", resolve_gtk_theme_for_scheme(sc));
     update_gtk_settings_ini("gtk-3.0", sc, ctx->gtk_theme);
-    update_gtk_settings_ini("gtk-4.0", sc, ctx->gtk_theme);
+    update_gtk_settings_ini("gtk-4.0", sc, gtk4_theme_name(ctx->gtk_theme));
     apply_gsettings(sc, ctx->gtk_theme);
 
     if (!ctx->xso.dpy && getenv("DISPLAY")) {
@@ -751,7 +856,7 @@ int main(int argc, char **argv) {
         CdeScheme sc = parse_scheme(argv[2]);
         const char *gtk_theme = resolve_gtk_theme_for_scheme(sc);
         update_gtk_settings_ini("gtk-3.0", sc, gtk_theme);
-        update_gtk_settings_ini("gtk-4.0", sc, gtk_theme);
+        update_gtk_settings_ini("gtk-4.0", sc, gtk4_theme_name(gtk_theme));
         apply_gsettings(sc, gtk_theme);
 
         if (!send_scheme_to_daemon(argv[0], argv[2])) {

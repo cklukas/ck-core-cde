@@ -1,4 +1,15 @@
 2026-12-02
+- Fix GTK 3 applications not following the dark scheme on systems without an
+  installed `Adwaita-dark` theme (Debian without `gnome-themes-extra`):
+  `cde-color-sync` published `Adwaita-dark`, which GTK 3 does not have built
+  in, so new windows stayed light, and a running application switched the
+  wrong way because it keeps the prefer-dark value read at start. For Adwaita
+  both schemes now use a name that fixes the variant: `Adwaita-dark` when
+  installed, otherwise `CDE-Adwaita-dark` / `CDE-Adwaita-light` wrapper themes
+  written to `~/.local/share/themes`; GTK 4 gets `Adwaita`
+  (`programs/dtwm/cde_color_sync.c`, `docs/improvements/wayland.md`).
+  New `programs/dtwm/tests/check-color-sync-theme.py` covers the theme choice
+  in `make check`, and `check-dtwm-wayland-wp13.py` expects the same rule.
 - Record live `ckdev` checks in `planning/GAPS.md`: `dtprintinfo` lists a
   driverless IPP Everywhere queue from a user-mode `cupsd`, shows a held job
   and cancels it through libcups; `ck-tasks` process and `systemd` actions and
