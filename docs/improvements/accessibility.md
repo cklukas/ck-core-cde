@@ -1,6 +1,6 @@
 ---
 title: Desktop and toolkit accessibility
-description: Keyboard Accessibility (AccessX), Visual Bell, Reduced Motion, cursor-tracking Screen Magnification, and opt-in Motif AT-SPI2 screen-reader integration across CDE Wayland and X11.
+description: Keyboard Accessibility (AccessX), Visual Bell, Reduced Motion, cursor-tracking Screen Magnification, and Motif AT-SPI2 screen-reader integration that follows the system screen-reader setting across CDE Wayland and X11.
 ---
 
 # Desktop and toolkit accessibility
@@ -20,7 +20,7 @@ Opening **Accessibility** in `dtstyle` (or running `dtstyle -accessibility` / `d
 | **Visual Alerts & Motion** | Visual Bell (*Off*, *Flash Active Window*, *Flash Screen*) | `visual_bell=off\|window\|screen` | Flashes a `120 ms` high-contrast overlay across the focused window frame or active output whenever an X11 `XkbBell` / `XBell`, Wayland `xdg_system_bell_v1.ring`, or `_DT_WM_REQUEST` `f.visual_bell` occurs. |
 | **Visual Alerts & Motion** | Reduced Motion | `reduced_motion=0\|1` | Disables wireframe zoom animations during window minimize and restore in both `dtwm-wayland` and X11 `dtwm`. |
 | **Screen Magnifier** | Enable Full-Screen Magnifier & Zoom (`125%`–`400%`) | `magnifier=0\|1`, `zoom_pct=200` | Enables proportional cursor-aligned full-screen magnification in `25%` increments (`Super` or `Ctrl+Alt` + `=`/`+`, `-`, `0`, and `Scroll` on Wayland; `Super` + `=`/`-`/`0` on X11). |
-| **Screen Reader** | Motif AT-SPI2 Bridge (`XM_ACCESSIBILITY=1`) | `atspi_bridge=0\|1` | Exports `XM_ACCESSIBILITY=1` at session login (`Xsession.wayland` and `dtsession`), updates `*enableAccessibility` in `RESOURCE_MANAGER`, and synchronizes `dbus-update-activation-environment` and `org.a11y.Status.IsEnabled`. |
+| **Screen Reader & Assistive Technology** | Make desktop applications readable by screen readers (AT-SPI2) | `atspi_bridge=0\|1` | Clicking **OK** or **Apply** updates `*enableAccessibility` in `RESOURCE_MANAGER`, `dbus-update-activation-environment` and `org.a11y.Status.IsEnabled` for applications started afterwards; the session exports `XM_ACCESSIBILITY=1` at the next login. The bridge is also turned on at login whenever the system screen reader is enabled (see below). |
 
 ## Dual-backend implementation
 
@@ -40,8 +40,29 @@ sticky=<0|1> latched=<mask> locked=<mask> slow=<0|1> slow_ms=<int> bounce=<0|1> 
 
 ## Motif AT-SPI2 auto-bridge (`XM_ACCESSIBILITY=1`)
 
+### When the bridge is on
+
+The session hook `/usr/dt/config/Xsession.d/0070.dtdesktopenv`, sourced by the
+X11 `Xsession` and by `Xsession.wayland`, decides at login:
+
+| Situation | Motif bridge |
+| --- | --- |
+| `XM_ACCESSIBILITY` already set in the environment (for example in `~/.dtprofile`) | That value is kept. |
+| Style Manager saved `atspi_bridge=1` | On. |
+| The system screen reader is enabled (`gsettings get org.gnome.desktop.a11y.applications screen-reader-enabled` is `true`, the setting Orca and GNOME use) | On, even if Style Manager saved the box unchecked. A screen reader cannot read Motif applications without the bridge. |
+| Otherwise | Off. |
+
+`NO_AT_BRIDGE=1` keeps Motif applications out of the accessibility tree in every
+case. A screen reader that is first enabled during a session reaches Motif
+applications after the next login, or immediately after checking the box in
+Style Manager for applications started afterwards.
+
+### How it works
+
 When built against CK Core Motif ABI 9 (`--enable-atspi`) and launched with `XM_ACCESSIBILITY=1` (or `*enableAccessibility: True`), unmodified CDE and `ck-core-apps` Motif binaries automatically register one per-`XtAppContext` `org.a11y.atspi` D-Bus tree on `VendorShell` realization without requiring per-application `main()` boilerplate. Custom composite widgets such as `CkTable` (`ck-tasks`) attach semantic `Table`, `Selection`, and `Action` child nodes through `XmAccessibilityGetDefault(widget)`.
 
 ## Automated verification
 
 `cde/programs/dtwm/tests/check-dtwm-wayland-wp20.py` runs headless `dtwm-wayland` and `Xvfb` + X11 `dtwm` sessions in parallel, verifying `/proc/<pid>/maps` `libXm.so.9` provenance, Sticky/Slow/Bounce key filtering into a live Motif `XmTextField`, Visual Bell pixel flashes, `100% → 200% → 100%` magnified pixel bounding-box scaling, and live `org.a11y.atspi` D-Bus inspection and `Action.DoAction(0)` / `Selection.SelectChild(0)` dispatch against `dtstyle` and `ck-tasks`.
+
+`cde/programs/dtlogin/tests/check-desktop-env.py` sources the session hook under `sh`, `ksh`, `dash` and `bash` with `set -eu` and checks the bridge decision table above, including user overrides, a missing `gsettings` schema and an unset `HOME`.

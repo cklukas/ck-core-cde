@@ -599,6 +599,19 @@ synchronization:
   `prefer-light` + `SettingChanged`), X11 `_XSETTINGS_S0` binary
   `_XSETTINGS_SETTINGS` (`Net/ThemeName`), `gsettings`, and
   `~/.config/gtk-{3,4}.0/settings.ini` live.
+  GTK applications and Firefox follow these settings directly. Qt reads them
+  only through a platform theme plugin, and outside GNOME and KDE it otherwise
+  uses its generic theme and stays light. The session hook
+  `/usr/dt/config/Xsession.d/0070.dtdesktopenv` (sourced by both
+  `Xsession.wayland` and the X11 `Xsession`) therefore sets
+  `QT_QPA_PLATFORMTHEME` to the first installed plugin of Qt 6 `gtk3`
+  (`qt6-gtk-platformtheme`, recommended by the package), Qt 6
+  `xdgdesktopportal`, and Qt 5 `gtk3`; the Wayland session also exports it to
+  the D-Bus activation environment. A value the user sets, for example in
+  `~/.dtprofile`, wins.
+  Qt 6 applications then switch with the CDE palette. Qt 5's `gtk3` plugin
+  provides native dialogs and fonts but no dark palette, so Qt 5 applications
+  stay light unless a theme such as `qt5ct` is configured.
 
 ## Native Motif `xdg-desktop-portal-cde` (`FileChooser`, `AppChooser`, `Inhibit`, `Wallpaper`, `GlobalShortcuts`, `Settings`, `RemoteDesktop`, `Print`, `Notification`, `InputCapture` & EIS)
 

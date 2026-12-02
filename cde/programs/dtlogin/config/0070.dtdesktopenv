@@ -1,0 +1,107 @@
+#!/bin/sh
+# ####################################################################
+# File:              0070.dtdesktopenv
+#
+# Default Location:  /usr/dt/config/Xsession.d/
+#
+# Purpose:           Desktop integration environment for CK Core CDE
+#
+# Invoked by:        /usr/dt/bin/Xsession (X11 / XLibre, Xsession.d) and
+#                    /usr/dt/bin/Xsession.wayland (sourced explicitly).
+#
+# This file is sourced, not executed. It is plain POSIX sh that is also
+# valid ksh, and every command is guarded so it is safe under "set -eu".
+#
+# 1. Qt applications follow the CDE colour scheme.
+#    cde-color-sync publishes the Style Manager light/dark choice to GTK
+#    (settings.ini, GSettings, XSETTINGS) and to the XDG Settings portal.
+#    Outside GNOME and KDE, Qt uses its generic platform theme, which reads
+#    neither, so Qt windows stay light. When QT_QPA_PLATFORMTHEME is unset,
+#    select the first installed plugin of:
+#      Qt 6 gtk3, Qt 6 xdgdesktopportal, Qt 5 gtk3.
+#    A value set by the user (for example in ~/.dtprofile) always wins.
+#
+# 2. The Motif accessibility (AT-SPI2) bridge follows the screen reader.
+#    The bridge is enabled (XM_ACCESSIBILITY=1) when either
+#      - Style Manager > Accessibility saved atspi_bridge=1 in
+#        ~/.dt/accessibility.conf, or
+#      - the standard screen-reader setting
+#        (org.gnome.desktop.a11y.applications screen-reader-enabled) is on,
+#        so Orca users get accessible Motif applications at first login.
+#    An XM_ACCESSIBILITY value already in the environment always wins, and
+#    NO_AT_BRIDGE=1 still keeps Motif out of the accessibility tree.
+#
+# Tests override the probed locations with CK_CDE_SYSROOT (prefix for the
+# Qt plugin directories) and CK_CDE_GSETTINGS (gsettings command).
+# ####################################################################
+
+_dtde_root="${CK_CDE_SYSROOT:-}"
+
+_dtde_has_plugin() {
+    # $1 = Qt major (qt5|qt6), $2 = plugin file name
+    for _dtde_d in \
+        "$_dtde_root"/usr/lib/*/"$1"/plugins/platformthemes \
+        "$_dtde_root"/usr/lib64/"$1"/plugins/platformthemes \
+        "$_dtde_root"/usr/lib/"$1"/plugins/platformthemes \
+        "$_dtde_root"/usr/local/lib/"$1"/plugins/platformthemes
+    do
+        if [ -f "$_dtde_d/$2" ]; then
+            unset _dtde_d
+            return 0
+        fi
+    done
+    unset _dtde_d
+    return 1
+}
+
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ]; then
+    _dtde_qt=
+    if _dtde_has_plugin qt6 libqgtk3.so; then
+        _dtde_qt=gtk3
+    elif _dtde_has_plugin qt6 libqxdgdesktopportal.so; then
+        _dtde_qt=xdgdesktopportal
+    elif _dtde_has_plugin qt5 libqgtk3.so; then
+        _dtde_qt=gtk3
+    fi
+    if [ -n "$_dtde_qt" ]; then
+        QT_QPA_PLATFORMTHEME="$_dtde_qt"
+        export QT_QPA_PLATFORMTHEME
+    fi
+    unset _dtde_qt
+fi
+
+if [ -z "${XM_ACCESSIBILITY:-}" ]; then
+    _dtde_a11y=
+    if [ -n "${HOME:-}" ] && [ -r "$HOME/.dt/accessibility.conf" ]; then
+        _dtde_a11y=$(awk -F= '
+            {
+                k = $1; v = $2
+                gsub(/[ \t\r]/, "", k); gsub(/[ \t\r]/, "", v)
+                v = tolower(v)
+            }
+            k == "atspi_bridge" || k == "xm_accessibility" { val = v }
+            END {
+                if (val == "1" || val == "true" || val == "yes" || val == "on") print "1"
+            }' "$HOME/.dt/accessibility.conf" 2>/dev/null) || _dtde_a11y=
+    fi
+    if [ "$_dtde_a11y" != 1 ]; then
+        _dtde_gs="${CK_CDE_GSETTINGS:-gsettings}"
+        if command -v "$_dtde_gs" >/dev/null 2>&1; then
+            _dtde_sr=$("$_dtde_gs" get org.gnome.desktop.a11y.applications \
+                screen-reader-enabled 2>/dev/null) || _dtde_sr=
+            if [ "$_dtde_sr" = true ]; then
+                _dtde_a11y=1
+            fi
+            unset _dtde_sr
+        fi
+        unset _dtde_gs
+    fi
+    if [ "$_dtde_a11y" = 1 ]; then
+        XM_ACCESSIBILITY=1
+        export XM_ACCESSIBILITY
+    fi
+    unset _dtde_a11y
+fi
+
+unset -f _dtde_has_plugin 2>/dev/null || true
+unset _dtde_root

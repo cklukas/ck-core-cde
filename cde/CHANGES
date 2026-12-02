@@ -1,3 +1,32 @@
+2026-12-02
+- Add the session hook `/usr/dt/config/Xsession.d/0070.dtdesktopenv`, sourced
+  by the X11 `Xsession` and by `Xsession.wayland`
+  (`programs/dtlogin/config/0070.dtdesktopenv`, `debian/Xsession.wayland`):
+  - Qt applications now follow the Style Manager dark/light palette. When
+    `QT_QPA_PLATFORMTHEME` is unset, the session selects the first installed
+    Qt 6 `gtk3`, Qt 6 `xdgdesktopportal` or Qt 5 `gtk3` platform theme, so Qt
+    reads the scheme `cde-color-sync` publishes. A user setting wins. The
+    Wayland session (`Xsession.wayland` and `dtsession --wayland`,
+    `programs/dtsession/SmWayland.c`) also exports it to the D-Bus
+    activation environment.
+  - The Motif AT-SPI2 screen-reader bridge now turns on at login whenever the
+    system screen reader is enabled
+    (`org.gnome.desktop.a11y.applications screen-reader-enabled`), as well as
+    when Style Manager saved it on. An explicit `XM_ACCESSIBILITY` value and
+    `NO_AT_BRIDGE=1` still win. This replaces the inline check in
+    `Xsession.wayland`.
+  - New `programs/dtlogin/tests/check-desktop-env.py` sources the hook under
+    `sh`, `ksh`, `dash` and `bash` with `set -eu` and checks plugin selection
+    order, the bridge decision table, user overrides and helper-variable
+    cleanup.
+- Reword the Style Manager **Accessibility** screen-reader option as "Make
+  desktop applications readable by screen readers (AT-SPI2)" and explain that
+  it turns on automatically while the screen reader is enabled and applies
+  to applications started after **OK** or **Apply**
+  (`programs/dtstyle/Accessibility.c`). The Qt platform-theme selection is
+  documented in `docs/improvements/wayland.md` and the screen-reader decision
+  in `docs/improvements/accessibility.md`.
+
 2026-11-29
 - Probe-execute `-fsanitize=address,undefined` with fallback to
   `-fsanitize=undefined` in the remaining 12 Python test harnesses

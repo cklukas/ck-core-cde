@@ -860,9 +860,23 @@ BuildAccessibilityDialog(Widget shell)
     /* 4. Screen Reader Bridge */
     CreateSectionFrame(mainCol, "atspiFrame", "Screen Reader & Assistive Technology", &srRC);
 
-    xms = CMPSTR("Enable Motif AT-SPI2 Screen Reader Bridge (XM_ACCESSIBILITY=1)");
+    xms = CMPSTR("Make desktop applications readable by screen readers (AT-SPI2)");
     g_a11yUI.atspiToggle = XtVaCreateManagedWidget(
         "atspiBridgeToggle", xmToggleButtonWidgetClass, srRC,
+        XmNlabelString, xms,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        NULL);
+    XmStringFree(xms);
+
+    /* The session (0070.dtdesktopenv) also turns the bridge on at login
+     * whenever the system screen-reader setting is on, even if this box
+     * was saved unchecked. */
+    xms = XmStringCreateLtoR(
+        (char *)"Turned on automatically at login while the screen reader (Orca) is enabled.\n"
+                "Applies to applications started after you click OK or Apply.",
+        XmFONTLIST_DEFAULT_TAG);
+    XtVaCreateManagedWidget(
+        "atspiBridgeNote", xmLabelWidgetClass, srRC,
         XmNlabelString, xms,
         XmNalignment, XmALIGNMENT_BEGINNING,
         NULL);

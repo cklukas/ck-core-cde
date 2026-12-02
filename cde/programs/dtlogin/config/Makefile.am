@@ -76,7 +76,9 @@ dist_configs_DATA = Xaccess Xconfig Xfailsafe Xservers
 dist_configs_SCRIPTS = sys.dtprofile Xfailsafe Xreset Xsetup Xstartup
 
 xsessdir=$(CDE_INSTALLATION_TOP)/config/Xsession.d
-dist_xsess_SCRIPTS = 0060.dtsysenv
+# 0070.dtdesktopenv is plain POSIX sh (no cpp pass); Xsession.wayland
+# sources it too.
+dist_xsess_SCRIPTS = 0060.dtsysenv 0070.dtdesktopenv
 
 dist_bin_SCRIPTS = Xsession
 
