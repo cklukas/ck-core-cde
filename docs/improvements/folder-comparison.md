@@ -266,6 +266,29 @@ currently supports at most 2,047 native bytes, including the
 A longer path fails before creating that journal container and does not display
 a truncated location as recovery information.
 
+### Private operation state
+
+Every operation other than Compare first prepares `~/.dtfile-operations`
+through ck-core-fs-lib's prepared journal root (`ckfjr_*`). The library creates
+the directory if needed, checks its ownership, privacy and ancestry, and makes
+it durable on its own worker. It then hands the tree or two-way operation that
+held directory, not a path to reopen. While this runs the status line reads
+**Preparing private operation state...**; after the operation it reads
+**Finalizing private operation state...** until the journal's final flush and
+close have finished.
+
+- `HOME` must be an absolute path. Otherwise the operation is refused before
+  it starts, and Compare remains available.
+- A preparation or finalization problem is shown in the status line and as
+  **Journal message** in Operation diagnostics, next to any operation message.
+  For example, a regular file named `.dtfile-operations` stops the operation
+  before any comparison, and the file is left untouched.
+- If the final journal flush or close fails after files were written, the
+  operation reports **Recovery required** instead of Complete, and later polling
+  never restores Complete.
+- Cancelling or closing waits until both the operation worker and the journal
+  worker have drained; neither is released while native I/O may still run.
+
 ## Native names and cancellation
 
 Folder paths supplied by File Manager, a chooser or a saved profile keep their

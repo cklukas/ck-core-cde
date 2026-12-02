@@ -584,9 +584,14 @@ static void render_diagnostics(SyncWindow *w)
         int pause_pending=0;
         if (w->closing) state=M(313,"Closing - finishing safe cleanup...");
         else if (w->recompare) state=M(260,"Preparing a fresh comparison...");
+        else if (v->journal_active && !v->journal_drained && !v->ready && v->journal_snapshot.state==CKFJR_PREPARING &&
+                 !w->cancel_requested && !v->settling)
+            state=M(283,"Preparing private operation state...");
         else if ((w->cancel_requested || v->settling) && !v->finished && !v->stopped)
             state=M(35,"Cancelling - finishing safe cleanup...");
-        else if (v->snapshot.state>=CKFET_COMPLETE && !v->drained && !v->stopped)
+        else if (v->journal_active && !v->journal_drained && v->journal_snapshot.state==CKFJR_FINISHING)
+            state=M(284,"Finalizing private operation state...");
+        else if (v->snapshot.state>=CKFET_COMPLETE && !v->finished && !v->stopped)
             state=M(257,"Finalizing the operation and releasing native resources...");
         else pause_pending=v->snapshot.state<CKFET_COMPLETE && v->snapshot.pause_requested && !v->snapshot.paused;
         char shown_state[1024];
@@ -600,6 +605,7 @@ static void render_diagnostics(SyncWindow *w)
         }
         if (v->snapshot.recovery_required) detail_line(text,sizeof(text),M(242,"Recovery required"),M(248,"Yes"));
         if (v->error[0]) detail_line(text,sizeof(text),M(321,"Operation message"),v->error);
+        if (v->journal_error[0]) detail_line(text,sizeof(text),M(334,"Journal message"),v->journal_error);
         if (v->journal[0]) {
             char journal[SYNC_DISPLAY_PATH*4+1]; journal_text(v,journal);
             detail_line(text,sizeof(text),M(14,"Journal directory"),journal);
@@ -1251,25 +1257,35 @@ static void tick(XtPointer data,XtIntervalId *id)
             render_rows(w); render_rules(w); w->rendered_sequence=v->snapshot.sequence; w->rendered_offset=v->offset;
             w->rendered_names_valid=v->names_valid; w->have_rendered=1;
         }
-        char text[1024],backend_error[1024]={0};
-        if (v->error[0])
+        /* Tree and journal-root diagnostics stay visible while cleanup drains;
+         * waiting for native I/O is not evidence of success. */
+        char text[2048],backend_error[1600]={0},error_text[1100];
+        snprintf(error_text,sizeof(error_text),"%s%s%s",v->error,
+            v->error[0] && v->journal_error[0]?"\n":"",v->journal_error);
+        if (error_text[0])
             snprintf(backend_error,sizeof(backend_error),"%s\n%s",
-                M(319,"Operation needs attention. Open Operation diagnostics."),v->error);
+                M(319,"Operation needs attention. Open Operation diagnostics."),error_text);
         const char *recovery=v->snapshot.recovery_required?M(242,"Recovery required"):"";
         if (w->closing)
             snprintf(text,sizeof(text),"%s%s%s",M(313,"Closing - finishing safe cleanup..."),*recovery?"\n":"",recovery);
+        else if (v->journal_active && !v->journal_drained && !v->ready && v->journal_snapshot.state==CKFJR_PREPARING &&
+                 !w->cancel_requested && !v->settling)
+            snprintf(text,sizeof(text),"%s",M(283,"Preparing private operation state..."));
         else if ((w->cancel_requested || v->settling) && active)
-            snprintf(text,sizeof(text),"%s%s%s",M(35,"Cancelling - finishing safe cleanup..."),*recovery?"\n":"",recovery);
-        else if (v->snapshot.state>=CKFET_COMPLETE && !v->drained && !v->stopped)
+            snprintf(text,sizeof(text),"%s%s%s%s%s",M(35,"Cancelling - finishing safe cleanup..."),*recovery?"\n":"",recovery,
+                error_text[0]?"\n":"",error_text);
+        else if (v->journal_active && !v->journal_drained && v->journal_snapshot.state==CKFJR_FINISHING)
+            snprintf(text,sizeof(text),"%s%s%s",M(284,"Finalizing private operation state..."),*recovery?"\n":"",recovery);
+        else if (v->snapshot.state>=CKFET_COMPLETE && !v->finished && !v->stopped)
             snprintf(text,sizeof(text),"%s%s%s",M(257,"Finalizing the operation and releasing native resources..."),*recovery?"\n":"",recovery);
-        else if (*recovery) snprintf(text,sizeof(text),"%s%s%s",recovery,v->error[0]?"\n":"",v->error);
-        else if (v->error[0] && (!awaiting || !coherent)) snprintf(text,sizeof(text),"%s",backend_error);
+        else if (*recovery) snprintf(text,sizeof(text),"%s%s%s",recovery,error_text[0]?"\n":"",error_text);
+        else if (error_text[0] && (!awaiting || !coherent)) snprintf(text,sizeof(text),"%s",backend_error);
         /* Local command feedback belongs to this coherent review generation.
          * It may replace an older command rejection, never recovery or drain. */
         else if (w->command_notice[0] && command_notice_ready(w))
             snprintf(text,sizeof(text),"%s",w->command_notice);
         else if (w->setup_dirty && awaiting) snprintf(text,sizeof(text),"%s",M(261,"Folder options changed. Compare again before reviewing or applying changes."));
-        else if (v->error[0]) snprintf(text,sizeof(text),"%s",backend_error);
+        else if (error_text[0]) snprintf(text,sizeof(text),"%s",backend_error);
         else if (w->dirty && awaiting) snprintf(text,sizeof(text),"%s",M(221,"Not reviewed"));
         else snprintf(text,sizeof(text),"%s%s\n%" PRIu64 " %s, %" PRIu64 " %s, %" PRIu64 " %s; %" PRIu64 "/%" PRIu64 " %s%s",
             v->snapshot.paused?M(38,"Paused"):state_label(v->snapshot.state),

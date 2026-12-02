@@ -7,6 +7,19 @@
   real `libck-core-fs-lib.so.0.5` file set, declares LGPL-2.0-or-later, and
   `x11/ck-core-cde` depends on that library name instead of the old
   `libck_file_engine.so`.
+- dtfile_sync: private operation state is acquired only through
+  ck-core-fs-lib's prepared journal root; the helper no longer pre-creates
+  `~/.dtfile-operations` by path. The status line shows preparation and
+  finalization; journal errors appear in the status line and as **Journal
+  message** in Operation diagnostics. A failed final journal flush or close
+  reports Recovery required instead of Complete. One-way and two-way workers
+  wait for both native workers to drain before releasing them, replacing a
+  15-second limit. A relative or oversized `HOME` is refused before an
+  operation starts, and the worker requires runtime ABI 0.5. `tests/check-sync-controller.py` covers delayed drain and
+  close errors, cancellation during preparation, admission errors and
+  allocation failure; the new `tests/check-sync-journal-root.py` checks the
+  installed 0.5 journal-root C ABI contract (18 cases) under `make check`
+  (`programs/dtfile`, `docs/improvements/folder-comparison.md`).
 - dtfile_sync: **Browse source...** and **Browse destination...** open a
   picker titled for their field, start at that field's current absolute folder
   (including native names retained from File Manager or a profile) and keep it

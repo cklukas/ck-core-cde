@@ -24,6 +24,7 @@ EXTRA_DIST = tests/check-trash-writer.py tests/check-trash-metadata.py \
              tests/directory-control-packets.c \
              tests/check-file-dialog-safety.py tests/file-dialog-safety.c \
              tests/check-sync-controller.py tests/sync-controller.c \
+             tests/check-sync-journal-root.py tests/sync-journal-root.c \
              tests/check-sync-retry-ui.py tests/check-sync-mirror-twoway.py SyncFeature.h.in \
              tests/check-stop-signal.py tests/check-stop-signal.c \
              tests/check-access-ids.py tests/check-access-ids.c \
@@ -86,6 +87,7 @@ check-local:
 		--work-dir "$(abs_builddir)/process-lifecycle-check"
 if HAVE_CK_CORE_FS
 	CC="$(CC)" PKG_CONFIG="$(PKG_CONFIG)" python3 $(srcdir)/tests/check-sync-controller.py
+	CC="$(CC)" PKG_CONFIG="$(PKG_CONFIG)" python3 $(srcdir)/tests/check-sync-journal-root.py
 	CC="$(CC)" PKG_CONFIG="$(PKG_CONFIG)" python3 $(srcdir)/tests/check-remote-mounts-and-search.py
 endif
 

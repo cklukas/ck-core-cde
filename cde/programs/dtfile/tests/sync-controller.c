@@ -11,10 +11,60 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdatomic.h>
+#include <errno.h>
 
 #ifdef DTFILE_SYNC_WRAP_NAMES
 static atomic_int fail_proposed_name;
 static atomic_int fail_rule_counts;
+static atomic_int hold_root_preparation, hold_root_drain, report_root_close_error, report_cancel_diagnostic;
+static atomic_int report_root_admission_error;
+static atomic_int fail_worker_view;
+void *__real_calloc(size_t,size_t);
+void *__wrap_calloc(size_t count,size_t size)
+{
+    if (count==1 && size==sizeof(SyncView) && atomic_load(&fail_worker_view)) return nullptr;
+    return __real_calloc(count,size);
+}
+ckfe_api_status __real_ckfjr_start_v1(const ckfjr_options_v1 *,ckfjr_root **);
+ckfe_api_status __wrap_ckfjr_start_v1(const ckfjr_options_v1 *options,ckfjr_root **out)
+{
+    int rejected=atomic_load(&report_root_admission_error);
+    if (rejected) { if (out) *out=nullptr; return (ckfe_api_status)rejected; }
+    return __real_ckfjr_start_v1(options,out);
+}
+ckfe_api_status __real_ckfjr_poll_v1(const ckfjr_root *,ckfjr_snapshot_v1 *);
+ckfe_api_status __wrap_ckfjr_poll_v1(const ckfjr_root *root,ckfjr_snapshot_v1 *snapshot)
+{
+    ckfe_api_status api=__real_ckfjr_poll_v1(root,snapshot);
+    if (api!=CKFE_API_OK) return api;
+    /* Keep the real provider, worker and native effects. Only delay the
+     * transport of READY/drain, or deliver a final failure fact, to test how
+     * the consumer handles it. This is not a fake backend. */
+    if (snapshot->state==CKFJR_READY && atomic_load(&hold_root_preparation))
+        snapshot->state=CKFJR_PREPARING;
+    int cancelled=atomic_load(&report_cancel_diagnostic);
+    if (cancelled && (snapshot->state==CKFJR_COMPLETE || snapshot->state==CKFJR_CANCELLED)) {
+        snapshot->state=CKFJR_CANCELLED; snapshot->recovery_required=0;
+        snapshot->failure_state=cancelled==1 ? CKFE_OBSERVATION_CHANGED : CKFE_OBSERVATION_FAILED;
+        snapshot->failure_domain=cancelled==1 ? CKFE_ERROR_ADAPTER : cancelled==2 ? CKFE_ERROR_POSIX : CKFE_ERROR_NONE;
+        snapshot->failure_code=cancelled==1 ? CKFE_ADAPTER_INTERRUPTED_READ : EIO;
+        snprintf(snapshot->failure_operation,sizeof(snapshot->failure_operation),"Reported preparation cancellation%s",cancelled==1 ? "" : " with I/O failure");
+    }
+    if (snapshot->state==CKFJR_COMPLETE && atomic_load(&report_root_close_error)) {
+        snapshot->state=CKFJR_FAILED; snapshot->failure_state=CKFE_OBSERVATION_FAILED;
+        snapshot->failure_domain=CKFE_ERROR_POSIX; snapshot->failure_code=EIO;
+        snapshot->recovery_required=1;
+        snprintf(snapshot->failure_operation,sizeof(snapshot->failure_operation),"Reported journal close failure");
+    }
+    return api;
+}
+ckfe_api_status __real_ckfjr_worker_drained_v1(const ckfjr_root *,uint32_t *);
+ckfe_api_status __wrap_ckfjr_worker_drained_v1(const ckfjr_root *root,uint32_t *drained)
+{
+    ckfe_api_status api=__real_ckfjr_worker_drained_v1(root,drained);
+    if (api==CKFE_API_OK && atomic_load(&hold_root_drain)) *drained=0;
+    return api;
+}
 ckfe_api_status __real_ckfet_rule_counts_get_v1(const ckfet_job *,uint64_t,ckfet_rule_counts_v1 *);
 ckfe_api_status __wrap_ckfet_rule_counts_get_v1(const ckfet_job *job,uint64_t index,ckfet_rule_counts_v1 *out)
 {
@@ -56,7 +106,7 @@ static void stop_job(SyncJob *job,SyncView *view)
     SyncJobStop(job);
     for (unsigned i=0;i<3000;++i) {
         read_view(job,view);
-        if (view->stopped) { assert(!view->ready || view->drained); assert(SyncJobDestroy(job)); return; }
+        if (view->stopped) { assert(view->finished && view->drained && view->journal_drained); assert(SyncJobDestroy(job)); return; }
         delay();
     }
     fprintf(stderr,"cancellation did not settle\n"); abort();
@@ -189,7 +239,8 @@ int main(int argc,char **argv)
         view->snapshot.state,(unsigned long long)view->snapshot.completed_items,(unsigned long long)view->snapshot.known_items,
         view->error,view->rows[0].observed.failure_state,
         view->rows[0].observed.failure_domain,(long long)view->rows[0].observed.failure_code);
-    assert(view->finished && view->drained && view->snapshot.state==CKFET_COMPLETE &&
+    assert(view->finished && view->drained && view->journal_active && view->journal_drained &&
+        !view->journal_failed && view->journal_snapshot.state==CKFJR_COMPLETE && view->snapshot.state==CKFET_COMPLETE &&
         view->completed_submission==executed_submission && view->command_accepted && view->snapshot.completed_items==70);
     for (unsigned i=0;i<70;++i) {
         char expected[32]; snprintf(expected,sizeof(expected),"file-%03u",i);
@@ -202,6 +253,100 @@ int main(int argc,char **argv)
     }
     stop_job(job,view); setup.destination=target;
     puts("Ordinary native tree copy: 70 files, content/mode/mtime and worker drain verified"); fflush(stdout);
+#ifdef DTFILE_SYNC_WRAP_NAMES
+    /* A terminal tree does not finish the helper while the journal root has
+     * not drained, and a delayed close error stays visible after paging. */
+    char late[2048];
+    assert(snprintf(late,sizeof(late),"%s/late-close",argv[1])>0 && mkdir(late,0700)==0);
+    setup.destination=late;
+    atomic_store(&hold_root_drain,1); atomic_store(&report_root_close_error,1);
+    job=SyncJobStart(&setup,error,sizeof(error)); assert(job);
+    wait_state(job,view,CKFET_AWAITING_REVIEW); generation=view->snapshot.plan_generation;
+    reviewed=0;
+    while (!(reviewed=SyncJobReview(job,generation,nullptr,0,nullptr,0,0,nullptr,0))) delay();
+    for (unsigned i=0;i<3000;++i) {
+        read_view(job,view);
+        if (view->completed_submission==reviewed && SyncJobViewCoherent(view)) break;
+        delay();
+    }
+    assert(view->command_accepted && view->snapshot.receipt_id);
+    while (!SyncJobExecute(job,generation,view->snapshot.receipt_id)) delay();
+    for (unsigned i=0;i<36000;++i) {
+        read_view(job,view);
+        if (view->drained && view->journal_failed) break;
+        delay();
+    }
+    assert(view->drained && !view->finished && !view->journal_drained && view->journal_failed &&
+        view->snapshot.state==CKFET_NEEDS_RECONCILIATION && view->snapshot.recovery_required &&
+        view->snapshot.completed_items==70 && strstr(view->journal_error,"Reported journal close failure"));
+    uint64_t late_revision=view->revision;
+    while (!SyncJobPage(job,SYNC_PAGE_SIZE)) delay();
+    for (unsigned i=0;i<3000;++i) {
+        read_view(job,view);
+        if (view->revision>late_revision && view->offset==SYNC_PAGE_SIZE) break;
+        delay();
+    }
+    assert(view->offset==SYNC_PAGE_SIZE && view->row_count==6 && view->journal_failed &&
+        strstr(view->journal_error,"Reported journal close failure") && !view->finished);
+    atomic_store(&hold_root_drain,0);
+    for (unsigned i=0;i<3000;++i) { read_view(job,view); if (view->finished) break; delay(); }
+    assert(view->finished && view->journal_drained && view->journal_failed && view->snapshot.state==CKFET_NEEDS_RECONCILIATION);
+    stop_job(job,view); atomic_store(&report_root_close_error,0);
+    /* Closing during preparation waits for the root to drain, never starts an
+     * inventory and never removes possibly created private state. */
+    atomic_store(&hold_root_preparation,1); setup.destination=target;
+    for (int cancellation_case=1;cancellation_case<=3;++cancellation_case) {
+        atomic_store(&report_cancel_diagnostic,cancellation_case);
+        job=SyncJobStart(&setup,error,sizeof(error)); assert(job);
+        for (unsigned i=0;i<3000;++i) {
+            read_view(job,view);
+            if (view->journal_active && !view->journal_drained && view->journal_snapshot.state==CKFJR_PREPARING) break;
+            delay();
+        }
+        assert(view->journal_active && !view->ready && !view->journal_drained);
+        stop_job(job,view);
+        assert(view->journal_drained && view->drained && !view->ready);
+        if (cancellation_case==1)
+            assert(view->snapshot.state==CKFET_CANCELLED && !view->journal_failed);
+        else
+            assert(view->snapshot.state==CKFET_FAILED && view->journal_failed && strstr(view->journal_error,"I/O failure"));
+    }
+    atomic_store(&report_cancel_diagnostic,0); atomic_store(&hold_root_preparation,0);
+    puts("Prepared journal root: delayed drain/error retention, terminal paging and cancellation during preparation passed");
+    /* Reported pre-worker admission errors need a retry, not invented recovery.
+     * Out-of-memory and exceptions stay conservative. The wrapper never passes
+     * these reported failures to the provider. */
+    char admission[2048],private_state[2100];
+    assert(snprintf(admission,sizeof(admission),"%s/admission-home",argv[1])>0 && mkdir(admission,0700)==0);
+    assert(snprintf(private_state,sizeof(private_state),"%s/.dtfile-operations",admission)>0);
+    assert(setenv("HOME",admission,1)==0);
+    const ckfe_api_status admission_errors[]={CKFE_API_BUSY,CKFE_API_OUT_OF_MEMORY,CKFE_API_INVALID_ARGUMENT,CKFE_API_EXCEPTION};
+    for (unsigned i=0;i<sizeof(admission_errors)/sizeof(admission_errors[0]);++i) {
+        atomic_store(&report_root_admission_error,admission_errors[i]);
+        job=SyncJobStart(&setup,error,sizeof(error)); assert(job);
+        for (unsigned j=0;j<3000;++j) { read_view(job,view); if (view->stopped) break; delay(); }
+        assert(view->stopped && view->finished && view->drained && view->journal_drained && !view->ready &&
+            view->journal_failed && view->journal_api==admission_errors[i]);
+        if (admission_errors[i]==CKFE_API_OUT_OF_MEMORY || admission_errors[i]==CKFE_API_EXCEPTION)
+            assert(view->snapshot.state==CKFET_NEEDS_RECONCILIATION && view->snapshot.recovery_required && view->journal_recovery_required);
+        else
+            assert(view->snapshot.state==CKFET_FAILED && !view->snapshot.recovery_required && !view->journal_recovery_required);
+        assert(access(private_state,F_OK)!=0 && errno==ENOENT && SyncJobDestroy(job));
+    }
+    atomic_store(&report_root_admission_error,0);
+    assert(setenv("HOME",argv[1],1)==0);
+    puts("Journal root admission: Busy/invalid need a retry; out-of-memory/exception keep recovery evidence; no private state created");
+    /* A failed frontend allocation precedes all backend I/O and still reports
+     * a stopped, finished and drained terminal view. */
+    atomic_store(&fail_worker_view,1);
+    job=SyncJobStart(&setup,error,sizeof(error)); assert(job);
+    for (unsigned i=0;i<3000;++i) { read_view(job,view); if (view->stopped) break; delay(); }
+    assert(view->stopped && view->finished && view->drained && view->journal_drained &&
+        view->snapshot.state==CKFET_FAILED && view->api==CKFE_API_OUT_OF_MEMORY &&
+        !view->ready && !view->journal_active && view->error[0] && SyncJobDestroy(job));
+    atomic_store(&fail_worker_view,0);
+    puts("Frontend allocation failure: failed, finished and stopped with no native worker"); fflush(stdout);
+#endif
     /* Execute Synchronize one way (CKFSP_SYNC) with existing regular-file conflict
      * resolved via CKFET_USE_SOURCE and target version retention enabled. */
     char sync_src[2048], sync_dst[2048];
@@ -363,7 +508,8 @@ int main(int argc,char **argv)
     executed_submission=0;
     while (!(executed_submission=SyncJobExecute(job,generation,view->snapshot.receipt_id))) delay();
     for (unsigned i=0;i<36000;++i) { read_view(job,view); if (view->finished) break; delay(); }
-    assert(view->finished && view->drained && view->snapshot.state==CKFET_COMPLETE && view->two_way_generation==2);
+    assert(view->finished && view->drained && view->snapshot.state==CKFET_COMPLETE && view->two_way_generation==2 &&
+        view->journal_active && view->journal_drained && !view->journal_failed && view->journal_snapshot.state==CKFJR_COMPLETE);
     stop_job(job,view);
     assert(snprintf(path,sizeof(path),"%s/both.txt",tw_l)>0);
     memset(bytes,0,sizeof(bytes)); in=fopen(path,"r"); assert(in);
@@ -372,8 +518,14 @@ int main(int argc,char **argv)
     puts("Two-way recursive folder sync (first-run guard, bidirectional trees, conflict Keep Right) verified"); fflush(stdout);
     /* Read-only Compare must not demand a resolved mutation choice or a
      * preservation capability merely to review preferences on report rows. */
+    assert(setenv("HOME","relative-home",1)==0);
+    error[0]=0; assert(!SyncJobStart(&setup,error,sizeof(error)) && error[0]);
+    char *oversized_home=malloc(65538); assert(oversized_home);
+    memset(oversized_home,'x',65537); oversized_home[0]='/'; oversized_home[65537]=0;
+    assert(setenv("HOME",oversized_home,1)==0); free(oversized_home);
+    error[0]=0; assert(!SyncJobStart(&setup,error,sizeof(error)) && error[0]);
     assert(unsetenv("HOME")==0);
-    assert(!SyncJobStart(&setup,error,sizeof(error))); /* Copy still needs private state. */
+    error[0]=0; assert(!SyncJobStart(&setup,error,sizeof(error)) && error[0]); /* Copy still needs private state. */
     setup.profile=CKFSP_COMPARE; setup.metadata_scope=CKFE_METADATA_COMPLETE_V1;
     job=SyncJobStart(&setup,error,sizeof(error)); assert(job);
     wait_state(job,view,CKFET_AWAITING_REVIEW);
@@ -390,7 +542,7 @@ int main(int argc,char **argv)
     }
     if (!view->command_accepted) fprintf(stderr,"Compare preference review: %s\n",view->error);
     assert(view->completed_submission==reviewed && view->command_accepted);
-    assert(!view->journal[0]);
+    assert(!view->journal[0] && !view->journal_active && view->journal_drained);
     stop_job(job,view);
     assert(setenv("HOME",argv[1],1)==0);
     /* Bad root opens settle asynchronously and can be safely released. */

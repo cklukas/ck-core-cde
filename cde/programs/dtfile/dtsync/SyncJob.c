@@ -5,7 +5,6 @@
 #define _DARWIN_C_SOURCE 1
 #endif
 #include "SyncJob.h"
-#include "SyncPrivateStorage.h"
 #include <ck_fs_diagnostics.h>
 #include <ck_fs_session.h>
 #include <pthread.h>
@@ -15,7 +14,6 @@
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #include <time.h>
 #include <limits.h>
@@ -77,17 +75,107 @@ static void publish(SyncJob *s, SyncView *v)
     pthread_mutex_unlock(&s->mutex);
 }
 static int terminal(uint32_t state) { return state>=CKFET_COMPLETE; }
-static void failure(SyncView *v, ckfe_api_status api, const ckfe_error *error)
+static void describe_failure(char *text, size_t capacity, ckfe_api_status api, const ckfe_error *error)
 {
-    v->api=api;
     char native[128]="";
     if (error && error->domain==CKFE_ERROR_POSIX && error->code>0 && error->code<=INT_MAX &&
         strerror_r((int)error->code,native,sizeof(native))!=0) native[0]=0;
-    snprintf(v->error,sizeof(v->error),"%s: %s%s%s (state %u, domain %u, code %lld)",
+    snprintf(text,capacity,"%s: %s%s%s (state %u, domain %u, code %lld)",
         ckfe_api_status_name(api),error && error->operation ? error->operation : "operation",
         native[0]?": ":"",native,
         error ? error->state : 0,error ? error->domain : 0,
         (long long)(error ? error->code : 0));
+}
+static void failure(SyncView *v, ckfe_api_status api, const ckfe_error *error)
+{
+    v->api=api;
+    describe_failure(v->error,sizeof(v->error),api,error);
+}
+static void worker_delay(long nanoseconds)
+{
+    struct timespec delay={0,nanoseconds}; nanosleep(&delay,nullptr);
+}
+/* Private journal-root diagnostics never overwrite a tree, command or cache
+ * diagnostic. The first failure is kept even if a later poll succeeds. */
+static void journal_failure(SyncView *v, ckfe_api_status api, const ckfe_error *error, unsigned recovery)
+{
+    if (!v->journal_failed) {
+        v->journal_api=api;
+        describe_failure(v->journal_error,sizeof(v->journal_error),api,error);
+    }
+    v->journal_failed=1;
+    v->journal_recovery_required|=!!recovery;
+}
+static void journal_api_failure(SyncView *v, ckfe_api_status api, char *operation)
+{
+    ckfe_error error={CKFE_OBSERVATION_UNKNOWN,CKFE_ERROR_NONE,0,operation};
+    journal_failure(v,api,&error,1);
+}
+/* A final flush/close failure after a tree ran may leave published data and
+ * recovery evidence: never let a later tree poll restore Complete. */
+static void journal_outcome(SyncView *v, int tree_started)
+{
+    if (!v->journal_failed && !v->journal_recovery_required) return;
+    int recovery=v->snapshot.recovery_required || v->journal_recovery_required || tree_started;
+    v->snapshot.state=recovery ? CKFET_NEEDS_RECONCILIATION : CKFET_FAILED;
+    v->snapshot.recovery_required=!!recovery;
+}
+static void observe_journal(ckfjr_root *root, SyncView *v)
+{
+    if (!root || v->journal_drained) return;
+    ckfjr_snapshot_v1 observed; ckfjr_snapshot_init_v1(&observed);
+    ckfe_api_status api=ckfjr_poll_v1(root,&observed);
+    if (api==CKFE_API_OK) v->journal_snapshot=observed;
+    else journal_api_failure(v,api,"Poll prepared journal root");
+    uint32_t drained=0;
+    api=ckfjr_worker_drained_v1(root,&drained);
+    if (api!=CKFE_API_OK) journal_api_failure(v,api,"Observe journal root drain");
+    else if (drained) {
+        /* Final close/flush facts are only complete after drain; a failed
+         * final read is itself recovery evidence. */
+        api=ckfjr_poll_v1(root,&observed);
+        if (api==CKFE_API_OK) v->journal_snapshot=observed;
+        else journal_api_failure(v,api,"Read final journal root outcome");
+        v->journal_drained=1;
+    }
+    const ckfjr_snapshot_v1 *j=&v->journal_snapshot;
+    /* Cancellation carries a typed diagnostic too; it is not an I/O failure.
+     * An unrelated failure racing with the cancel request is still reported. */
+    int clean_cancel=j->state==CKFJR_CANCELLED && !j->recovery_required &&
+        ((j->failure_domain==CKFE_ERROR_NONE && j->failure_code==0) ||
+         (j->failure_domain==CKFE_ERROR_ADAPTER && j->failure_code==CKFE_ADAPTER_INTERRUPTED_READ &&
+          j->failure_state==CKFE_OBSERVATION_CHANGED));
+    if (j->state==CKFJR_FAILED || j->recovery_required ||
+        ((j->failure_domain!=CKFE_ERROR_NONE || j->failure_code!=0) && !clean_cancel)) {
+        char operation[sizeof(j->failure_operation)+1];
+        memcpy(operation,j->failure_operation,sizeof(j->failure_operation));
+        operation[sizeof(j->failure_operation)]=0;
+        ckfe_error error={(ckfe_observation_state)j->failure_state,(ckfe_error_domain)j->failure_domain,j->failure_code,
+                          operation[0] ? operation : "Prepare/finalize private journal root"};
+        journal_failure(v,CKFE_API_OPERATION_UNAVAILABLE,&error,j->recovery_required);
+    }
+}
+static void finish_journal(ckfjr_root *root, SyncView *v, int *requested, int cancel)
+{
+    if (!root || *requested || v->journal_drained) return;
+    ckfe_api_status api=cancel ? ckfjr_cancel_v1(root) : ckfjr_finish_v1(root);
+    if (api!=CKFE_API_OK) {
+        journal_api_failure(v,api,cancel ? "Cancel journal root preparation" : "Finish private journal root");
+        if (!cancel && ckfjr_cancel_v1(root)==CKFE_API_OK) api=CKFE_API_OK;
+    }
+    if (api==CKFE_API_OK) *requested=1;
+}
+/* Waits for the root worker to drain, publishing progress, then folds its
+ * final outcome into the operation state. Never releases an undrained root. */
+static void settle_journal(SyncJob *s, SyncView *v, ckfjr_root *root, int *requested, int cancel, int tree_started)
+{
+    while (root) {
+        finish_journal(root,v,requested,cancel);
+        observe_journal(root,v);
+        journal_outcome(v,tree_started);
+        if (v->journal_drained) break;
+        v->settling=1; publish(s,v); worker_delay(25000000);
+    }
 }
 /* Escape non-ASCII/control bytes for display only. Native names stay in core. */
 static void append_name(char *out, size_t cap, const unsigned char *p, size_t n)
@@ -224,40 +312,91 @@ static ckfe_api_status open_root(ckfe_engine *engine, const char *path,
     if (api==CKFE_API_OK && !*out) api=CKFE_API_OPERATION_UNAVAILABLE;
     return api;
 }
-static int private_journal(SyncJob *s, SyncView *v, unsigned char id[16])
+static int operation_id(SyncView *v, unsigned char id[16])
 {
-    if (!s->home || s->home[0]!='/') return 0;
-    char journal[sizeof(v->journal)];
-    int length=snprintf(journal,sizeof(journal),"%s/.dtfile-operations",s->home);
-    if (length<0 || (size_t)length>=sizeof(journal)) {
-        v->journal[0]=0;
-        snprintf(v->error,sizeof(v->error),"Operation journal directory path is too long.");
-        return 0;
-    }
-    int random=open("/dev/urandom",O_RDONLY|O_CLOEXEC);
-    if (random<0) return 0;
+    memset(id,0,16);
+    int fd=open("/dev/urandom",O_RDONLY|O_CLOEXEC), code=0;
+    if (fd<0) code=errno;
     size_t got=0;
-    while (got<16) {
-        ssize_t n=read(random,id+got,16-got);
+    while (!code && got<16) {
+        ssize_t n=read(fd,id+got,16-got);
         if (n<0 && errno==EINTR) continue;
-        if (n<=0) break;
+        if (n<=0) { code=n<0 ? errno : EIO; break; }
         got+=(size_t)n;
     }
-    close(random); if (got!=16) return 0;
-    int home=-1;
-    if (SyncStorageOpenHome(s->home,&home,v->error,sizeof(v->error))!=SYNC_STORAGE_OK) return 0;
-    int made=mkdirat(home,".dtfile-operations",0700);
-    if (made<0 && errno!=EEXIST) { close(home); return 0; }
-    int state=openat(home,".dtfile-operations",O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
-    if (state<0) { close(home); return 0; }
-    int safe=SyncStorageCheck(state,SYNC_STORAGE_DIRECTORY,v->error,sizeof(v->error))==SYNC_STORAGE_OK;
-    /* Persist the container itself before any recovery journal relies on it. */
-    if (safe && (fsync(state)!=0 || fsync(home)!=0)) safe=0;
-    if (close(state)!=0) safe=0;
-    if (close(home)!=0) safe=0;
-    if (!safe) return 0;
-    memcpy(v->journal,journal,(size_t)length+1);
-    return 1;
+    if (fd>=0 && close(fd)!=0 && !code) code=errno;
+    unsigned nonzero=0;
+    for (unsigned i=0;i<16;++i) nonzero|=id[i];
+    if (!code && !nonzero) code=EIO;
+    if (!code) return 1;
+    ckfe_error error={CKFE_OBSERVATION_FAILED,CKFE_ERROR_POSIX,code,"Generate nonzero operation ID"};
+    journal_failure(v,CKFE_API_OPERATION_UNAVAILABLE,&error,0);
+    return 0;
+}
+/* The private journal directory ~/.dtfile-operations is acquired only by the
+ * provider's prepared journal root: creation, privacy/ancestry checks and
+ * durability barriers run on its worker against retained native authority.
+ * v->journal is a display hint and is never reopened as a path. */
+static ckfe_api_status begin_journal(SyncJob *s, ckfe_engine *engine, SyncView *v,
+                                     ckfjr_root **root, ckfe_error *error)
+{
+    static const char child[]=".dtfile-operations";
+    int length=snprintf(v->journal,sizeof(v->journal),"%s/%s",s->home,child);
+    if (length<0 || (size_t)length>=sizeof(v->journal)) {
+        /* Refuse before any provider request rather than show a truncated
+         * journal location; nothing is created under such a HOME. */
+        v->journal[0]=0; v->api=CKFE_API_INVALID_ARGUMENT;
+        snprintf(v->error,sizeof(v->error),"Operation journal directory path is too long.");
+        return CKFE_API_INVALID_ARGUMENT;
+    }
+    ckfe_directory *parent=nullptr;
+    ckfe_api_status api=ckfe_directory_open_utf8(engine,s->home,0,&parent,error);
+    if (api==CKFE_API_OK && !parent) api=CKFE_API_OPERATION_UNAVAILABLE;
+    if (api==CKFE_API_OK) {
+        ckfjr_options_v1 options; ckfjr_options_init_v1(&options);
+        options.parent=parent; options.disposition=CKFJR_PROVISION_CHILD; options.max_ancestors=4096;
+        options.child.encoding=CKFJR_POSIX_BYTES;
+        options.child.data=child; options.child.byte_count=sizeof(child)-1;
+        api=ckfjr_start_v1(&options,root);
+        if (api==CKFE_API_OK && !*root) api=CKFE_API_OPERATION_UNAVAILABLE;
+        if (api!=CKFE_API_OK) {
+            /* Busy/invalid are pre-worker admission failures. Out-of-memory or
+             * an exception can follow a stopped post-spawn failure, so a null
+             * owner alone cannot exclude provisioning effects. */
+            int unadmitted=!*root && (api==CKFE_API_BUSY || api==CKFE_API_INVALID_ARGUMENT);
+            ckfe_error rejected={CKFE_OBSERVATION_UNKNOWN,CKFE_ERROR_NONE,0,"Start private journal root preparation"};
+            journal_failure(v,api,&rejected,!unadmitted);
+        }
+    } else journal_failure(v,api,error,0);
+    /* Start retains the parent directory before returning. */
+    ckfe_directory_destroy(parent);
+    v->journal_drained=*root==nullptr;
+    return api;
+}
+/* Returns 1 with a READY root. Otherwise the operation state is terminal and
+ * the caller settles the root before releasing it. */
+static int prepare_journal(SyncJob *s, ckfe_engine *engine, SyncView *v, ckfjr_root **root,
+                           int *requested, ckfe_error *error)
+{
+    v->journal_active=1; publish(s,v);
+    if (begin_journal(s,engine,v,root,error)!=CKFE_API_OK) { v->snapshot.state=CKFET_FAILED; return 0; }
+    for (;;) {
+        int cancelling=atomic_load(&s->stop) || atomic_load(&s->cancel);
+        observe_journal(*root,v);
+        if (!cancelling && !v->journal_failed && v->journal_snapshot.state==CKFJR_READY && !v->journal_drained) return 1;
+        if (cancelling || v->journal_failed || v->journal_snapshot.state==CKFJR_CANCELLED ||
+            v->journal_snapshot.state==CKFJR_FAILED) {
+            finish_journal(*root,v,requested,1);
+            v->settling=1;
+        }
+        if (v->journal_drained) {
+            if (!cancelling && v->journal_snapshot.state!=CKFJR_CANCELLED && !v->journal_failed)
+                journal_api_failure(v,CKFE_API_NOT_READY,"Journal root stopped before tree start");
+            v->snapshot.state=cancelling || v->journal_snapshot.state==CKFJR_CANCELLED ? CKFET_CANCELLED : CKFET_FAILED;
+            return 0;
+        }
+        publish(s,v); worker_delay(20000000);
+    }
 }
 static ckfe_api_status collect_all_deletions(SyncJob *owner, ckfet_job *job, uint64_t generation,
                                              uint64_t **out_ids, uint64_t *out_count)
@@ -512,11 +651,11 @@ static void *worker_two_way(SyncJob *s, SyncView *v)
 {
     ckfe_engine *engine=nullptr;
     ckfjr_root *journal_owner=nullptr;
+    int journal_finish_requested=0;
     ckfss_two_way *tw=nullptr;
     ckfss_two_way_review *active_rev=nullptr;
     ckfe_error error; ckfe_error_init(&error);
     ckfss_error tw_err; memset(&tw_err,0,sizeof(tw_err));
-    unsigned char op_id[16]={0};
 
     v->two_way=1;
     v->snapshot.state=CKFET_INVENTORY;
@@ -524,37 +663,7 @@ static void *worker_two_way(SyncJob *s, SyncView *v)
 
     ckfe_api_status api=ckfe_engine_create(&engine);
     if (api!=CKFE_API_OK || !engine) { v->snapshot.state=CKFET_FAILED; failure(v,api?api:CKFE_API_OPERATION_UNAVAILABLE,&error); goto done; }
-    if (!private_journal(s,v,op_id)) {
-        v->snapshot.state=CKFET_FAILED; v->api=CKFE_API_OPERATION_UNAVAILABLE;
-        if (!v->error[0]) strcpy(v->error,"Cannot open private operation journal directory; check home ownership and permissions");
-        goto done;
-    }
-    ckfe_directory *home_dir=nullptr;
-    api=ckfe_directory_open_utf8(engine,s->home,0,&home_dir,&error);
-    if (api!=CKFE_API_OK || !home_dir) { v->snapshot.state=CKFET_FAILED; failure(v,api?api:CKFE_API_OPERATION_UNAVAILABLE,&error); goto done; }
-    ckfjr_options_v1 prep; ckfjr_options_init_v1(&prep);
-    prep.parent=home_dir;
-    prep.disposition=CKFJR_PROVISION_CHILD;
-    prep.child.encoding=CKFJR_POSIX_BYTES;
-    prep.child.data=".dtfile-operations";
-    prep.child.byte_count=strlen(".dtfile-operations");
-    api=ckfjr_start_v1(&prep,&journal_owner);
-    ckfe_directory_destroy(home_dir);
-    if (api!=CKFE_API_OK || !journal_owner) { v->snapshot.state=CKFET_FAILED; failure(v,api?api:CKFE_API_OPERATION_UNAVAILABLE,&error); goto done; }
-    ckfjr_snapshot_v1 rsnap; ckfjr_snapshot_init_v1(&rsnap);
-    for (;;) {
-        if (atomic_load(&s->stop) || atomic_load(&s->cancel)) { (void)ckfjr_cancel_v1(journal_owner); v->snapshot.state=CKFET_CANCELLED; goto done; }
-        api=ckfjr_poll_v1(journal_owner,&rsnap);
-        if (api!=CKFE_API_OK) { v->snapshot.state=CKFET_FAILED; failure(v,api,&error); goto done; }
-        if (rsnap.state!=CKFJR_PREPARING) break;
-        (void)ckfjr_wait_v1(journal_owner,50);
-    }
-    if (rsnap.state!=CKFJR_READY) {
-        ckfe_error re={rsnap.failure_state,rsnap.failure_domain,rsnap.failure_code,rsnap.failure_operation[0]?rsnap.failure_operation:nullptr};
-        v->snapshot.state=rsnap.state==CKFJR_CANCELLED ? CKFET_CANCELLED : CKFET_FAILED;
-        if (rsnap.state!=CKFJR_CANCELLED) failure(v,CKFE_API_OPERATION_UNAVAILABLE,&re);
-        goto done;
-    }
+    if (!prepare_journal(s,engine,v,&journal_owner,&journal_finish_requested,&error)) goto done;
 
     ckfss_options o; ckfss_options_init(&o);
     o.left=(ckfss_native_path){s->source,strlen(s->source),CKFSS_POSIX_BYTES,0};
@@ -766,16 +875,9 @@ static void *worker_two_way(SyncJob *s, SyncView *v)
                             }
                             ckfss_two_way_review_destroy(active_rev); active_rev=nullptr;
                             ckfss_two_way_destroy(tw); tw=nullptr;
-                            if (journal_owner) {
-                                (void)ckfjr_finish_v1(journal_owner);
-                                for (unsigned ri=0; ri<600; ++ri) {
-                                    uint32_t rdrained=0;
-                                    if (ckfjr_worker_drained_v1(journal_owner,&rdrained)!=CKFE_API_OK || rdrained) break;
-                                    (void)ckfjr_wait_v1(journal_owner,25);
-                                }
-                                ckfjr_release(journal_owner); journal_owner=nullptr;
-                            }
-                            v->drained=1; v->finished=1; ++v->snapshot.sequence;
+                            v->drained=1;
+                            settle_journal(s,v,journal_owner,&journal_finish_requested,0,1);
+                            v->settling=0; v->finished=1; ++v->snapshot.sequence;
                             publish(s,v);
                         } else {
                             v->snapshot.state = info.state==CKFSS_TW_CANCELLED ? CKFET_CANCELLED : CKFET_NEEDS_RECONCILIATION;
@@ -786,16 +888,9 @@ static void *worker_two_way(SyncJob *s, SyncView *v)
                             }
                             ckfss_two_way_review_destroy(active_rev); active_rev=nullptr;
                             ckfss_two_way_destroy(tw); tw=nullptr;
-                            if (journal_owner) {
-                                (void)ckfjr_finish_v1(journal_owner);
-                                for (unsigned ri=0; ri<600; ++ri) {
-                                    uint32_t rdrained=0;
-                                    if (ckfjr_worker_drained_v1(journal_owner,&rdrained)!=CKFE_API_OK || rdrained) break;
-                                    (void)ckfjr_wait_v1(journal_owner,25);
-                                }
-                                ckfjr_release(journal_owner); journal_owner=nullptr;
-                            }
-                            v->drained=1; v->finished=1; ++v->snapshot.sequence;
+                            v->drained=1;
+                            settle_journal(s,v,journal_owner,&journal_finish_requested,0,1);
+                            v->settling=0; v->finished=1; ++v->snapshot.sequence;
                             publish(s,v);
                         }
                     }
@@ -814,34 +909,32 @@ done:
         (void)ckfss_two_way_finish_io(tw,&fin_err);
         ckfss_two_way_destroy(tw);
     }
-    if (journal_owner) {
-        (void)ckfjr_finish_v1(journal_owner);
-        for (unsigned ri=0; ri<600; ++ri) {
-            uint32_t rdrained=0;
-            if (ckfjr_worker_drained_v1(journal_owner,&rdrained)!=CKFE_API_OK || rdrained) break;
-            (void)ckfjr_wait_v1(journal_owner,25);
-        }
-        ckfjr_release(journal_owner);
-    }
+    v->drained=1;
+    settle_journal(s,v,journal_owner,&journal_finish_requested,!v->ready,v->ready);
+    if (journal_owner) ckfjr_release(journal_owner);
     ckfe_engine_destroy(engine); ckfe_error_free(&error);
-    v->drained=1; v->finished=1; v->stopped=1; publish(s,v); free(v); return nullptr;
+    v->finished=1; v->settling=0; v->stopped=1; publish(s,v); free(v); return nullptr;
 }
 
 static void *worker(void *arg)
 {
     SyncJob *s=arg; SyncView *v=calloc(1,sizeof(*v));
     ckfe_engine *engine=nullptr; ckfe_entry *source=nullptr,*destination=nullptr;
-    ckfjr_root *journal_owner=nullptr;
+    ckfjr_root *journal_owner=nullptr; int journal_finish_requested=0;
     ckfet_job *job=nullptr; ckfe_error error; ckfe_error_init(&error);
     if (!v) {
-        pthread_mutex_lock(&s->mutex); s->view.stopped=1; s->view.api=CKFE_API_OUT_OF_MEMORY;
+        pthread_mutex_lock(&s->mutex);
+        s->view.snapshot.state=CKFET_FAILED;
+        s->view.finished=s->view.stopped=s->view.drained=s->view.journal_drained=1;
+        s->view.api=CKFE_API_OUT_OF_MEMORY;
         strcpy(s->view.error,"Cannot allocate operation view"); ++s->view.revision;
         pthread_mutex_unlock(&s->mutex); return nullptr;
     }
-    v->snapshot.state=CKFET_INVENTORY;
-    if (ckfe_abi_version_major()!=0 || ckfe_abi_version_minor()<3) {
+    /* No native worker exists yet: both drain facts start true. */
+    v->snapshot.state=CKFET_INVENTORY; v->drained=v->journal_drained=1;
+    if (ckfe_abi_version_major()!=0 || ckfe_abi_version_minor()<5) {
         v->snapshot.state=CKFET_FAILED; v->api=CKFE_API_OPERATION_UNAVAILABLE;
-        strcpy(v->error,"Installed filesystem library does not provide the required ABI 0.3");
+        strcpy(v->error,"Installed filesystem library does not provide the required ABI 0.5");
         goto done;
     }
     if (s->profile==SYNC_PROFILE_TWO_WAY) return worker_two_way(s,v);
@@ -858,53 +951,15 @@ static void *worker(void *arg)
         CKFE_OWNERSHIP_CURRENT_CALLER : CKFE_OWNERSHIP_ORIGINAL;
     options_v2.base.filters=s->filters; options_v2.base.limits.max_page_rows=SYNC_PAGE_SIZE;
     if (s->profile!=CKFSP_COMPARE) {
-        if (!private_journal(s,v,options_v2.base.operation_id)) {
-            v->snapshot.state=CKFET_FAILED; v->api=CKFE_API_OPERATION_UNAVAILABLE;
-            if (!v->error[0]) strcpy(v->error,"Cannot open private operation journal directory; check home ownership and permissions");
-            goto done;
-        }
-        ckfe_directory *home_dir=nullptr;
-        api=ckfe_directory_open_utf8(engine,s->home,0,&home_dir,&error);
-        if (api!=CKFE_API_OK || !home_dir) {
-            if (api==CKFE_API_OK) api=CKFE_API_OPERATION_UNAVAILABLE;
-            goto failed;
-        }
-        ckfjr_options_v1 prep; ckfjr_options_init_v1(&prep);
-        prep.parent=home_dir;
-        prep.disposition=CKFJR_PROVISION_CHILD;
-        prep.child.encoding=CKFJR_POSIX_BYTES;
-        prep.child.data=".dtfile-operations";
-        prep.child.byte_count=strlen(".dtfile-operations");
-        api=ckfjr_start_v1(&prep,&journal_owner);
-        ckfe_directory_destroy(home_dir);
-        if (api!=CKFE_API_OK || !journal_owner) {
-            if (api==CKFE_API_OK) api=CKFE_API_OPERATION_UNAVAILABLE;
-            goto failed;
-        }
-        ckfjr_snapshot_v1 rsnap; ckfjr_snapshot_init_v1(&rsnap);
-        for (;;) {
-            if (atomic_load(&s->stop) || atomic_load(&s->cancel)) {
-                (void)ckfjr_cancel_v1(journal_owner);
-                goto cancelled;
-            }
-            api=ckfjr_poll_v1(journal_owner,&rsnap);
-            if (api!=CKFE_API_OK) goto failed;
-            if (rsnap.state!=CKFJR_PREPARING) break;
-            (void)ckfjr_wait_v1(journal_owner,50);
-        }
-        if (rsnap.state==CKFJR_CANCELLED) goto cancelled;
-        if (rsnap.state!=CKFJR_READY) {
-            ckfe_error re={rsnap.failure_state,rsnap.failure_domain,rsnap.failure_code,
-                           rsnap.failure_operation[0]?rsnap.failure_operation:nullptr};
-            v->snapshot.state=CKFET_FAILED;
-            failure(v,CKFE_API_OPERATION_UNAVAILABLE,&re);
-            goto done;
-        }
-        options_v2.base.journal_root=(ckfet_native){v->journal,strlen(v->journal),CKFET_POSIX_BYTES,0};
+        if (!operation_id(v,options_v2.base.operation_id)) { v->snapshot.state=CKFET_FAILED; goto done; }
+        if (!prepare_journal(s,engine,v,&journal_owner,&journal_finish_requested,&error)) goto done;
+        /* The journal_root hint stays empty: the provider uses the prepared
+         * capability's own navigation hint and never reopens a path. */
     }
     api=journal_owner
         ? ckfet_start_with_journal_root_v2(source,destination,&options_v2,journal_owner,&job,&error)
         : ckfet_start_v2(source,destination,&options_v2,&job,&error);
+    if (job) v->drained=0; /* A failed admission must still drain a returned owner. */
     if (api==CKFE_API_OK && !job) api=CKFE_API_OPERATION_UNAVAILABLE;
     if (api!=CKFE_API_OK || !job) goto failed;
     v->ready=1;
@@ -922,7 +977,7 @@ static void *worker(void *arg)
         if (command) {
             error_is_cache=0;
             v->api=CKFE_API_OK;
-            if (settling_error && command->kind!=PAGE_COMMAND) v->api=CKFE_API_NOT_READY;
+            if ((settling_error || v->journal_failed || journal_finish_requested) && command->kind!=PAGE_COMMAND) v->api=CKFE_API_NOT_READY;
             else if (command->kind==PAGE_COMMAND) { offset=command->offset; refresh=1; }
             else if (pending) { v->api=CKFE_API_BUSY; strcpy(v->error,"Wait for the previous review command"); }
             else if (command->kind==EXECUTE_COMMAND)
@@ -985,10 +1040,14 @@ static void *worker(void *arg)
             v->cache_valid=0; v->finished=0; v->settling=1; settling_error=1;
             atomic_store(&s->cancel,1); atomic_store(&s->pause,0);
             uint32_t drained=0;
-            if (ckfet_worker_drained_v1(job,&drained)==CKFE_API_OK && drained) v->finished=v->drained=1;
+            if (ckfet_worker_drained_v1(job,&drained)==CKFE_API_OK && drained) v->drained=1;
+            if (v->drained) finish_journal(journal_owner,v,&journal_finish_requested,0);
+            observe_journal(journal_owner,v); journal_outcome(v,1);
+            v->finished=v->drained && v->journal_drained;
+            v->settling=!v->finished;
             publish(s,v);
-            if (v->drained && atomic_load(&s->stop)) break;
-            struct timespec delay={0,100000000}; nanosleep(&delay,nullptr);
+            if (v->finished && atomic_load(&s->stop)) break;
+            worker_delay(100000000);
             continue; /* Never exit a helper while backend writes may continue. */
         }
         v->snapshot=observed_snapshot;
@@ -1040,17 +1099,39 @@ static void *worker(void *arg)
             if (api!=CKFE_API_OK) { failure(v,api,nullptr); v->cache_valid=0; error_is_cache=1; }
         }
         if (v->cache_valid && v->names_valid) last_sequence=v->snapshot.sequence;
-        if (terminal(v->snapshot.state)) {
+        if (terminal(v->snapshot.state) && !v->drained) {
             uint32_t drained=0;
             ckfe_api_status drain_api=ckfet_worker_drained_v1(job,&drained);
-            if (drain_api==CKFE_API_OK) v->drained=!!drained;
-            else { failure(v,drain_api,nullptr); v->settling=1; settling_error=1; }
+            if (drain_api==CKFE_API_OK && drained) {
+                v->drained=1;
+                /* A snapshot taken before drain is not the final-close observation. */
+                ckfet_snapshot_v1 final;
+                drain_api=ckfet_poll_v1(job,&final);
+                if (drain_api==CKFE_API_OK) v->snapshot=final;
+            }
+            if (drain_api!=CKFE_API_OK) { failure(v,drain_api,nullptr); settling_error=1; }
         }
-        v->finished=terminal(v->snapshot.state) && v->drained;
+        /* The tree releases its shared journal capability once drained; only
+         * then can the root close and report its final flush outcome. */
+        if (v->drained) finish_journal(journal_owner,v,&journal_finish_requested,0);
+        observe_journal(journal_owner,v);
+        if (journal_owner && !journal_finish_requested && (v->journal_drained ||
+            v->journal_snapshot.state==CKFJR_FINISHING || v->journal_snapshot.state==CKFJR_COMPLETE ||
+            v->journal_snapshot.state==CKFJR_CANCELLED))
+            journal_api_failure(v,CKFE_API_NOT_READY,"Journal root stopped while the tree still owns it");
+        if (v->journal_failed) {
+            settling_error=1; atomic_store(&s->cancel,1); atomic_store(&s->pause,0);
+        }
+        journal_outcome(v,1);
+        if (settling_error) {
+            v->snapshot.state=CKFET_NEEDS_RECONCILIATION; v->snapshot.recovery_required=1;
+        }
+        v->finished=terminal(v->snapshot.state) && v->drained && v->journal_drained;
+        v->settling=!v->finished && (settling_error || terminal(v->snapshot.state));
         publish(s,v);
         /* Keep terminal jobs queryable until the UI releases the result view. */
         if (v->finished && atomic_load(&s->stop)) break;
-        struct timespec delay={0,100000000}; nanosleep(&delay,nullptr);
+        worker_delay(100000000);
     }
     goto done;
 cancelled:
@@ -1058,26 +1139,34 @@ cancelled:
 failed:
     v->snapshot.state=CKFET_FAILED; failure(v,api,&error);
 done:
-    if (job) {
-        ckfet_request_cancel(job);
-        for (unsigned ji=0; ji<600; ++ji) {
-            uint32_t jdrained=0;
-            if (ckfet_worker_drained_v1(job,&jdrained)!=CKFE_API_OK || jdrained) break;
-            struct timespec jts={0,20000000}; nanosleep(&jts,nullptr);
+    /* Covers admission errors that still returned an owner, cancellation while
+     * preparing, and every early failure. Engine and roots stay alive until
+     * both native workers have actually drained. */
+    for (;;) {
+        if (job && !v->drained) {
+            ckfet_request_cancel(job);
+            uint32_t drained=0;
+            ckfe_api_status drain_api=ckfet_worker_drained_v1(job,&drained);
+            if (drain_api==CKFE_API_OK) v->drained=!!drained;
+            else if (!v->error[0]) failure(v,drain_api,nullptr);
+            ckfet_snapshot_v1 final;
+            ckfe_api_status poll_api=ckfet_poll_v1(job,&final);
+            if (poll_api==CKFE_API_OK && v->snapshot.state!=CKFET_FAILED && v->snapshot.state!=CKFET_NEEDS_RECONCILIATION)
+                v->snapshot=final;
+            else if (poll_api!=CKFE_API_OK && !v->error[0]) failure(v,poll_api,nullptr);
         }
-        ckfet_release(job);
+        if (!job) v->drained=1;
+        if (journal_owner && v->drained) finish_journal(journal_owner,v,&journal_finish_requested,!job);
+        observe_journal(journal_owner,v);
+        journal_outcome(v,job!=nullptr);
+        v->finished=v->drained && v->journal_drained;
+        if (v->finished) break;
+        v->settling=1; publish(s,v); worker_delay(25000000);
     }
-    if (journal_owner) {
-        (void)ckfjr_finish_v1(journal_owner);
-        for (unsigned ri=0; ri<600; ++ri) {
-            uint32_t rdrained=0;
-            if (ckfjr_worker_drained_v1(journal_owner,&rdrained)!=CKFE_API_OK || rdrained) break;
-            (void)ckfjr_wait_v1(journal_owner,25);
-        }
-        ckfjr_release(journal_owner);
-    }
+    if (job) ckfet_release(job);
+    if (journal_owner) ckfjr_release(journal_owner);
     ckfe_entry_destroy(destination); ckfe_entry_destroy(source); ckfe_engine_destroy(engine); ckfe_error_free(&error);
-    v->finished=1; v->stopped=1; publish(s,v); free(v); return nullptr;
+    v->finished=1; v->settling=0; v->stopped=1; publish(s,v); free(v); return nullptr;
 }
 SyncJob *SyncJobStart(const SyncSetup *setup, char *error, size_t capacity)
 {
@@ -1085,9 +1174,15 @@ SyncJob *SyncJobStart(const SyncSetup *setup, char *error, size_t capacity)
         strnlen(setup->source,65537)>65536 || strnlen(setup->destination,65537)>65536) {
         snprintf(error,capacity,"Choose two absolute folder paths"); return nullptr;
     }
-    SyncJob *s=calloc(1,sizeof(*s)); if (!s) return nullptr;
+    const char *home=setup->profile==CKFSP_COMPARE ? nullptr : getenv("HOME");
+    if (setup->profile!=CKFSP_COMPARE && (!home || home[0]!='/' || strnlen(home,65537)>65536)) {
+        snprintf(error,capacity,"Copy, move and synchronization need an absolute HOME directory for private recovery state. Compare only is still available.");
+        return nullptr;
+    }
+    SyncJob *s=calloc(1,sizeof(*s));
+    if (!s) { snprintf(error,capacity,"Cannot allocate filesystem worker"); return nullptr; }
     s->source=strdup(setup->source); s->destination=strdup(setup->destination);
-    const char *home=getenv("HOME"); s->home=home ? strdup(home) : nullptr;
+    s->home=home ? strdup(home) : nullptr;
     s->profile=setup->profile; s->metadata_scope=setup->metadata_scope; s->filters=setup->filters;
     atomic_init(&s->stop,0); atomic_init(&s->cancel,0); atomic_init(&s->pause,0);
     if (!s->source || !s->destination || (!s->home && setup->profile!=CKFSP_COMPARE)) goto fail_alloc;

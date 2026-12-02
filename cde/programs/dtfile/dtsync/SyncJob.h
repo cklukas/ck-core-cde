@@ -2,6 +2,7 @@
 #ifndef DTFILE_SYNC_JOB_H
 #define DTFILE_SYNC_JOB_H
 #include <ck_fs_tree.h>
+#include <ck_fs_journal_root.h>
 #define SYNC_PAGE_SIZE 64
 #define SYNC_MAX_RULES 64
 #define SYNC_DISPLAY_PATH 2048
@@ -16,10 +17,21 @@ typedef struct {
 } SyncRow;
 typedef struct {
     ckfet_snapshot_v1 snapshot;
+    /* Private journal-root preparation/finalization, independent of the tree.
+     * journal_active: preparation was requested (also on admission error).
+     * journal_drained: no root worker exists, or its final drain was observed.
+     * journal_failed/journal_recovery_required/journal_api/journal_error latch
+     * the first root issue; it never overwrites the tree diagnostic in error. */
+    ckfjr_snapshot_v1 journal_snapshot;
+    unsigned journal_active, journal_drained, journal_failed, journal_recovery_required;
+    ckfe_api_status journal_api;
+    char journal_error[512];
     ckfet_rule_counts_v1 counts[SYNC_MAX_RULES];
     SyncRow rows[SYNC_PAGE_SIZE];
     uint64_t revision, offset, total_rows, next_offset;
     unsigned row_count, has_next, ready, finished, stopped;
+    /* drained is tree-only; finished requires both the tree and journal drain.
+     * stopped additionally means the worker has released its handles. */
     unsigned cache_valid, names_valid, command_accepted, settling, drained;
     uint64_t cache_generation, cache_receipt, completed_submission, review_submission;
     ckfe_api_status command_api;

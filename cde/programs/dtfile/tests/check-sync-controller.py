@@ -14,7 +14,9 @@ with tempfile.TemporaryDirectory(prefix="dtfile-sync-consumer-", dir=os.environ[
     work = Path(work)
     binary = work / "controller"
     fault_flags = ["-DDTFILE_SYNC_WRAP_NAMES=1", "-Wl,--wrap=ckfet_native_copy_v1",
-                   "-Wl,--wrap=ckfet_rule_counts_get_v1"] if sys.platform.startswith("linux") else []
+                   "-Wl,--wrap=ckfet_rule_counts_get_v1", "-Wl,--wrap=ckfjr_poll_v1",
+                   "-Wl,--wrap=ckfjr_worker_drained_v1", "-Wl,--wrap=ckfjr_start_v1",
+                   "-Wl,--wrap=calloc"] if sys.platform.startswith("linux") else []
     subprocess.run(shlex.split(os.environ.get("CC", "cc")) + [
         "-std=gnu23", "-Wall", "-Wextra", "-Werror", "-g", "-pthread", "-I", str(root),
         str(root / "tests/sync-controller.c"), str(root / "dtsync/SyncJob.c"),

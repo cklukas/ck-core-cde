@@ -242,6 +242,8 @@ $set 1
 280 Choose two folders and an operation, then Compare. Inspect the plan totals\nand select rows to see both versions and the proposed names.\n\nUse matching rules for one item, selected rows, a subtree or the whole job.\nReview rules after every edit. Saved profiles store preferences only;\nloading one always requires a fresh comparison and review.\n\nDisplayed \\xNN escapes retain original folder bytes until the field is edited.\nDate-only bounds use local midnight; UTC timestamps preserve exact bounds.\nOperation diagnostics keeps operation messages and the journal location separate\nfrom row details. Pause and Cancel are requests. Closing waits for safe shutdown.
 281 Help
 282 Cannot read the selected folder name.
+283 Preparing private operation state...
+284 Finalizing private operation state...
 286 Comparison results are not yet available.
 287 No comparison has started.
 288 Compare only: inspect differences in file contents and metadata.\nNo file changes are proposed or applied. This is not two-way synchronization.
@@ -290,3 +292,4 @@ $set 1
 331 The selected folder must be an absolute path.
 332 Select a folder before choosing OK.
 333 The current folder name cannot be shown here. Choose the folder again or Cancel to keep it.
+334 Journal message
