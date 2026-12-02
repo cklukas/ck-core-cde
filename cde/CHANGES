@@ -1,4 +1,9 @@
 2026-12-02
+- Record live `ckdev` checks of toolkit dark-mode following in
+  `planning/GAPS.md`: with `cde-color-sync` running, a Qt 6.8 window using the
+  `gtk3` platform theme chosen by `0070.dtdesktopenv`, and Firefox ESR 153
+  (browser chrome and `prefers-color-scheme`), switched light → dark → light
+  live, and Firefox also started dark, on Debian 13 without `Adwaita-dark`.
 - Turn the Motif AT-SPI2 screen-reader bridge on by default in both CDE
   sessions: `0070.dtdesktopenv` now exports `XM_ACCESSIBILITY=1` unless
   Style Manager saved **Make desktop applications readable by screen readers**
