@@ -63,7 +63,7 @@ The 2026-12-01 follow-ups closed the last settings and integration items:
 | **File Manager Core** | *Nautilus*: tabs, live search, undo, file clipboard, archives | `dtfile`: tabs (`Ctrl+T`), async `Ctrl+F` search, `Ctrl+C/X/V`, `Ctrl+Z` undo, archives, reviewed folder synchronization (`--with-ck-core-fs`, enabled in Debian/RPM packages) | **Parity** |
 | **Removable & Network Storage** | USB/LUKS, MTP phones, `smb://`, `sftp://` in the sidebar | `UDisks2` mount/unlock/eject, `GVFS` shares and MTP, *Connect to Server...* | **Parity** (not hardware-verified) |
 | **File Associations (MIME)** | XDG MIME + `mimeapps.list` + *Open With...* | `dtopen` XDG MIME, *Open With...* in `dtfile`, `ck-admin` Default Applications | **Parity** |
-| **Notifications & System Tray** | Notification drawer, DND, AppIndicator/SNI | `ck-status` notifications with action buttons, history, DND, `StatusNotifier` host, MPRIS media popup | **Parity** |
+| **Notifications & System Tray** | Notification drawer, DND, AppIndicator/SNI | `ck-status` notifications with action buttons, history, DND, `StatusNotifier` host, MPRIS media controls (live run 2026-12-02) | **Parity** |
 | **Audio & Microphone** | PipeWire output/input picker, Bluetooth profiles, per-app volume | `ck-mixer` PipeWire/PulseAudio sinks, sources, mic level, per-app streams, Bluetooth profiles | **Parity** (not hardware-verified) |
 | **Network & Bluetooth** | Inline Wi-Fi password, VPN, BlueZ pairing | `ck-status` inline Wi-Fi/VPN dialogs and `org.bluez.Agent1` pairing | **Near parity** (not hardware-verified) |
 | **Display & Color** | Layout, fractional scale, VRR, HDR, Night Light, brightness | `dtstyle` Monitors, `100%`–`200%` scale, Night Light, VRR, HDR10 tone mapping, ICC profiles, backlight restore | **Parity** (HDR/V3D GPU path qualified on rpi4; displays not hardware-verified) |
@@ -109,8 +109,8 @@ The 2026-12-01 follow-ups closed the last settings and integration items:
 | `GAP-SYS-03` | No Wi-Fi onboarding or Bluetooth pairing | `ck-status` inline Wi-Fi/VPN, `org.bluez.Agent1` | Delivered (`WP-15`) | VM, Mock (no physical radio run) |
 | `GAP-SYS-04` | No Night Light, VRR/HDR, backlight, suspend policy | Night Light, VRR, HDR10, backlight restore, idle suspend, lid policy | Delivered (`WP-18`) | VM; HDR10 GPU shaders on rpi4 hardware |
 | `GAP-SYS-05` | Toolkits ignore CDE dark mode | `cde-color-sync` portal/GSettings/GTK/XSETTINGS; Qt platform theme hook (2026-12-01) | Delivered (`WP-13`, 2026-12-01) | VM (GTK); sourced-hook test across `sh`/`ksh`/`dash`/`bash` (Qt) |
-| `GAP-SYS-06` | No printers, default apps, users, time, firmware panels | `dtprintinfo` driverless CUPS; `ck-admin` Default Applications, Date/Time & NTP, Firmware, Users (2026-12-01) | Delivered (`WP-18`, 2026-12-01) | VM, Mock; Users: Dev VM (real accountsservice as root, no Polkit prompt) |
-| `GAP-APPS-01` | No PDF/image viewer; read-only task manager | `ck-pdf`, `ck-view`; `ck-tasks` `SIGTERM`/`SIGKILL`/renice and `systemd` Start/Stop/Restart | Delivered (`WP-19`) | VM, Mock |
+| `GAP-SYS-06` | No printers, default apps, users, time, firmware panels | `dtprintinfo` driverless CUPS; `ck-admin` Default Applications, Date/Time & NTP, Firmware, Users (2026-12-01) | Delivered (`WP-18`, 2026-12-01) | VM, Mock; Users: Dev VM (real accountsservice as root, no Polkit prompt); printers: Dev VM (user-mode `cupsd` + `ippeveprinter`, no physical printer) |
+| `GAP-APPS-01` | No PDF/image viewer; read-only task manager | `ck-pdf`, `ck-view`; `ck-tasks` `SIGTERM`/`SIGKILL`/renice and `systemd` Start/Stop/Restart | Delivered (`WP-19`) | VM, Mock; `ck-tasks`: Dev VM (real processes and `systemd`, as root for units) |
 | `GAP-APPS-02` | Legacy PIM and editor | `dtpad` tabs/autosave, `dtcm` `.ics`, `dtmail` OAuth2/JMAP/HTML | Delivered (`WP-19` and later) | VM, Mock |
 | `GAP-APPS-03` | No screen reader, magnifier, AccessX | AccessX, magnifier, Reduced Motion, AT-SPI2 bridge; auto-on with the screen reader (2026-12-01) | Delivered (`WP-20`, 2026-12-01) | VM (live `org.a11y.atspi` tree, no Orca speech); Dev VM (Style Manager toggle to login hook) |
 
@@ -121,6 +121,12 @@ The 2026-12-01 follow-ups closed the last settings and integration items:
 - **Screen reader enabled mid-session**: Motif applications already running do
   not join the accessibility tree until the next login or the Style Manager
   toggle.
+- **`ck-tasks` Services details** show "File path: (none)" for a unit in
+  `/etc/systemd/system`, and the **Order** column stays empty (seen live in
+  `ckdev`, 2026-12-02).
+- **`ck-status` em dashes** in the Overview text render as mojibake with
+  Motif's default core font on a bare `Xvfb` display; not yet checked in a
+  full CDE session with its font resources.
 
 ### 3.3 Verification on hardware
 Recorded hardware evidence, all of it limited in scope:
@@ -186,3 +192,4 @@ been repeated on physical hardware yet (section 3.3).
 | Users panel | `GAP-SYS-06` | `ck-admin` **Users** tab over `org.freedesktop.Accounts` with interactive Polkit, local libxcrypt password hashing and self-protection | `tests/ck_admin_test.c` against a mocked accountsservice; live in `ckdev` as root against the real accountsservice: add with password (yescrypt hash verified), Administrator and lock toggles, delete keeping and removing the home folder |
 | Qt dark/light sync | `GAP-SYS-05` | `0070.dtdesktopenv` selects the Qt `gtk3` / `xdgdesktopportal` platform theme in both sessions | `check-desktop-env.py` (sourced hook across four shells) |
 | Screen reader by default | `GAP-APPS-03` | `0070.dtdesktopenv` enables `XM_ACCESSIBILITY=1` when the system screen reader is on; Style Manager wording explains it | `check-desktop-env.py`; live in `ckdev`: checking the box and **Apply** wrote `atspi_bridge=1` and `*enableAccessibility: True`, and the installed hook then exported `XM_ACCESSIBILITY=1` |
+| Live action checks | `GAP-APPS-01`, `GAP-SYS-06`, notifications | No code change in CDE; three Apps defects found and fixed (ck-core-apps `07c4e60`): the black selected row in `ck-tasks` **Processes**, **Force Kill** defaulting to the destructive button, and `ck-status` dropping summary, body and actions for clients that marshal from introspection (`gdbus`) | Live in `ckdev` (2026-12-02): `ck-tasks` **Priority** set nice 10, **End Process** and **Force Kill** ended real processes, `Return` in **Force Kill** cancels, and **Start**/**Restart**/**Stop** drove a test `systemd` unit as root; `ck-status` showed a two-button toast and emitted `ActionInvoked(id, "open")` and `NotificationClosed(id, 2)`, and its **Prev**/**Play / Pause**/**Next** reached an MPRIS stub player; `dtprintinfo` listed an IPP Everywhere queue from a user-mode `cupsd` (no `lpstat` on `PATH`), showed a held job and cancelled it through libcups |

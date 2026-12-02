@@ -1,4 +1,9 @@
 2026-12-02
+- Record live `ckdev` checks in `planning/GAPS.md`: `dtprintinfo` lists a
+  driverless IPP Everywhere queue from a user-mode `cupsd`, shows a held job
+  and cancels it through libcups; `ck-tasks` process and `systemd` actions and
+  `ck-status` notification actions and media controls work against real
+  services. Two display defects found there are listed under remaining work.
 - Add the session hook `/usr/dt/config/Xsession.d/0070.dtdesktopenv`, sourced
   by the X11 `Xsession` and by `Xsession.wayland`
   (`programs/dtlogin/config/0070.dtdesktopenv`, `debian/Xsession.wayland`):
