@@ -49,6 +49,7 @@ HARNESS = r'''
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <wchar.h>
 /* Define seams only after every production C/Xm header. They affect this UI
  * translation unit, never the separately compiled SDK/profile worker. */
 static char *test_text_get(Widget);
@@ -336,6 +337,373 @@ static void pump_ticks(SyncWindow *w)
         while (XtAppPending(w->context)) XtAppProcessEvent(w->context,XtIMAll);
         struct timespec delay={0,5000000}; nanosleep(&delay,NULL);
     } while (milliseconds()<end);
+}
+static void dialog_destroy_observed(Widget widget,XtPointer data,XtPointer call)
+{ (void)widget; (void)call; ++*(unsigned *)data; }
+static int wm_close_dialog(SyncWindow *w,Widget dialog,const char *shell_name)
+{
+    Widget shell=XtParent(dialog); unsigned destroyed=0;
+    XtAddCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed);
+    XEvent event; memset(&event,0,sizeof(event));
+    event.xclient.type=ClientMessage; event.xclient.display=XtDisplay(shell);
+    event.xclient.window=XtWindow(shell); event.xclient.format=32;
+    event.xclient.message_type=XInternAtom(XtDisplay(shell),"WM_PROTOCOLS",False);
+    event.xclient.data.l[0]=(long)XInternAtom(XtDisplay(shell),"WM_DELETE_WINDOW",False);
+    event.xclient.data.l[1]=CurrentTime;
+    assertion(event.xclient.window && XSendEvent(XtDisplay(shell),XtWindow(shell),False,NoEventMask,&event),
+              "send real WM_DELETE_WINDOW to the realized production DialogShell");
+    XFlush(XtDisplay(w->shell));
+    long long end=milliseconds()+1500;
+    while (!destroyed && milliseconds()<end) {
+        while (XtAppPending(w->context)) XtAppProcessEvent(w->context,XtIMAll);
+        struct timespec delay={0,5000000}; nanosleep(&delay,NULL);
+    }
+    fprintf(stderr,"WM CLOSE: %s destroyed=%u\n",shell_name,destroyed);
+    assertion(destroyed==1,"WM close destroys the actual DialogShell instead of retaining an unmapped shell");
+    if (!destroyed) {
+        /* Clean a failing baseline after recording failure, never count this
+         * explicit destruction as successful WM handling. Remove stack data. */
+        XtRemoveCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed);
+        XtDestroyWidget(shell);
+    }
+    assertion(!XtNameToWidget(w->shell,(char *)shell_name),"closed dialog shell is absent before reopening");
+    return destroyed==1;
+}
+static Widget open_folder_test(SyncWindow *w,Widget target)
+{
+    Widget browse=XtNameToWidget(w->shell,target==w->source?"*sourceBrowse":"*destinationBrowse");
+    if (!browse) browse=XtNameToWidget(XtParent(target),"*browse"); /* Published baseline. */
+    assertion(browse && XtIsSensitive(browse),"actual target-specific Browse action is available");
+    if (!browse) return NULL;
+    XtCallCallbacks(browse,XmNactivateCallback,NULL);
+    Widget dialog=XtNameToWidget(w->shell,"*chooseFolder_popup*chooseFolder");
+    assertion(dialog && XtIsSubclass(dialog,xmFileSelectionBoxWidgetClass),"Browse opens the actual folder chooser");
+    return dialog;
+}
+static char *folder_title(Widget dialog)
+{
+    XmString title=NULL; XtVaGetValues(dialog,XmNdialogTitle,&title,NULL);
+    char *text=title?XmStringUnparse(title,NULL,XmCHARSET_TEXT,XmCHARSET_TEXT,NULL,0,XmOUTPUT_ALL):NULL;
+    return text?text:XtNewString("");
+}
+static void check_folder_seed(Widget dialog,const char *native)
+{
+    XmString values[2]={NULL,NULL};
+    XtVaGetValues(dialog,XmNdirectory,&values[0],XmNdirSpec,&values[1],NULL);
+    for (unsigned i=0;i<2;++i) {
+        char *text=values[i]?XmStringUnparse(values[i],NULL,XmCHARSET_TEXT,XmCHARSET_TEXT,NULL,0,XmOUTPUT_ALL):NULL;
+        size_t n=strlen(native),actual_length=text?strlen(text):0;
+        int exact=text && actual_length>=n && !memcmp(text,native,n) &&
+            (!text[n] || (text[n]=='/' && !text[n+1]));
+        if (!exact) {
+            size_t first=0;
+            while (first<n && first<actual_length && native[first]==text[first]) ++first;
+            size_t start=first>8?first-8:0,end=first+16;
+            fprintf(stderr,"CHOOSER SEED: resource=%s index=%u expected_bytes=%zu actual_bytes=%zu actual_null=%d first_diff=%zu hex_start=%zu expected_hex=",
+                    i?"XmNdirSpec":"XmNdirectory",i,n,actual_length,!text,first,start);
+            for (size_t j=start;j<n && j<end;++j) fprintf(stderr,"%02x",(unsigned char)native[j]);
+            fputs(" actual_hex=",stderr);
+            for (size_t j=start;j<actual_length && j<end;++j) fprintf(stderr,"%02x",(unsigned char)text[j]);
+            fputc('\n',stderr);
+        }
+        assertion(exact,"chooser directory and initial selection retain native bytes, never decode display escapes");
+        XtFree(text);
+    }
+}
+static void choose_callback_value(Widget dialog,XmString value)
+{
+    XmFileSelectionBoxCallbackStruct chosen; memset(&chosen,0,sizeof(chosen));
+    chosen.reason=XmCR_OK; chosen.value=value;
+    XtCallCallbacks(dialog,XmNokCallback,&chosen);
+}
+/* Only call malformed-component cases if the public constructor preserves
+ * the requested component. A normalized/unrepresentable input is a logged
+ * limitation, not evidence that a NUL/wide component reached production. */
+static XmString public_component_fixture(XmStringComponentType type,unsigned int length,XtPointer bytes)
+{
+    XmString value=XmStringComponentCreate(type,length,bytes); int retained=0;
+    XmStringContext context;
+    if (value && XmStringInitContext(&context,value)) {
+        for (;;) {
+            unsigned int actual_length=0; XtPointer actual=NULL;
+            XmStringComponentType actual_type=XmStringGetNextTriple(context,&actual_length,&actual);
+            if (actual_type==type && actual_length==length && actual && !memcmp(actual,bytes,length)) retained=1;
+            XtFree(actual); if (actual_type==XmSTRING_COMPONENT_END) break;
+        }
+        XmStringFreeContext(context);
+    }
+    if (!retained) {
+        fprintf(stderr,"SKIP: public Motif constructor did not retain component type%u length%u; no rejection coverage claimed\n",(unsigned)type,length);
+        XmStringFree(value); return NULL;
+    }
+    return value;
+}
+static void inline_folder_error(SyncWindow *w,Widget dialog,const char *parent_status,const char *expected)
+{
+    Widget status=XtNameToWidget(dialog,"*folderChoiceStatus");
+    assertion(status!=NULL,"chooser has its own visible inline feedback label");
+    if (!status) return;
+    char *text=label_text(status),*parent=label_text(w->status);
+    assertion(*text && (!expected || strstr(text,expected)),"rejected chooser callback explains its error inside the picker");
+    assertion(!strcmp(parent,parent_status),"chooser rejection does not replace the parent footer behind the modal dialog");
+    XtFree(text); XtFree(parent);
+    Widget input=XmFileSelectionBoxGetChild(dialog,XmDIALOG_TEXT);
+    assertion(input && XtIsSubclass(input,xmTextFieldWidgetClass),"actual chooser selection text field is available for correction");
+    if (input && XtIsSubclass(input,xmTextFieldWidgetClass)) {
+        char *old=XmTextFieldGetString(input); size_t n=strlen(old);
+        char *changed=malloc(n+2); assertion(changed!=NULL,"allocate bounded inline-edit test value");
+        if (changed) { memcpy(changed,old,n); changed[n]='x'; changed[n+1]=0; XmTextFieldSetString(input,changed); free(changed); }
+        XtFree(old); text=label_text(status);
+        assertion(!*text,"editing the actual picker field clears its obsolete inline feedback"); XtFree(text);
+    }
+}
+static void malformed_folder_values(SyncWindow *w,Widget dialog,unsigned *destroyed,const Paths *before,const char *parent_status)
+{
+    char nul[]={'/','n',0,'x',0}; wchar_t wide[]={L'/',L'w',0};
+    XmString values[]={public_component_fixture(XmSTRING_COMPONENT_TEXT,4,nul),
+        public_component_fixture(XmSTRING_COMPONENT_WIDECHAR_TEXT,(unsigned int)(sizeof(wide)-sizeof(wide[0])),wide)};
+    for (unsigned i=0;i<XtNumber(values);++i) {
+        if (values[i] && !*destroyed) {
+            choose_callback_value(dialog,values[i]);
+            assertion(!*destroyed,"unrepresentable native chooser component is rejected without closing");
+            check_paths(w,before,0);
+            if (!*destroyed) inline_folder_error(w,dialog,parent_status,"Cannot read the selected folder name.");
+        }
+        XmStringFree(values[i]);
+    }
+    if (*destroyed) return;
+    size_t length=SYNC_PROFILE_PATH_MAX/2+1;
+    char *chunk=malloc(length+1); assertion(chunk!=NULL,"allocate bounded compound overflow fixture");
+    if (!chunk) return;
+    memset(chunk,'x',length); chunk[length]=0; chunk[0]='/';
+    XmString first=XmStringCreateLocalized(chunk); chunk[0]='x';
+    XmString last=XmStringCreate(chunk,(char *)"overflow-tail-tag"),value=XmStringConcat(first,last);
+    choose_callback_value(dialog,value);
+    assertion(!*destroyed,"aggregate compound path exceeding the application bound is rejected before commit");
+    check_paths(w,before,0);
+    if (!*destroyed) inline_folder_error(w,dialog,parent_status,"Folder path is too long.");
+    XmStringFree(first); XmStringFree(last); XmStringFree(value); free(chunk);
+}
+static XmString composite_folder_value(const char *native)
+{
+    if (!native) { assertion(0,"composite native fixture is supplied"); return NULL; }
+    char *prefix=XtNewString(native),*newline=strchr(prefix,'\n');
+    assertion(newline && newline[1]=='\t',"composite fixture has actual separator and tab bytes");
+    if (!newline || newline[1]!='\t') { XtFree(prefix); return NULL; }
+    *newline=0;
+    XmString first=XmStringCreate(prefix,XmFONTLIST_DEFAULT_TAG),separator=XmStringSeparatorCreate();
+    XmString tab=XmStringComponentCreate(XmSTRING_COMPONENT_TAB,0,NULL);
+    XmString tail=XmStringCreate(newline+2,(char *)"native-tail-tag");
+    XmString a=XmStringConcat(first,separator),b=XmStringConcat(a,tab),value=XmStringConcat(b,tail);
+    XmStringFree(first); XmStringFree(separator); XmStringFree(tab); XmStringFree(tail);
+    XmStringFree(a); XmStringFree(b); XtFree(prefix); return value;
+}
+static void log_native_chooser_bytes(const char *name,const char *path)
+{
+    size_t length=path?strlen(path):0;
+    fprintf(stderr," %s_null=%d %s_bytes=%zu %s_hex=",name,!path,name,length,name);
+    for (size_t i=0;i<length && i<256;++i) fprintf(stderr,"%02x",(unsigned char)path[i]);
+    if (length>256) fputs("[truncated-after256bytes]",stderr);
+}
+static void seeded_ok_integrity(SyncWindow *w,const char *native,const char *case_name)
+{
+    assertion(native && !w->job,"seeded OK integrity uses an actual private directory before jobs");
+    if (!native || w->job) return;
+    Paths original=save_paths(w);
+    set_native_path(w,w->source,native);
+    Widget dialog=open_folder_test(w,w->source);
+    if (dialog) {
+        Widget shell=XtParent(dialog); unsigned destroyed=0;
+        XtAddCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed);
+        Widget ok=XmFileSelectionBoxGetChild(dialog,XmDIALOG_OK_BUTTON);
+        assertion(ok && XtIsSensitive(ok),"just-opened chooser has an actual usable OK button");
+        /* A real click passes callback data; Motif's chooser ignores an
+         * activation without it. */
+        XmPushButtonCallbackStruct click; memset(&click,0,sizeof(click));
+        click.reason=XmCR_ACTIVATE; click.click_count=1;
+        if (ok) XtCallCallbacks(ok,XmNactivateCallback,&click);
+        fprintf(stderr,"CHOOSER ACTUAL OK: case=%s shell_destroyed=%u",case_name,destroyed);
+        if (!destroyed) {
+            Widget status=XtNameToWidget(dialog,"*folderChoiceStatus");
+            char *why=status?label_text(status):XtNewString("<no status>");
+            fprintf(stderr," feedback=%s",why); XtFree(why);
+        }
+        log_native_chooser_bytes("expected",native); log_native_chooser_bytes("parent_after",w->native_source);
+        fputc('\n',stderr);
+        assertion(w->native_source && !strcmp(w->native_source,native),
+                  "actual chooser OK preserves the original retained native seed bytes");
+        Paths accepted=save_paths(w);
+        assertion(!strcmp(accepted.destination,original.destination) && same_nullable(accepted.native_destination,original.native_destination),
+                  "actual source picker OK leaves the destination unchanged"); free_paths(&accepted);
+        assertion(destroyed==1,"actual OK accepts the seeded existing folder and destroys the picker shell");
+        /* Restore immediately, before any further test or job admission. */
+        set_native_path(w,w->source,original.native_source);
+        if (!destroyed) XtCallCallbacks(dialog,XmNcancelCallback,NULL);
+        if (!destroyed) { XtRemoveCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed); XtDestroyWidget(shell); }
+    } else set_native_path(w,w->source,original.native_source);
+    check_paths(w,&original,0); free_paths(&original);
+    assertion(!w->job,"native seed OK integrity starts no filesystem operation");
+}
+/* A folder name the chooser's text field cannot hold losslessly (control
+ * characters, bytes invalid in the C locale) must not be seeded: OK would
+ * otherwise select a different folder.  The chooser explains this inline and
+ * Cancel keeps the retained native path. */
+static void unrepresentable_seed(SyncWindow *w,const char *native,const char *case_name)
+{
+    assertion(native && !w->job,"unrepresentable seed case uses an actual private directory before jobs");
+    if (!native || w->job) return;
+    Paths original=save_paths(w);
+    set_native_path(w,w->source,native);
+    Widget dialog=open_folder_test(w,w->source);
+    if (dialog) {
+        Widget shell=XtParent(dialog); unsigned destroyed=0;
+        XtAddCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed);
+        Widget input=XmFileSelectionBoxGetChild(dialog,XmDIALOG_TEXT);
+        char *shown=input?XmTextFieldGetString(input):NULL;
+        Widget status=XtNameToWidget(dialog,"*folderChoiceStatus");
+        char *note=status?label_text(status):XtNewString("");
+        fprintf(stderr,"CHOOSER WITHHELD: case=%s shown_bytes=%zu note=%s\n",case_name,shown?strlen(shown):0,note);
+        assertion(shown && !*shown,"an unrepresentable native folder is not seeded as a lossy selection");
+        assertion(strstr(note,"cannot be shown here")!=NULL,"the chooser explains why the current folder is not preselected");
+        XtFree(shown); XtFree(note);
+        XtCallCallbacks(dialog,XmNcancelCallback,NULL);
+        assertion(destroyed==1,"Cancel destroys the chooser opened for an unrepresentable folder");
+        assertion(w->native_source && !strcmp(w->native_source,native),
+                  "Cancel keeps the retained native bytes of the unrepresentable folder");
+        if (!destroyed) { XtRemoveCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed); XtDestroyWidget(shell); }
+    }
+    set_native_path(w,w->source,original.native_source);
+    check_paths(w,&original,0); free_paths(&original);
+    assertion(!w->job,"unrepresentable seed case starts no filesystem operation");
+}
+static void folder_chooser_cases(SyncWindow *w)
+{
+    const char *source=getenv("DTFILE_UI_TEST_CHOOSER_SOURCE"),*destination=getenv("DTFILE_UI_TEST_CHOOSER_DESTINATION");
+    assertion(source && destination,"native chooser directories are real explicit fixtures");
+    if (!source || !destination) return;
+    Paths original=save_paths(w);
+    set_native_path(w,w->source,source); set_native_path(w,w->destination,destination);
+    Paths seeded=save_paths(w); char *source_title=NULL,*destination_title=NULL;
+    const char *plain_source=getenv("DTFILE_UI_TEST_CHOOSER_PLAIN_SOURCE");
+    const char *plain_destination=getenv("DTFILE_UI_TEST_CHOOSER_PLAIN_DESTINATION");
+    assertion(plain_source && plain_destination,"printable native chooser directories are real explicit fixtures");
+    if (!plain_source || !plain_destination) { free_paths(&seeded); free_paths(&original); return; }
+    seeded_ok_integrity(w,plain_source,"printable-ASCII-with-backslash");
+    unrepresentable_seed(w,source,"control-plus-UTF8-C-locale");
+    unrepresentable_seed(w,getenv("DTFILE_UI_TEST_CHOOSER_CONTROL_ONLY"),"ASCII-plus-C0-only-C-locale");
+    check_paths(w,&seeded,0);
+    set_native_path(w,w->source,plain_source); set_native_path(w,w->destination,plain_destination);
+    Paths plain=save_paths(w);
+    Widget targets[]={w->source,w->destination};
+    for (unsigned i=0;i<2;++i) for (unsigned repeat=0;repeat<2;++repeat) {
+        Widget dialog=open_folder_test(w,targets[i]);
+        if (!dialog) continue;
+        check_folder_seed(dialog,i?plain_destination:plain_source);
+        if (!repeat) { if (i) destination_title=folder_title(dialog); else source_title=folder_title(dialog); }
+        wm_close_dialog(w,dialog,"*chooseFolder_popup"); check_paths(w,&plain,0);
+    }
+    free_paths(&plain);
+    set_native_path(w,w->source,source); set_native_path(w,w->destination,destination);
+    check_paths(w,&seeded,0);
+    assertion(source_title && *source_title && destination_title && *destination_title && strcmp(source_title,destination_title),
+              "source and destination choosers have distinct nonempty native titles");
+    XtFree(source_title); XtFree(destination_title);
+    const char *edited=getenv("DTFILE_UI_TEST_CHOOSER_EDITED");
+    if (edited) {
+        XmTextFieldSetString(w->source,(char *)edited);
+        assertion(!w->native_source,"actual field edit releases retained native ownership");
+        Paths literal=save_paths(w);
+        Widget literal_dialog=open_folder_test(w,w->source);
+        if (literal_dialog) { check_folder_seed(literal_dialog,edited); XtCallCallbacks(literal_dialog,XmNcancelCallback,NULL); }
+        check_paths(w,&literal,0); free_paths(&literal);
+        set_native_path(w,w->source,source);
+    } else assertion(0,"literal backslash-x chooser fixture is supplied");
+    Widget dialog=open_folder_test(w,w->source);
+    if (dialog) { XtCallCallbacks(dialog,XmNcancelCallback,NULL); check_paths(w,&seeded,0); }
+    /* Independent pre-job acceptance runs even if seed/WM checks failed, so
+     * the published baseline can demonstrate first-component truncation. */
+    dialog=open_folder_test(w,w->source);
+    if (dialog) {
+        Widget shell=XtParent(dialog); unsigned destroyed=0;
+        XtAddCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed);
+        const char *native=getenv("DTFILE_UI_TEST_CHOOSER_COMPOSITE");
+        XmString value=composite_folder_value(native);
+        if (value) { choose_callback_value(dialog,value); XmStringFree(value); }
+        int exact=native && w->native_source && !strcmp(w->native_source,native);
+        fprintf(stderr,"COMPOUND CHOOSER: exact_native=%d expected_bytes=%zu actual_bytes=%zu\n",
+                exact,native?strlen(native):0,w->native_source?strlen(w->native_source):0);
+        assertion(exact,"pre-job compound chooser acceptance preserves the complete generated native path");
+        Paths accepted=save_paths(w);
+        assertion(!strcmp(accepted.destination,seeded.destination) && same_nullable(accepted.native_destination,seeded.native_destination),
+                  "pre-job source chooser acceptance leaves destination unchanged"); free_paths(&accepted);
+        assertion(destroyed==1,"accepted compound chooser value destroys its shell");
+        if (!destroyed) { XtRemoveCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed); XtDestroyWidget(shell); }
+        set_native_path(w,w->source,source); set_native_path(w,w->destination,destination);
+        check_paths(w,&seeded,0);
+    }
+    dialog=open_folder_test(w,w->source);
+    if (dialog) {
+        Widget shell=XtParent(dialog); unsigned destroyed=0;
+        XtAddCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed);
+        char *parent_status=label_text(w->status);
+        const char *invalid[]={"","relative-folder"};
+        const char *messages[]={"Select a folder before choosing OK.","The selected folder must be an absolute path."};
+        for (unsigned i=0;i<XtNumber(invalid) && !destroyed;++i) {
+            XmString value=XmStringCreateLocalized((char *)invalid[i]); choose_callback_value(dialog,value); XmStringFree(value);
+            assertion(!destroyed,"empty/relative chooser acceptance keeps the chooser open for correction");
+            check_paths(w,&seeded,0);
+            if (!destroyed) inline_folder_error(w,dialog,parent_status,messages[i]);
+        }
+        /* Only try malformed callback data after basic rejection succeeded;
+         * an already-failing baseline may have destroyed this widget. */
+        if (!destroyed) {
+            XtCallCallbacks(dialog,XmNokCallback,NULL);
+            assertion(!destroyed,"missing chooser callback data is rejected safely"); check_paths(w,&seeded,0);
+            if (!destroyed) inline_folder_error(w,dialog,parent_status,"Cannot read the selected folder name.");
+        }
+        if (!destroyed) {
+            choose_callback_value(dialog,NULL);
+            assertion(!destroyed,"missing chooser value is rejected safely"); check_paths(w,&seeded,0);
+            if (!destroyed) inline_folder_error(w,dialog,parent_status,"Cannot read the selected folder name.");
+        }
+        if (!destroyed) malformed_folder_values(w,dialog,&destroyed,&seeded,parent_status);
+        XtFree(parent_status);
+        if (!destroyed) XtCallCallbacks(dialog,XmNcancelCallback,NULL);
+        assertion(destroyed==1,"Cancel destroys the actual chooser shell after invalid input");
+        if (!destroyed) { XtRemoveCallback(shell,XmNdestroyCallback,dialog_destroy_observed,&destroyed); XtDestroyWidget(shell); }
+    }
+    for (unsigned repeat=0;repeat<2;++repeat) {
+        activate(w,"*help"); Widget help_dialog=XtNameToWidget(w->shell,"*folderHelp_popup*folderHelp");
+        assertion(help_dialog!=NULL,"actual Help dialog opens repeatedly");
+        if (help_dialog) wm_close_dialog(w,help_dialog,"*folderHelp_popup");
+    }
+    free_paths(&seeded);
+    set_native_path(w,w->source,original.native_source); set_native_path(w,w->destination,original.native_destination);
+    check_paths(w,&original,0); free_paths(&original);
+}
+static void composite_folder_assessment_case(SyncWindow *w)
+{
+    const char *native=getenv("DTFILE_UI_TEST_CHOOSER_COMPOSITE");
+    assertion(native && !w->setup_dirty && SyncJobViewCoherent(w->view),
+              "composite chooser starts from a real current assessment");
+    if (!native) return;
+    Paths original=save_paths(w);
+    Widget dialog=open_folder_test(w,w->source);
+    if (!dialog) { free_paths(&original); return; }
+    XmString value=composite_folder_value(native);
+    if (!value) { XtCallCallbacks(dialog,XmNcancelCallback,NULL); free_paths(&original); return; }
+    choose_callback_value(dialog,value); XmStringFree(value);
+    assertion(w->native_source && !strcmp(w->native_source,native),
+              "actual compound chooser value preserves full newline/tab/backslash/non-ASCII native path bytes");
+    Paths actual=save_paths(w);
+    assertion(!strcmp(actual.destination,original.destination) && same_nullable(actual.native_destination,original.native_destination),
+              "accepting a source chooser path leaves destination model and display unchanged"); free_paths(&actual);
+    assertion(w->setup_dirty && !XtIsSensitive(w->review) && !XtIsSensitive(w->rule_page) && !XtIsSensitive(w->execute),
+              "accepted chooser path invalidates the real assessment and all review/apply authority");
+    set_native_path(w,w->source,original.native_source); set_native_path(w,w->destination,original.native_destination);
+    free_paths(&original);
+    XtCallCallbacks(w->compare,XmNactivateCallback,NULL);
+    assertion(wait_for(w,REPORT),"fresh comparison restores the original fixture after chooser assessment invalidation");
 }
 /* Visible feedback is observed across real scheduled ticks, without reading
  * command-notice storage or manufacturing a backend error/state. */
@@ -797,6 +1165,13 @@ static void profile_selection_cases(SyncWindow *w,SyncProfile *initial)
     assertion(SyncProfilesGetProfile(w->preferences,"original-settings",probe)==SYNC_PROFILES_OK &&
               SyncProfilesGetProfile(w->preferences,"replacement-settings",probe)==SYNC_PROFILES_OK,
               "Cancel confirmation preserves both selected A and edited-name B");
+    for (unsigned repeat=0;repeat<2;++repeat) {
+        dialog=test_delete_dialog(w,"original-settings");
+        if (dialog) wm_close_dialog(w,dialog,"*deleteProfile_popup");
+        assertion(SyncProfilesGetProfile(w->preferences,"original-settings",probe)==SYNC_PROFILES_OK &&
+                  SyncProfilesGetProfile(w->preferences,"replacement-settings",probe)==SYNC_PROFILES_OK,
+                  "WM-closing a real Delete confirmation preserves both profiles and allows reopening");
+    }
     dialog=test_delete_dialog(w,"original-settings");
     if (dialog) {
         XtCallCallbacks(dialog,XmNokCallback,NULL);
@@ -921,6 +1296,7 @@ static void test_loop(XtAppContext context)
     assertion(callbacks && callbacks[0].closure,"production comparison callback exists");
     if (!callbacks || !callbacks[0].closure) exit(2);
     SyncWindow *w=callbacks[0].closure;
+    Widget closing_chooser=NULL; unsigned closing_chooser_destroyed=0; Paths closing_paths={0};
     assertion(getenv("HOME")==NULL,"HOME is genuinely absent");
     assertion(!XtIsSensitive(w->execute),"Apply starts disabled");
     Widget delete_profile_button=XtNameToWidget(w->shell,"*deleteProfile");
@@ -928,6 +1304,9 @@ static void test_loop(XtAppContext context)
               "Delete profile starts disabled without a preferences worker; no confirmation is opened");
     no_job_feedback_case(w);
     if (test_failed) goto close;
+    /* Both groups restore their paths and close owned dialogs. Accumulate
+     * independent chooser, compound-path and profile-confirmation failures. */
+    folder_chooser_cases(w);
     profile_load_fault(w);
     if (test_failed) goto close;
     setup_cases(w);
@@ -940,6 +1319,8 @@ static void test_loop(XtAppContext context)
     if (!wait_for(w,REPORT)) { assertion(0,"initial real Compare completes"); goto close; }
     assertion(w->view->total_rows==70 && item_count(w->list)==64,"real Compare has70 objects,64 first-page rows");
     assertion(XtIsSensitive(w->list),"fresh report rows are selectable");
+    composite_folder_assessment_case(w);
+    if (test_failed) goto close;
     review_intent_cases(w);
     /* Missing diagnostics on the baseline records a failure but must not
      * prevent the independent real journal-path checks after a restored report. */
@@ -1051,8 +1432,28 @@ static void test_loop(XtAppContext context)
               "real cancellation or terminal feedback keeps priority across scheduled ticks");
     XtFree(after_cancel);
     assertion(wait_for(w,CANCELLED_DRAINED),"real cancelled Compare-only worker reaches terminal state and drains");
+    if (!test_failed) {
+        assertion(XtIsSensitive(w->setup),"drained cancellation permits opening the final chooser before Close");
+        if (XtIsSensitive(w->setup)) closing_chooser=open_folder_test(w,w->source);
+        if (closing_chooser) {
+            closing_paths=save_paths(w);
+            XtAddCallback(XtParent(closing_chooser),XmNdestroyCallback,dialog_destroy_observed,&closing_chooser_destroyed);
+        }
+    }
 close:
     XtCallCallbacks(XtNameToWidget(test_shell,"*close"),XmNactivateCallback,NULL);
+    if (closing_chooser) {
+        if (!closing_chooser_destroyed) {
+            XmString value=XmStringCreateLocalized((char *)getenv("DTFILE_UI_TEST_CHOOSER_SOURCE"));
+            choose_callback_value(closing_chooser,value); XmStringFree(value);
+        }
+        check_paths(w,&closing_paths,0); free_paths(&closing_paths);
+        assertion(closing_chooser_destroyed==1,"chooser acceptance during parent Close cannot commit and destroys its shell");
+        if (!closing_chooser_destroyed) {
+            XtRemoveCallback(XtParent(closing_chooser),XmNdestroyCallback,dialog_destroy_observed,&closing_chooser_destroyed);
+            XtDestroyWidget(XtParent(closing_chooser));
+        }
+    }
     char *closing=label_text(w->status);
     assertion(strstr(closing,"Closing - finishing safe cleanup...")!=NULL,
               "Close immediately presents its own cleanup feedback");
@@ -1109,10 +1510,26 @@ def main():
                          "home_bytes": len(os.fsencode(deep_home)), "materialized": fits_native}
     escaped_home = work / "journal-home-\\\n-é"
     escaped_home.mkdir(mode=0o700)
+    chooser_fixtures = {"source": work / "chooser-source-\\\x01-é",
+                        "destination": work / "chooser-destination-\\\x02-é",
+                        "composite": work / "chooser-joined-\n\t\\-é",
+                        "edited": work / r"chooser-literal-\x41",
+                        "control_only": work / "chooser-control-only-\x01",
+                        "plain_source": work / "chooser-plain-source-\\-x",
+                        "plain_destination": work / "chooser-plain-destination"}
+    for directory in chooser_fixtures.values():
+        directory.mkdir(mode=0o700)
     env = dict(os.environ, TMPDIR=str(work / "tmp"), LANG="C", LC_ALL="C",
                DTFILE_UI_TEST_PREFERENCES_HOME=str(work / "preferences-home"),
                DTFILE_UI_TEST_DEEP_HOME=str(deep_home), DTFILE_UI_TEST_DEEP_HOME_KIND=deep_kind,
-               DTFILE_UI_TEST_ESCAPED_HOME=str(escaped_home))
+               DTFILE_UI_TEST_ESCAPED_HOME=str(escaped_home),
+               DTFILE_UI_TEST_CHOOSER_SOURCE=str(chooser_fixtures["source"]),
+               DTFILE_UI_TEST_CHOOSER_DESTINATION=str(chooser_fixtures["destination"]),
+               DTFILE_UI_TEST_CHOOSER_COMPOSITE=str(chooser_fixtures["composite"]),
+               DTFILE_UI_TEST_CHOOSER_EDITED=str(chooser_fixtures["edited"]),
+               DTFILE_UI_TEST_CHOOSER_CONTROL_ONLY=str(chooser_fixtures["control_only"]),
+               DTFILE_UI_TEST_CHOOSER_PLAIN_SOURCE=str(chooser_fixtures["plain_source"]),
+               DTFILE_UI_TEST_CHOOSER_PLAIN_DESTINATION=str(chooser_fixtures["plain_destination"]))
     env.pop("HOME", None)
     env.pop("LD_PRELOAD", None)
     for key, name in (("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"),
@@ -1140,6 +1557,7 @@ def main():
     utc = lambda: datetime.now(timezone.utc).isoformat()
     start = time.monotonic()
     record = {"build_start_utc": utc(), "jobs": 1, "deep_home_fixture": deep_home_fixture,
+              "chooser_fixtures": {name: str(path) for name, path in chooser_fixtures.items()},
               "compile_command": command, "source_hashes": {p.name: sha(p) for p in source.iterdir()
               if p.suffix in (".c", ".h", ".msg")}, "fixture_before": before}
     try:

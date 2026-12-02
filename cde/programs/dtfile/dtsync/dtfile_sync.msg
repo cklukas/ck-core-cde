@@ -283,3 +283,10 @@ $set 1
 324 Approve proposed destination deletions (Mirror)
 325 Approve initial two-way baseline (first run)
 326 Two-way baseline generation
+327 Choose source folder
+328 Choose destination folder
+329 Browse source...
+330 Browse destination...
+331 The selected folder must be an absolute path.
+332 Select a folder before choosing OK.
+333 The current folder name cannot be shown here. Choose the folder again or Cancel to keep it.

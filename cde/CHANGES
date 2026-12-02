@@ -1,4 +1,16 @@
 2026-12-02
+- dtfile_sync: **Browse source...** and **Browse destination...** open a
+  picker titled for their field, start at that field's current absolute folder
+  (including native names retained from File Manager or a profile) and keep it
+  selected; empty, relative, oversized or unreadable choices are rejected with
+  feedback inside the picker. A folder name the picker's text field cannot hold
+  losslessly (control characters, bytes invalid in the locale, missing glyphs)
+  is not preselected, and the picker says so, so OK never selects a different
+  folder. Closing the picker, Help or a profile confirmation destroys the
+  dialog and its callback state instead of leaving hidden dialogs behind
+  (`programs/dtfile/dtsync`, `docs/improvements/folder-comparison.md`).
+  `tests/check-sync-retry-ui.py` covers seeding, the withheld case, OK with real
+  button callback data, rejection feedback and window-manager close.
 - Record live `ckdev` checks of toolkit dark-mode following in
   `planning/GAPS.md`: with `cde-color-sync` running, a Qt 6.8 window using the
   `gtk3` platform theme chosen by `0070.dtdesktopenv`, and Firefox ESR 153

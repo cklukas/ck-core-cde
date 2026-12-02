@@ -28,6 +28,8 @@
 #include <X11/Xatom.h>
 #include <nl_types.h>
 #include <locale.h>
+#include <wchar.h>
+#include <wctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -74,7 +76,7 @@ typedef struct {
     Widget profile_list, profile_name, profile_status, profile_load, profile_save, profile_delete;
     Widget operation_option, metadata_option, operation_explanation, setup_notice, setup_viewport;
     Widget class_option, name_side_option;
-    Widget compared_roots;
+    Widget compared_roots, folder_dialog;
     Widget page_info;
     Widget plan_summary;
     char *native_source, *native_destination;
@@ -234,17 +236,18 @@ static void clear_filters(Widget widget,XtPointer data,XtPointer call)
     setup_changed(nullptr,w,nullptr);
 }
 typedef struct { char *native, *display; } PreparedPath;
+typedef enum { PREPARED_OK, PREPARED_LONG, PREPARED_NOMEM } PreparedPathResult;
 static void clear_prepared_path(PreparedPath *path)
 {
     free(path->native); free(path->display); path->native=path->display=nullptr;
 }
-static int prepare_native_path(SyncWindow *w,const char *path,PreparedPath *prepared)
+static PreparedPathResult prepare_native_path(const char *path,PreparedPath *prepared)
 {
     size_t n=strnlen(path,SYNC_PROFILE_PATH_MAX+1);
-    if (n>SYNC_PROFILE_PATH_MAX) { command_notice(w,M(222,"Folder path is too long.")); return 0; }
+    if (n>SYNC_PROFILE_PATH_MAX) return PREPARED_LONG;
     prepared->native=strdup(path); prepared->display=malloc(n*4+1);
     if (!prepared->native || !prepared->display) {
-        clear_prepared_path(prepared); command_notice(w,M(223,"Not enough memory.")); return 0;
+        clear_prepared_path(prepared); return PREPARED_NOMEM;
     }
     size_t j=0; static const char hex[]="0123456789abcdef";
     for (size_t i=0;i<n;++i) {
@@ -252,8 +255,10 @@ static int prepare_native_path(SyncWindow *w,const char *path,PreparedPath *prep
         if (byte>=32 && byte<127 && byte!='\\') prepared->display[j++]=(char)byte;
         else { prepared->display[j++]='\\'; prepared->display[j++]='x'; prepared->display[j++]=hex[byte>>4]; prepared->display[j++]=hex[byte&15]; }
     }
-    prepared->display[j]=0; return 1;
+    prepared->display[j]=0; return PREPARED_OK;
 }
+static const char *prepared_path_error(PreparedPathResult result)
+{ return result==PREPARED_LONG?M(222,"Folder path is too long."):M(223,"Not enough memory."); }
 /* Commit consumes the prepared native allocation. Path callbacks stay silent;
  * the caller invalidates setup once the complete UI operation has committed. */
 static void commit_native_path(SyncWindow *w,Widget field,PreparedPath *prepared)
@@ -266,7 +271,8 @@ static void commit_native_path(SyncWindow *w,Widget field,PreparedPath *prepared
 static int set_native_path(SyncWindow *w,Widget field,const char *path)
 {
     PreparedPath prepared={0};
-    if (!prepare_native_path(w,path,&prepared)) return 0;
+    PreparedPathResult result=prepare_native_path(path,&prepared);
+    if (result!=PREPARED_OK) { command_notice(w,prepared_path_error(result)); return 0; }
     commit_native_path(w,field,&prepared); clear_prepared_path(&prepared);
     setup_changed(field,w,nullptr); return 1;
 }
@@ -306,44 +312,173 @@ static Widget field(Widget parent,const char *name,const char *title,const char 
     Widget l=XtVaCreateManagedWidget("label",xmLabelWidgetClass,row,nullptr); label(l,title);
     return XtVaCreateManagedWidget(name,xmTextFieldWidgetClass,row,XmNcolumns,columns,XmNvalue,initial,nullptr);
 }
-typedef struct { SyncWindow *window; Widget target; } FolderChoice;
+/* These dialogs are disposable, not cached. The DialogShell default is
+ * XmUNMAP, which would retain hidden widgets and their owned callback data. */
+static void destroy_on_close(Widget dialog)
+{ XtVaSetValues(XtParent(dialog),XmNdeleteResponse,XmDESTROY,nullptr); }
+static void dismiss_dialog(Widget dialog,XtPointer data,XtPointer call)
+{ (void)data;(void)call; XtDestroyWidget(XtParent(dialog)); }
+typedef struct { SyncWindow *window; Widget target, feedback; } FolderChoice;
 static void folder_choice_destroyed(Widget dialog,XtPointer data,XtPointer call)
-{ (void)dialog;(void)call; free(data); }
+{
+    (void)call; FolderChoice *choice=data;
+    if (choice->window->folder_dialog==dialog) choice->window->folder_dialog=nullptr;
+    free(choice);
+}
+/* Preserve native byte text across every component. Bound the complete path
+ * before committing it; presentation components never become filename bytes. */
+typedef enum { FOLDER_PATH_OK, FOLDER_PATH_INVALID, FOLDER_PATH_LONG, FOLDER_PATH_NOMEM } FolderPathResult;
+static FolderPathResult folder_path(XmString value,char **out)
+{
+    *out=nullptr;
+    if (!value) return FOLDER_PATH_INVALID;
+    char *path=malloc(SYNC_PROFILE_PATH_MAX+1);
+    if (!path) return FOLDER_PATH_NOMEM;
+    XmStringContext context;
+    if (!XmStringInitContext(&context,value)) { free(path); return FOLDER_PATH_INVALID; }
+    size_t used=0; FolderPathResult result=FOLDER_PATH_OK;
+    for (;;) {
+        unsigned int length=0; XtPointer part=nullptr;
+        XmStringComponentType type=XmStringGetNextTriple(context,&length,&part);
+        if (type==XmSTRING_COMPONENT_END) { XtFree(part); break; }
+        switch (type) {
+        case XmSTRING_COMPONENT_TEXT:
+        case XmSTRING_COMPONENT_LOCALE_TEXT:
+            if (length && (!part || memchr(part,0,length))) result=FOLDER_PATH_INVALID;
+            else if (length>SYNC_PROFILE_PATH_MAX-used) result=FOLDER_PATH_LONG;
+            else if (length) { memcpy(path+used,part,length); used+=length; }
+            break;
+        case XmSTRING_COMPONENT_SEPARATOR:
+        case XmSTRING_COMPONENT_TAB:
+            if (length) result=FOLDER_PATH_INVALID;
+            else if (used==SYNC_PROFILE_PATH_MAX) result=FOLDER_PATH_LONG;
+            else path[used++]=type==XmSTRING_COMPONENT_SEPARATOR?'\n':'\t';
+            break;
+        case XmSTRING_COMPONENT_TAG:
+        case XmSTRING_COMPONENT_LOCALE:
+        case XmSTRING_COMPONENT_DIRECTION:
+        case XmSTRING_COMPONENT_LAYOUT_PUSH:
+        case XmSTRING_COMPONENT_LAYOUT_POP:
+        case XmSTRING_COMPONENT_RENDITION_BEGIN:
+        case XmSTRING_COMPONENT_RENDITION_END:
+            break;
+        default:
+            result=FOLDER_PATH_INVALID;
+        }
+        XtFree(part);
+        if (result!=FOLDER_PATH_OK) break;
+    }
+    XmStringFreeContext(context);
+    if (result!=FOLDER_PATH_OK) { free(path); return result; }
+    path[used]=0; *out=path; return FOLDER_PATH_OK;
+}
+static void folder_input_changed(Widget field,XtPointer data,XtPointer call)
+{
+    (void)field; (void)call; FolderChoice *choice=data;
+    if (!choice->window->closing) label(choice->feedback,"");
+}
 static void folder_chosen(Widget dialog,XtPointer data,XtPointer call)
 {
-    FolderChoice *choice=data;
-    XmFileSelectionBoxCallbackStruct *selection=call; char *path=nullptr;
-    if (XmStringGetLtoR(selection->value,XmFONTLIST_DEFAULT_TAG,&path) && path) {
-        int accepted=set_native_path(choice->window,choice->target,path); XtFree(path);
-        if (!accepted) return;
-    } else {
-        command_notice(choice->window,M(282,"Cannot read the selected folder name.")); return;
+    FolderChoice *choice=data; SyncWindow *w=choice->window;
+    if (w->closing || !XtIsSensitive(w->setup)) { dismiss_dialog(dialog,nullptr,nullptr); return; }
+    XmFileSelectionBoxCallbackStruct *selection=call;
+    char *path=nullptr;
+    FolderPathResult result=folder_path(selection?selection->value:nullptr,&path);
+    if (result!=FOLDER_PATH_OK) {
+        label(choice->feedback,result==FOLDER_PATH_NOMEM?M(223,"Not enough memory."):
+            result==FOLDER_PATH_LONG?M(222,"Folder path is too long."):M(282,"Cannot read the selected folder name."));
+        return;
     }
-    XtDestroyWidget(XtParent(dialog));
+    if (!*path || path[0]!='/') {
+        label(choice->feedback,!*path?M(332,"Select a folder before choosing OK."):
+            M(331,"The selected folder must be an absolute path."));
+        free(path); return;
+    }
+    PreparedPath prepared={0};
+    PreparedPathResult preparation=prepare_native_path(path,&prepared); free(path);
+    if (preparation!=PREPARED_OK) { label(choice->feedback,prepared_path_error(preparation)); return; }
+    commit_native_path(w,choice->target,&prepared); clear_prepared_path(&prepared);
+    setup_changed(choice->target,w,nullptr); dismiss_dialog(dialog,nullptr,nullptr);
 }
-static void folder_cancelled(Widget dialog,XtPointer data,XtPointer call)
-{ (void)data;(void)call; XtDestroyWidget(XtParent(dialog)); }
+/* A Motif text field silently drops characters it cannot show (control
+ * characters, bytes that are invalid in the locale, glyphs missing from the
+ * font).  Seed the chooser only with a folder name it can hold losslessly, so
+ * OK can never select a different folder than the one already chosen. */
+static int folder_name_displayable(const char *path)
+{
+    mbstate_t state; memset(&state,0,sizeof(state));
+    size_t left=strlen(path);
+    while (left) {
+        wchar_t wc=0; size_t used=mbrtowc(&wc,path,left,&state);
+        if (used==(size_t)-1 || used==(size_t)-2 || used==0 || !iswprint((wint_t)wc)) return 0;
+        path+=used; left-=used;
+    }
+    return 1;
+}
+static int folder_seed_retained(Widget dialog,const char *native)
+{
+    char *shown=XmTextFieldGetString(XmFileSelectionBoxGetChild(dialog,XmDIALOG_TEXT));
+    size_t n=strlen(native);
+    int same=shown && !strncmp(shown,native,n) && (!shown[n] || (shown[n]=='/' && !shown[n+1]));
+    XtFree(shown); return same;
+}
 static void choose_folder(Widget button,XtPointer data,XtPointer call)
 {
     (void)call; SyncWindow *w=data; Widget target=nullptr;
+    if (w->closing || w->folder_dialog || !XtIsSensitive(w->setup)) return;
     XtVaGetValues(button,XmNuserData,&target,nullptr);
-    FolderChoice *choice=malloc(sizeof(*choice)); if (!choice) { command_notice(w,M(223,"Not enough memory.")); return; }
+    if (target!=w->source && target!=w->destination) return;
+    int source=target==w->source;
+    const char *native=source?w->native_source:w->native_destination;
+    char *entry=native?XtNewString(native):XmTextFieldGetString(target);
+    if (!entry) { command_notice(w,M(223,"Not enough memory.")); return; }
+    FolderChoice *choice=malloc(sizeof(*choice));
+    if (!choice) { XtFree(entry); command_notice(w,M(223,"Not enough memory.")); return; }
     choice->window=w; choice->target=target;
-    Widget dialog=XmCreateFileSelectionDialog(w->shell,"chooseFolder",nullptr,0);
-    XmString title=XmStringCreateLocalized((char *)M(96,"Choose a folder"));
-    XtVaSetValues(dialog,XmNdialogTitle,title,XmNfileTypeMask,XmFILE_DIRECTORY,XmNautoUnmanage,False,
-        XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,nullptr);
-    XmStringFree(title);
-    XtAddCallback(dialog,XmNokCallback,folder_chosen,choice);
+    int absolute=*entry=='/' && strnlen(entry,SYNC_PROFILE_PATH_MAX+1)<=SYNC_PROFILE_PATH_MAX;
+    int withheld=absolute && !folder_name_displayable(entry);
+    int have_initial=absolute && !withheld;
+    XmString initial=have_initial?XmStringCreateLocalized(entry):nullptr;
+    if (have_initial && !initial) { XtFree(entry); free(choice); command_notice(w,M(223,"Not enough memory.")); return; }
+    Arg args[2]; Cardinal n=0;
+    XtSetArg(args[n],XmNfileTypeMask,XmFILE_DIRECTORY);++n;
+    if (initial) { XtSetArg(args[n],XmNdirectory,initial);++n; }
+    Widget dialog=XmCreateFileSelectionDialog(w->shell,"chooseFolder",args,n);
+    if (!dialog) { XtFree(entry); XmStringFree(initial); free(choice); command_notice(w,M(223,"Not enough memory.")); return; }
+    w->folder_dialog=dialog;
     XtAddCallback(dialog,XmNdestroyCallback,folder_choice_destroyed,choice);
-    XtAddCallback(dialog,XmNcancelCallback,folder_cancelled,nullptr);
+    destroy_on_close(dialog);
+    XmString title=XmStringCreateLocalized((char *)(source?M(327,"Choose source folder"):M(328,"Choose destination folder")));
+    XmString selected=XmStringCreateLocalized((char *)(source?M(43,"Source folder:"):M(44,"Destination folder:")));
+    XtVaSetValues(dialog,XmNdialogTitle,title,XmNselectionLabelString,selected,
+        XmNautoUnmanage,False,
+        XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,nullptr);
+    /* A directory search can clear selection when the folder has no children.
+     * Keep the supplied folder itself available as the initial selection. */
+    if (initial) XtVaSetValues(dialog,XmNdirSpec,initial,nullptr);
+    XmStringFree(initial); XmStringFree(title); XmStringFree(selected);
+    XtVaSetValues(dialog,XmNchildPlacement,XmPLACE_ABOVE_SELECTION,nullptr);
+    choice->feedback=XtVaCreateManagedWidget("folderChoiceStatus",xmLabelWidgetClass,dialog,
+        XmNalignment,XmALIGNMENT_BEGINNING,nullptr); label(choice->feedback,"");
+    if (have_initial && !folder_seed_retained(dialog,entry)) withheld=1;
+    /* Without a seed Motif preselects its working directory; OK would then
+     * silently pick an unrelated folder, so start with an empty selection. */
+    if (withheld) XmTextFieldSetString(XmFileSelectionBoxGetChild(dialog,XmDIALOG_TEXT),(char *)"");
+    XtFree(entry);
+    XtAddCallback(XmFileSelectionBoxGetChild(dialog,XmDIALOG_TEXT),XmNvalueChangedCallback,folder_input_changed,choice);
+    if (withheld)
+        label(choice->feedback,M(333,"The current folder name cannot be shown here. Choose the folder again or Cancel to keep it."));
+    XtAddCallback(dialog,XmNokCallback,folder_chosen,choice);
+    XtAddCallback(dialog,XmNcancelCallback,dismiss_dialog,nullptr);
     XtUnmanageChild(XmFileSelectionBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
     XtManageChild(dialog);
 }
 static Widget folder_field(SyncWindow *w,const char *name,const char *title,const char *initial)
 {
     Widget text=field(w->setup,name,title,initial,45);
-    Widget browse=button(XtParent(text),"browse",M(97,"Browse..."),choose_folder,w);
+    int source=!strcmp(name,"source");
+    Widget browse=button(XtParent(text),source?"sourceBrowse":"destinationBrowse",
+        source?M(329,"Browse source..."):M(330,"Browse destination..."),choose_folder,w);
     XtVaSetValues(browse,XmNuserData,text,nullptr); return text;
 }
 static void option_callback(Widget widget,XtPointer data,XtPointer call)
@@ -881,8 +1016,11 @@ static void load_profile(Widget widget,XtPointer data,XtPointer call)
         free(profile); label(w->profile_status,M(229,"This profile has options or dates this window cannot represent.")); return;
     }
     PreparedPath source={0},destination={0};
-    if (!prepare_native_path(w,profile->source,&source) || !prepare_native_path(w,profile->destination,&destination)) {
-        clear_prepared_path(&source); clear_prepared_path(&destination); free(profile); return;
+    PreparedPathResult preparation=prepare_native_path(profile->source,&source);
+    if (preparation==PREPARED_OK) preparation=prepare_native_path(profile->destination,&destination);
+    if (preparation!=PREPARED_OK) {
+        clear_prepared_path(&source); clear_prepared_path(&destination); free(profile);
+        command_notice(w,prepared_path_error(preparation)); return;
     }
     /* No application allocation or option/date validation remains after both
      * paths are ready. Toolkit setters copy their supplied display strings. */
@@ -936,13 +1074,14 @@ static void delete_profile(Widget widget,XtPointer data,XtPointer call)
     choice->window=w;
     char question[256]; snprintf(question,sizeof(question),M(252,"Delete saved profile '%s'?\nThis removes preferences only."),choice->name);
     Widget dialog=XmCreateQuestionDialog(w->shell,"deleteProfile",nullptr,0);
+    destroy_on_close(dialog);
     XmString text=XmStringCreateLocalized(question),ok=XmStringCreateLocalized((char *)M(253,"Delete profile"));
     XtVaSetValues(dialog,XmNdialogTitle,ok,XmNmessageString,text,XmNokLabelString,ok,XmNdialogStyle,XmDIALOG_FULL_APPLICATION_MODAL,
         XmNdefaultButtonType,XmDIALOG_CANCEL_BUTTON,XmNautoUnmanage,False,nullptr);
     XmStringFree(text); XmStringFree(ok);
     XtUnmanageChild(XmMessageBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
     XtAddCallback(dialog,XmNokCallback,profile_deletion_ok,choice);
-    XtAddCallback(dialog,XmNcancelCallback,folder_cancelled,nullptr);
+    XtAddCallback(dialog,XmNcancelCallback,dismiss_dialog,nullptr);
     XtAddCallback(dialog,XmNdestroyCallback,profile_deletion_free,choice);
     XtManageChild(dialog);
 }
@@ -1018,8 +1157,9 @@ static void cancel_job(Widget widget,XtPointer data,XtPointer call)
 }
 static void help(Widget widget,XtPointer data,XtPointer call)
 {
-    (void)widget;(void)call; SyncWindow *w=data;
+    (void)widget;(void)call; SyncWindow *w=data; if (w->closing) return;
     Widget dialog=XmCreateInformationDialog(w->shell,"folderHelp",nullptr,0);
+    destroy_on_close(dialog);
     XmString title=XmStringCreateLocalized((char *)M(281,"Help"));
     XtVaSetValues(dialog,XmNdialogTitle,title,nullptr); XmStringFree(title);
     const char *body=M(280,"Choose two folders and an operation, then Compare. Inspect the plan totals\nand select rows to see both versions and the proposed names.\n\nUse matching rules for one item, selected rows, a subtree or the whole job.\nReview rules after every edit. Saved profiles store preferences only;\nloading one always requires a fresh comparison and review.\n\nDisplayed \\xNN escapes retain original folder bytes until the field is edited.\nDate-only bounds use local midnight; UTC timestamps preserve exact bounds.\nOperation diagnostics keeps operation messages and the journal location separate\nfrom row details. Pause and Cancel are requests. Closing waits for safe shutdown.");
@@ -1027,7 +1167,7 @@ static void help(Widget widget,XtPointer data,XtPointer call)
     XtVaSetValues(dialog,XmNmessageString,text,XmNautoUnmanage,False,nullptr); XmStringFree(text);
     XtUnmanageChild(XmMessageBoxGetChild(dialog,XmDIALOG_HELP_BUTTON));
     XtUnmanageChild(XmMessageBoxGetChild(dialog,XmDIALOG_CANCEL_BUTTON));
-    XtAddCallback(dialog,XmNokCallback,folder_cancelled,nullptr); XtManageChild(dialog);
+    XtAddCallback(dialog,XmNokCallback,dismiss_dialog,nullptr); XtManageChild(dialog);
 }
 static void close_window(Widget widget,XtPointer data,XtPointer call)
 {

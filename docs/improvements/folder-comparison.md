@@ -67,7 +67,7 @@ the actual screen so the bottom action buttons remain visible.
 1. Open the source folder in File Manager and choose **File → Synchronize
    Folders...**. The current view supplies the source, independently of selected
    objects. The command is unavailable in restricted/toolbox views.
-2. In **Folders and options**, choose a destination with **Browse...**, or enter
+2. In **Folders and options**, choose a destination with **Browse destination...**, or enter
    absolute source and destination paths. **Swap folders** reverses their roles
    without moving either folder or changing the selected policy. Folder names
    retain their original native bytes when swapped, including escaped names
@@ -218,6 +218,34 @@ unreadable or unsafe stores are reported and retained, not silently reset. A pos
 failure reports uncertain durability. Volumes mounted with ownership disabled
 are refused for preferences; this does not imply that every filesystem's
 security semantics have been qualified.
+
+## Choose folders
+
+**Browse source...** and **Browse destination...** identify the field they
+change. When its current value is an absolute path, the picker starts at that
+native path, including a value retained from File Manager or a saved profile.
+Display escapes are never decoded as path input. An empty or relative entry
+leaves the picker's ordinary starting-directory behavior available for recovery.
+
+The picker's text field cannot hold every folder name: control characters,
+bytes that are invalid in the current locale and characters the font cannot
+show are dropped. For such a name the picker starts with an empty selection and
+explains that the current folder cannot be shown, so OK never picks a different
+folder by accident; Cancel keeps the folder already chosen.
+
+The current folder itself remains selected even when it contains no child
+folders. Choosing OK preserves the complete selection, including compound-string
+text, tabs and newlines, and changes only the corresponding folder field.
+Empty, relative, oversized or unsupported compound selections are rejected
+with feedback inside the picker, without changing setup. Editing the choice
+clears that feedback. Cancel and
+window-manager Close discard the choice; reopening starts with the current
+field again. Compare still validates whether the selected paths are available
+folders before constructing an inventory.
+
+Closing a chooser, Help or a saved-profile confirmation destroys its disposable
+window and owned callback state. Closing a profile confirmation cancels it; it
+does not delete preferences.
 
 ## Operation diagnostics
 
