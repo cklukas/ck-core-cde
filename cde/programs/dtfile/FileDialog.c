@@ -102,6 +102,7 @@
 #include "Main.h"
 #include "Help.h"
 #include "SharedMsgs.h"
+#include "Toolbar.h"
 
 
 #define FM_TYPE_LABEL  "TYPE_LABEL"
@@ -1999,13 +2000,46 @@ FileTypePreview(
  *
  ************************************************************************/
 
+static void MakeFileDialogForRec(Widget w, FileMgrRec *file_mgr_rec);
+
 void
 ShowMakeFileDialog(
         Widget w,
         XtPointer client_data,
         XtPointer call_data )
 {
-   FileMgrRec * file_mgr_rec;
+   FileMgrRec * file_mgr_rec = nullptr;
+   Arg args[1];
+   Widget mbar = XmGetPostedFromWidget(XtParent(w));
+
+   XtSetArg(args[0], XmNuserData, &file_mgr_rec);
+   XtGetValues(mbar, args, 1);
+   MakeFileDialogForRec(w, file_mgr_rec);
+}
+
+/*
+ * The same dialog for a window without going through its menu (toolbar
+ * New Folder / New File).  The dialog tells folder from file by the menu
+ * button it was started from, so the shared menu button is passed on.
+ */
+void
+ShowMakeFileDialogForRec(
+        FileMgrRec *file_mgr_rec,
+        Boolean is_folder )
+{
+   Widget w = is_folder ? *create_directoryBtn : *create_dataBtn;
+
+   if (file_mgr_rec == nullptr || w == nullptr)
+      return;
+   MakeFileDialogForRec(w, file_mgr_rec);
+   DtfileToolbarRequestUpdate(file_mgr_rec);
+}
+
+static void
+MakeFileDialogForRec(
+        Widget w,
+        FileMgrRec *file_mgr_rec )
+{
    DialogData * dialog_data;
    FileMgrData * file_mgr_data;
 
@@ -2029,7 +2063,6 @@ ShowMakeFileDialog(
 
    Arg args[20];
    int n;
-   Widget mbar = XmGetPostedFromWidget(XtParent(w));
    Atom delete_window_atom;
 
 
@@ -2040,10 +2073,9 @@ ShowMakeFileDialog(
 
    XmUpdateDisplay (w);
 
-   XtSetArg(args[0], XmNuserData, &file_mgr_rec);
-   XtGetValues(mbar, args, 1);
-
    dialog_data = _DtGetInstanceData ((XtPointer)file_mgr_rec);
+   if (dialog_data == nullptr)
+      return;
    file_mgr_data = (FileMgrData *) dialog_data->data;
 
 
@@ -2475,6 +2507,7 @@ MakeFileOk(
       type = DtDATA;
       btnMask = CREATE_FILE;
    }
+   DtfileToolbarRequestUpdate(call_struct->file_mgr_rec);
 
    /* get the new name */
    new_name = XmTextFieldGetString (call_struct->file_text_widget);
@@ -2720,6 +2753,7 @@ MakeFileApply(
       type = DtDATA;
       btnMask = CREATE_FILE;
    }
+   DtfileToolbarRequestUpdate(call_struct->file_mgr_rec);
 
    /* get the new name */
    new_name = XmTextFieldGetString (call_struct->file_text_widget);
@@ -2912,6 +2946,7 @@ DialogCancel(
    }
 
    call_struct->file_mgr_rec->menuStates |= btnMask;
+   DtfileToolbarRequestUpdate(call_struct->file_mgr_rec);
 
    /* Clean up
    */

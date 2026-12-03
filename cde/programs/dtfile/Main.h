@@ -984,6 +984,9 @@ extern void ShowMakeFileDialog(
                         Widget w,
                         XtPointer client_data,
                         XtPointer call_data) ;
+extern void ShowMakeFileDialogForRec(
+                        FileMgrRec *file_mgr_rec,
+                        Boolean is_folder) ;
 extern void RenameDone(
                         XtPointer client_data,
                         int rc) ;
@@ -1224,6 +1227,16 @@ extern void TrashFiles(
                         Widget w,
                         XtPointer client_data,
                         XtPointer call_data) ;
+extern void DtfileOpenTerminalForRec(
+                        FileMgrRec *file_mgr_rec) ;
+extern void DtfileRereadForRec(
+                        FileMgrRec *file_mgr_rec) ;
+
+/* prototypes from Archive.c (the toolbar's Extract Here and Compress) */
+extern void DtfileExtractSelectionHere(
+                        FileMgrData *file_mgr_data) ;
+extern void DtfileCompressSelection(
+                        FileMgrData *file_mgr_data) ;
 extern void ChangeToHome(
                         Widget w,
                         XtPointer client_data,

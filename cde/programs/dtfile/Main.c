@@ -518,7 +518,8 @@ unsigned int currentMenuStates = ( RENAME | MOVE | DUPLICATE | LINK | TRASH |
                                  FIND | CREATE_DIR | CREATE_FILE |
                                  PUT_ON_DESKTOP | PUTBACK | OPEN_WITH |
                                  CLEAN_UP | MOVE_UP |
-                                 HOME | CHANGE_DIR | TERMINAL);
+                                 HOME | CHANGE_DIR | TERMINAL |
+                                 CLIP_CUT | CLIP_COPY);
 
 /* Drag manager globals */
 Boolean b1Drag;

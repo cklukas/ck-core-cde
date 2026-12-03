@@ -34,12 +34,14 @@ EXTRA_DIST = tests/check-trash-writer.py tests/check-trash-metadata.py \
              tests/check-remote-mounts-and-search.py \
              tests/check-initial-size.py tests/check-initial-size.c \
              tests/check-nav-model.py tests/check-nav-model.c \
+             tests/check-toolbar-catalogue.py tests/check-toolbar-rules.c \
              tests/check-archive-safety.py org.freedesktop.FileManager1.service.cpp
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-stop-signal.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-initial-size.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-nav-model.py
+	CC="$(CC)" python3 $(srcdir)/tests/check-toolbar-catalogue.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-access-ids.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-storage-size-hardlinks.py
 	CC="$(CC)" PKG_CONFIG="$(PKG_CONFIG)" python3 $(srcdir)/tests/check-clipboard-undo.py --module-source "$(abs_srcdir)"
@@ -153,6 +155,7 @@ dtfile_SOURCES = ChangeDir.c     ChangeDirP.c    Command.c       Common.c \
 		 Thumbnails.c    Thumbnails.h    Archive.c       Archive.h \
 		 FileManagerService.c FileManagerService.h \
 		 ClipboardUndo.c ClipboardUndo.h BrowserErgonomics.c BrowserErgonomics.h NavModel.h \
+		 Toolbar.c       Toolbar.h       ToolbarRules.h \
 		 XdgTrashSync.c  XdgTrashSync.h  Devices.c       Devices.h
 
 # Mind the quoting here...

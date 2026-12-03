@@ -19,6 +19,7 @@
 #include "XdgTrashInfo.h"
 #include "XdgTrashSync.h"
 #include "BrowserErgonomics.h"
+#include "Toolbar.h"
 #endif
 #include <X11/Xatom.h>
 #include <ctype.h>
@@ -299,6 +300,9 @@ push_undo_slot(void)
         g_undo_len = DTFILE_UNDO_CAP - 1;
     }
     DtfileUndoEntry *slot = &g_undo_stack[g_undo_len++];
+    /* The toolbar's Undo becomes available (its tooltip names the entry,
+     * which the caller fills in before the coalesced update runs). */
+    DtfileToolbarRequestUpdateAll();
     memset(slot, 0, sizeof(*slot));
     return slot;
 }
@@ -860,6 +864,7 @@ DtfileUndoExecuteLast(FileMgrData *active_fmd)
     }
 
     DtfileUndoEntry entry = g_undo_stack[--g_undo_len];
+    DtfileToolbarRequestUpdateAll();
     memset(&g_undo_stack[g_undo_len], 0, sizeof(DtfileUndoEntry));
 
     g_undo_in_progress = True;
@@ -1096,6 +1101,7 @@ ClipboardLoseProc(Widget w, Atom *selection)
     (void)selection;
     g_clip_owned = False;
     DtfileErgonomicsPublishState(nullptr);
+    DtfileToolbarRequestUpdateAll();
 }
 
 Boolean
@@ -1163,6 +1169,7 @@ DtfileClipboardCopyOrCutSelection(
     Atom a_clip = XInternAtom(XtDisplay(g_clip_widget), "CLIPBOARD", False);
     g_clip_owned = XtOwnSelection(g_clip_widget, a_clip, event_time,
                                   ClipboardConvertProc, ClipboardLoseProc, nullptr);
+    DtfileToolbarRequestUpdateAll();
 
     char msg[256];
     snprintf(msg, sizeof(msg), "%s %d item%s to clipboard",

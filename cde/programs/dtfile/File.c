@@ -5316,7 +5316,10 @@ FmPopup (
           file_mgr_rec->scroll_window->core.x +
           w->core.x + gWidth/2;;
 
+      /* The header sits below the toolbar inside the command area. */
       y = file_mgr_rec->shell->core.y +
+          (XtParent(file_mgr_rec->header_frame) != file_mgr_rec->main
+              ? XtParent(file_mgr_rec->header_frame)->core.y : 0) +
           file_mgr_rec->header_frame->core.y +
           file_mgr_rec->header_frame->core.height +
           file_mgr_rec->scroll_window->core.y +

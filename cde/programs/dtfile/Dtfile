@@ -33,8 +33,9 @@ Dtfile*rootTitle:                                    %|nls-23-#ROOT#|
 !######
 !# These resources set the accelerators used in the File Manager
 !# along with the accelerator Text.
-Dtfile*fileMenu.find.acceleratorText:                 %|nls-1-#Ctrl+F#|
-Dtfile*fileMenu.find.accelerator:                     %|nls-2-#Ctrl<Key>f#|
+!# Ctrl+F opens the search bar of the window (File > Search in Window...),
+!# so File > Find... has no accelerator.
+Dtfile*fileMenu.searchInWindow.acceleratorText:       Ctrl+F
 Dtfile*.close.acceleratorText:                        %|nls-3-#Alt+F4#|
 Dtfile*.close.accelerator:                            %|nls-4-#Alt<Key>F4#|
 !# Go menu.  Back, Forward, Up and Home are handled by the browser window's
@@ -45,10 +46,12 @@ Dtfile*goMenu.goForward.acceleratorText:              Alt+Right
 Dtfile*goMenu.goUp.acceleratorText:                   Alt+Up
 Dtfile*goMenu.goHome.acceleratorText:                 Alt+Home
 Dtfile*goMenu.changeTo.acceleratorText:               Ctrl+L
-Dtfile*fileMenu.openTerminal.acceleratorText:         %|nls-9-#Ctrl+T#|
-Dtfile*fileMenu.openTerminal.accelerator:             %|nls-10-#Ctrl<Key>t#|
-Dtfile*viewMenu.showHiddenObjects.acceleratorText:    %|nls-11-#Ctrl+S#|
-Dtfile*viewMenu.showHiddenObjects.accelerator:        %|nls-12-#Ctrl<Key>s#|
+!# Ctrl+T opens a new tab, so Open Terminal uses Shift+F4.
+Dtfile*fileMenu.newTab.acceleratorText:               Ctrl+T
+Dtfile*fileMenu.openTerminal.acceleratorText:         Shift+F4
+Dtfile*fileMenu.openTerminal.accelerator:             Shift<Key>F4
+!# Ctrl+H is handled by the browser window's key handler.
+Dtfile*viewMenu.showHiddenObjects.acceleratorText:    Ctrl+H
 Dtfile*actionMenu.copy.acceleratorText:               %|nls-15-#Ctrl+c#|
 Dtfile*actionMenu.copy.accelerator:                   %|nls-16-#Ctrl<Key>c#|
 Dtfile*actionMenu.permissions.acceleratorText:        %|nls-17-#Ctrl+<BackSpace>#|
@@ -57,6 +60,20 @@ Dtfile*selectAll.acceleratorText:                     %|nls-19-#Ctrl+/#|
 Dtfile*selectAll.accelerator:                         %|nls-20-#Ctrl<Key>slash#|
 Dtfile*deselectAll.acceleratorText:                   %|nls-21-#Ctrl+\\#|
 Dtfile*deselectAll.accelerator:                       %|nls-22-#Ctrl<Key>backslash#|
+
+!######
+!# Toolbar of the browser windows (shared DtToolbar component).  The user's
+!# choices from View > Show Toolbar, the toolbar's right-click menu and
+!# Customize Toolbar... are kept in ~/.dt/toolbars/dtfile.conf and take
+!# precedence over these resources.  Item ids: navBack navForward navUp
+!# navHome goLocation newTab newFolder newFile cut copy paste rename
+!# moveToTrash properties undo selectAll compress extractHere viewIcons
+!# viewList showHidden refresh search openTerminal connectServer, plus
+!# separator and space.
+!#   Dtfile.toolbar.browser.defaultItems: navBack, navForward, navUp, navHome, separator, newFolder, separator, cut, copy, paste, rename, moveToTrash, separator, viewIcons, viewList, space, search, openTerminal
+!#   Dtfile.toolbar.browser.showToolbar:  True
+!#   Dtfile.toolbar.browser.showLabels:   False
+!#   Dtfile.toolbar.browser.iconSize:     24
 
 !######
 !# Here are some additional accelerators we decided not to set by 

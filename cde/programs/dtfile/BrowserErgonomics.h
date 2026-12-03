@@ -41,6 +41,7 @@ Boolean DtfileHistoryStep(FileMgrData *fmd, int delta);
 Boolean DtfileGoParent(FileMgrData *fmd);
 Boolean DtfileGoHome(FileMgrData *fmd);
 Boolean DtfileHistoryCanStep(FileMgrData *fmd, int delta);
+Boolean DtfileTabCanOpen(FileMgrData *fmd);
 Boolean DtfileShowLocationField(FileMgrData *fmd);
 void DtfileLocationFieldDone(FileMgrData *fmd);
 Boolean DtfileStartInlineRename(FileMgrData *fmd);

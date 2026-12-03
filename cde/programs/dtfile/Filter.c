@@ -107,6 +107,7 @@
 #include "Common.h"
 #include "Filter.h"
 #include "Help.h"
+#include "Toolbar.h"
 
 char **DtDtsDataTypeNames(void);
 
@@ -1426,7 +1427,7 @@ ShowHiddenFiles (
    /* Refilter the contents of the current directory */
 
    FileMgrRedisplayFiles (file_mgr_rec, file_mgr_data, False);
-
+   DtfileToolbarRequestUpdate (file_mgr_rec);
 }
 
 

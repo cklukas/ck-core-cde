@@ -109,6 +109,7 @@
 #include "Devices.h"
 #include "ClipboardUndo.h"
 #include "BrowserErgonomics.h"
+#include "Toolbar.h"
 
 #include <stdarg.h>
 
@@ -127,6 +128,7 @@ static MenuDesc * mainMenu = nullptr;
 static Widget * actionsPaneId = nullptr;
 static Widget * goBackBtn = nullptr;
 static Widget * goForwardBtn = nullptr;
+static Widget * viewPaneId = nullptr;
 static char * homeDir = nullptr;
 
 /********    Static Function Declarations    ********/
@@ -396,7 +398,7 @@ CreateMenu(
       mainMenu[j++].activateCallback = DtfileUndoMenuCB;
 
       mainMenu[j].type = MENU_BUTTON;
-      mainMenu[j].maskBit = MOVE;
+      mainMenu[j].maskBit = CLIP_CUT;
       mainMenu[j].label = XtNewString("Cut");
       mainMenu[j].mnemonic = XtNewString("t");
       mainMenu[j].helpData = HELP_SELECTED_MENU_STR;
@@ -404,7 +406,7 @@ CreateMenu(
       mainMenu[j++].activateCallback = DtfileCutMenuCB;
 
       mainMenu[j].type = MENU_BUTTON;
-      mainMenu[j].maskBit = DUPLICATE;
+      mainMenu[j].maskBit = CLIP_COPY;
       mainMenu[j].label = XtNewString("Copy");
       mainMenu[j].mnemonic = XtNewString("y");
       mainMenu[j].helpData = HELP_SELECTED_MENU_STR;
@@ -575,6 +577,7 @@ CreateMenu(
       mainMenu[j].name = "view";
       mainMenu[j++].helpData = HELP_VIEW_MENU_STR;
 
+      viewPaneId = &(mainMenu[j].widget);
       mainMenu[j].type = SHARED_MENU_PANE;
       mainMenu[j].name = "viewMenu";
       mainMenu[j++].helpData = HELP_VIEW_MENU_STR;
@@ -862,6 +865,12 @@ CreateMenu(
    XtSetArg(args[1], XmNmarginHeight, 2);
    XtSetValues(menu_bar, args, 2);
 
+   /* View > Show Toolbar and Customize Toolbar..., once in the shared
+    * pane, as their own group before Set View Options... */
+   if (createSharedComponents && viewPaneId && *viewPaneId)
+      DtfileToolbarCreateMenuEntries(*viewPaneId,
+                                     preferencesBtn ? *preferencesBtn : nullptr);
+
    file_mgr_rec->actions = *actionsId;
    file_mgr_rec->action_pane = *actionsPaneId;
    file_mgr_rec->directoryBarBtn = *directoryBarBtn;
@@ -977,9 +986,12 @@ ActivateSingleSelect(
    /*  Update the action menu pane defined for the file type  */
    /*  of the selected file.                                  */
 
+   file_mgr_rec->menuStates |= CLIP_CUT | CLIP_COPY;
+
    UpdateActionMenuPane ((XtPointer)file_mgr_data, file_mgr_rec, file_type, 
                    NOT_DESKTOP, 0, (Widget)nullptr, 
                    file_mgr_data->selection_list[0]->file_data->physical_type);
+   DtfileToolbarRequestUpdate (file_mgr_rec);
 }
 
 
@@ -1012,11 +1024,13 @@ void
 ActivateMultipleSelect(
         FileMgrRec *file_mgr_rec )
 {
-   file_mgr_rec->menuStates |= TRASH | PUT_ON_DESKTOP | OPEN_WITH | COMPRESS_FILES;
+   file_mgr_rec->menuStates |= TRASH | PUT_ON_DESKTOP | OPEN_WITH | COMPRESS_FILES |
+                               CLIP_CUT | CLIP_COPY;
    file_mgr_rec->menuStates &= ~(RENAME | MOVE | DUPLICATE | LINK |
                                  MODIFY | EXTRACT_ARCHIVE);
 
    UnmanageAllActionItems (file_mgr_rec);
+   DtfileToolbarRequestUpdate (file_mgr_rec);
 }
 
 
@@ -1036,9 +1050,11 @@ ActivateNoSelect(
 {
    file_mgr_rec->menuStates &= ~(RENAME | MOVE | DUPLICATE | LINK | TRASH |
                                  MODIFY | PUT_ON_DESKTOP | OPEN_WITH |
-                                 EXTRACT_ARCHIVE | COMPRESS_FILES);
+                                 EXTRACT_ARCHIVE | COMPRESS_FILES |
+                                 CLIP_CUT | CLIP_COPY);
 
    UnmanageAllActionItems (file_mgr_rec);
+   DtfileToolbarRequestUpdate (file_mgr_rec);
 }
 
 
@@ -1146,12 +1162,21 @@ RereadDirectoryMenu(
    Arg args[1];
    Widget mbar = XmGetPostedFromWidget(XtParent(w));
    FileMgrRec * file_mgr_rec;
-   DialogData * dialog_data;
 
    XmUpdateDisplay (w);
 
    XtSetArg(args[0], XmNuserData, &file_mgr_rec);
    XtGetValues(mbar, args, 1);
+
+   DtfileRereadForRec (file_mgr_rec);
+}
+
+/* View > Update for a window (also the toolbar's Refresh). */
+void
+DtfileRereadForRec(
+        FileMgrRec *file_mgr_rec )
+{
+   DialogData * dialog_data;
 
    /* Ignore accelerators received after we're unposted */
    if ((dialog_data = _DtGetInstanceData ((XtPointer)file_mgr_rec)) == nullptr)
@@ -1754,7 +1779,8 @@ SetMenuSensitivity(
                                         | MOVE
                                         | LINK
                                         | RENAME
-                                        | TRASH);
+                                        | TRASH
+                                        | CLIP_CUT);
           _DtGlobalUpdateMenuItemState(*create_dataBtn, CREATE_FILE, False,
                                        &currentMenuStates);
           _DtGlobalUpdateMenuItemState(*create_directoryBtn, CREATE_DIR, False,
@@ -1878,16 +1904,28 @@ TerminalCWD (
         XtPointer call_data)
 {
    FileMgrRec * file_mgr_rec;
-   DialogData * dialog_data;
-   FileMgrData * file_mgr_data;
    Arg args[1];
    Widget mbar = XmGetPostedFromWidget(XtParent(w));
-   char * pwd_host = nullptr;
-   char * pwd_dir = nullptr;
 
    XmUpdateDisplay (w);
    XtSetArg(args[0], XmNuserData, &file_mgr_rec);
    XtGetValues(mbar, args, 1);
+
+   DtfileOpenTerminalForRec (file_mgr_rec);
+}
+
+/* File > Open Terminal for a window (also the toolbar's Terminal). */
+void
+DtfileOpenTerminalForRec(
+        FileMgrRec *file_mgr_rec )
+{
+   DialogData * dialog_data;
+   FileMgrData * file_mgr_data;
+   char * pwd_host = nullptr;
+   char * pwd_dir = nullptr;
+
+   if (restrictMode)
+      return;
 
    /* Ignore accelerators received after we're unposted */
    if ((dialog_data = _DtGetInstanceData ((XtPointer)file_mgr_rec)) == nullptr)

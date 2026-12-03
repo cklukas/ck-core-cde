@@ -1901,6 +1901,95 @@ $ ****** Reliable file operations ********
 39 File operation response error
 40 The background file operation returned an incomplete or invalid response.
 
+$set 43
+$ ****** Toolbar of the browser windows (Toolbar.c) ********
+$ Item k of the toolbar catalogue: label 2k-1 (short, Title Case),
+$ tooltip 2k (a sentence; keep the shortcut in parentheses).
+$ navBack
+1 Back
+2 Go back to the previous folder (Alt+Left)
+$ navForward
+3 Forward
+4 Go forward to the next folder (Alt+Right)
+$ navUp
+5 Up
+6 Go to the folder that contains this one (Alt+Up)
+$ navHome
+7 Home
+8 Go to your home folder (Alt+Home)
+$ goLocation
+9 Location
+10 Type the path of a folder to go to (Ctrl+L)
+$ newTab
+11 New Tab
+12 Open this folder in a new tab (Ctrl+T)
+$ newFolder
+13 New Folder
+14 Create a new folder in this folder
+$ newFile
+15 New File
+16 Create a new empty file in this folder
+$ cut
+17 Cut
+18 Cut the selected items to move them with Paste (Ctrl+X)
+$ copy
+19 Copy
+20 Copy the selected items to paste them elsewhere (Ctrl+C)
+$ paste
+21 Paste
+22 Paste cut or copied items into this folder (Ctrl+V)
+$ rename
+23 Rename
+24 Rename the selected item (F2)
+$ moveToTrash
+25 Move to Trash
+26 Move the selected items to the Trash (Ctrl+Z undoes it)
+$ properties
+27 Properties
+28 Show the owner, permissions, size and dates of the selected item
+$ undo
+29 Undo
+30 Undo the last copy, move, rename or trash (Ctrl+Z)
+$ selectAll
+31 Select All
+32 Select every item in this folder (Ctrl+/)
+$ compress
+33 Compress
+34 Pack the selected items into an archive
+$ extractHere
+35 Extract Here
+36 Unpack the selected archive into this folder
+$ viewIcons
+37 Icons
+38 Show the items as icons
+$ viewList
+39 List
+40 Show the items as a list with size, date and permissions
+$ showHidden
+41 Show Hidden
+42 Show or hide hidden files (Ctrl+H)
+$ refresh
+43 Refresh
+44 Read this folder again from disk
+$ search
+45 Search
+46 Search this folder and its subfolders by name or content (Ctrl+F)
+$ openTerminal
+47 Terminal
+48 Open a terminal window in this folder (Shift+F4)
+$ connectServer
+49 Connect to Server
+50 Connect to a network share or remote server
+$ Headings of the Available Items list in Customize Toolbar
+51 Navigation
+52 Organize
+53 View
+54 Tools
+$ Owner of the toolbar in the Customize Toolbar dialog title
+55 File Manager
+$ Tooltip of Undo; %s is the operation, for example "Rename a.txt -> b.txt"
+56 Undo: %s (Ctrl+Z)
+
 $set 99
 $ ****** Version Information ********
 $ DO NOT TRANSLATE THESE MESSAGES

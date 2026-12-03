@@ -74,6 +74,7 @@
 #include "Main.h"
 #include "Help.h"
 #include "ModAttr.h"
+#include "Toolbar.h"
 
 
 extern int mod_attr_dialog;
@@ -173,6 +174,7 @@ ShowModAttrDialog(
    attr_dialog = _DtGetDefaultDialogData (mod_attr_dialog);
 
    file_mgr_rec->menuStates &= ~MODIFY;
+   DtfileToolbarRequestUpdate(file_mgr_rec);
    if (file_view_data == nullptr)
    {
       directory_set =
@@ -238,6 +240,7 @@ ShowModAttrDialog(
      /* Clean up used structures and put up an error dialog */
 
      file_mgr_rec->menuStates |= MODIFY;
+     DtfileToolbarRequestUpdate(file_mgr_rec);
      _DtFreeDialogData (attr_dialog);
  
      tmpStr = GETMESSAGE(22, 4, "Cannot open object.");
@@ -570,6 +573,7 @@ ModAttrClose(
 
    if(file_mgr_data->selected_file_count > 0)
       file_mgr_rec->menuStates |= MODIFY;
+   DtfileToolbarRequestUpdate(file_mgr_rec);
 
 
    /*  Remove the dialog data from the file managers list  */

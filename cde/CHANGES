@@ -23,6 +23,21 @@
   check-toolbar-icons and check-toolbar-layout run in make check;
   docs/improvements/toolbars.md documents behavior, settings, resources and
   adoption.
+- dtfile: Browser windows have the shared toolbar under the menu bar. The
+  defaults are Back, Forward, Up, Home, New Folder, Cut, Copy, Paste, Rename,
+  Move to Trash, Icons/List, and Search and Terminal at the right edge; 25
+  items in all can be added with Customize Toolbar. View > Show Toolbar and
+  Customize Toolbar..., right-click Show Labels, and per-user settings in
+  `~/.dt/toolbars/dtfile.conf`. Buttons are greyed out or pressed according
+  to the selection, history, folder permissions, clipboard, undo list and
+  view. The Trash window has no toolbar. The small Back/Forward/Up buttons
+  next to the path and the tab bar's Back/Forward buttons are removed.
+  Shortcuts: Open Terminal moves from Ctrl+T (now New Tab) to Shift+F4; Show
+  Hidden Objects is Ctrl+H, and Ctrl+S no longer toggles it; File > Find...
+  no longer claims Ctrl+F, which opens Search in Window. Selected > Cut and
+  Copy work with several objects selected. Docs: "Toolbar" in
+  `docs/improvements/file-manager.md`. Tests:
+  `dtfile/tests/check-toolbar-catalogue.py`.
 - dtsession, cde-color-sync: In a Wayland session without Xwayland the
   colour-scheme daemon is now started and tracked by `dtsession`, so it also
   ends at logout; before, the first palette `cde-color-sync --apply` started

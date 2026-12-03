@@ -86,6 +86,10 @@
 #define OPEN_WITH      (1 << 22)
 #define EXTRACT_ARCHIVE (1 << 23)
 #define COMPRESS_FILES (1 << 24)
+/* Selected > Cut / Copy: any selection (Move to... and Copy to... keep
+   MOVE / DUPLICATE, which need a single object). */
+#define CLIP_CUT       (1 << 25)
+#define CLIP_COPY      (1 << 26)
 
 
 #define NOT_DESKTOP         0
@@ -357,7 +361,6 @@ typedef struct
    Widget status_line;
    Widget work_area_form;
    Widget tab_bar_form;
-   Widget nav_box;                     /* Back / Forward / Up buttons */
    Widget search_bar_form;
    Widget search_results_form;
    Widget scroll_window;

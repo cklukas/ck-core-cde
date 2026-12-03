@@ -1254,6 +1254,16 @@ static void run_extract_here(FileMgrData *fmd, const char *archive_path) {
     arc_refresh_and_select(fmd, dest_dir, created);
 }
 
+void DtfileExtractSelectionHere(FileMgrData *fmd) {
+    if (!fmd)
+        return;
+    char **paths = nullptr;
+    int count = arc_collect_selection(fmd, nullptr, &paths);
+    if (count == 1 && DtfileIsArchiveFile(paths[0]))
+        run_extract_here(fmd, paths[0]);
+    arc_free_paths(paths, count);
+}
+
 void ExtractHereMenuCB(Widget w, XtPointer client_data, XtPointer call_data) {
     (void)client_data;
     (void)call_data;
@@ -1651,6 +1661,15 @@ static void show_compress_dialog(FileMgrData *fmd, char **paths, int count) {
                   XmNcancelButton, cancel_btn,
                   nullptr);
     XtManageChild(form);
+}
+
+void DtfileCompressSelection(FileMgrData *fmd) {
+    if (!fmd)
+        return;
+    char **paths = nullptr;
+    int count = arc_collect_selection(fmd, nullptr, &paths);
+    if (count > 0)
+        show_compress_dialog(fmd, paths, count);
 }
 
 void CompressMenuCB(Widget w, XtPointer client_data, XtPointer call_data) {

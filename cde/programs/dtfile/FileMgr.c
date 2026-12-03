@@ -147,6 +147,7 @@
 #include <Dt/Connect.h>                 /* required for DtMakeConnect... */
 #include <Dt/FileM.h>
 #include <Dt/HourGlass.h>
+#include <Dt/Toolbar.h>
 #include <Dt/DtNlUtils.h>
 #include <Dt/Dts.h>
 #include <Dt/SharedProcs.h>
@@ -177,6 +178,7 @@
 #include "Archive.h"
 #include "Devices.h"
 #include "BrowserErgonomics.h"
+#include "Toolbar.h"
 #include "NavModel.h"
 #include "DtSvcInternal.h"
 
@@ -1582,6 +1584,7 @@ Create(
    Widget mainWidget;
    Widget menu;
    Widget header_frame;
+   Widget command_area = nullptr;
    Widget header_separator;
    Widget shelf_separator;
    Widget iconic_path_da;
@@ -1632,7 +1635,6 @@ Create(
    file_mgr_rec->shelf_slot_width = 140;
    file_mgr_rec->shelf_slot_height = 0;
    file_mgr_rec->shelf_icon_px = 0;
-   file_mgr_rec->nav_box = nullptr;
    ShelfRegisterView(file_mgr_rec);
 
    /* set up translations in main edit widget */
@@ -1727,6 +1729,13 @@ Create(
    XtManageChild (work_frame);
 
 
+   /*  Browser windows get a toolbar under the menu bar: the command   */
+   /*  window becomes a form holding the toolbar and, below it, the     */
+   /*  header (shelf, path, tabs).  The Trash window has no toolbar.     */
+
+   if (!TrashView)
+      command_area = DtToolbarCreateMainWindowArea (mainWidget);
+
    /*  Create the current directory frame.  */
 
    n = 0;
@@ -1736,7 +1745,8 @@ Create(
    XtSetArg (args[n], XmNmarginHeight, 1);                      n++;
    XtSetArg (args[n], XmNtextTranslations, trans_table);        n++;
    file_mgr_rec->header_frame = header_frame =
-         XmCreateForm (mainWidget, "header_frame", args, n);
+         XmCreateForm (command_area ? command_area : mainWidget,
+                       "header_frame", args, n);
 
    XtAddCallback(header_frame, XmNhelpCallback,
                     HelpRequestCB,
@@ -2019,8 +2029,9 @@ Create(
    /*  Associate the menu and frames with the appropriate  */
    /*  areas of the main windows.                          */
 
-   XmMainWindowSetAreas (mainWidget, menu, file_mgr_rec->header_frame,
-                            nullptr, nullptr, work_frame);
+   XmMainWindowSetAreas (mainWidget, menu,
+                         command_area ? command_area : file_mgr_rec->header_frame,
+                         nullptr, nullptr, work_frame);
    XtSetArg (args[0], XmNmessageWindow, status_form);
    XtSetValues(mainWidget, args, 1);
 
@@ -2101,6 +2112,8 @@ Create(
    XtManageChild (file_mgr_rec->file_window);
 
    DtfileErgonomicsAttachWindow (file_mgr_rec, TrashView);
+   if (command_area)
+      DtfileToolbarCreate (file_mgr_rec, command_area, file_mgr_rec->header_frame);
 
    XtManageChild (file_mgr_rec->header_frame);
 
@@ -3448,6 +3461,7 @@ Destroy(
    FileMgrRec *file_mgr_rec = (FileMgrRec *) recordPtr;
 
    ShelfUnregisterView(file_mgr_rec);
+   DtfileToolbarDetach(file_mgr_rec);
    XtDestroyWidget(file_mgr_rec->shell);
 
    XtFree(file_mgr_rec->action_pane_file_type);

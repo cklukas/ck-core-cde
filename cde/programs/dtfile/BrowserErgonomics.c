@@ -20,6 +20,9 @@
 #include "BrowserErgonomics.h"
 #include "ClipboardUndo.h"
 #include "NavModel.h"
+#include "Toolbar.h"
+
+#include <Dt/Toolbar.h>
 
 #include <Dt/Action.h>
 #include <Dt/Dts.h>
@@ -94,11 +97,6 @@ typedef struct DtfileWindowErg {
     int tab_count;
     int active_tab;
     Widget tab_sep;
-    Widget back_btn;
-    Widget fwd_btn;
-    Widget nav_back_btn;
-    Widget nav_fwd_btn;
-    Widget nav_up_btn;
     Widget new_tab_btn;
     Widget tab_strip_rc;
     Widget tab_select_btns[DTFILE_MAX_TABS];
@@ -303,26 +301,13 @@ format_tab_title(const char *dir, Boolean is_active, char *out, size_t cap)
         snprintf(out, cap, "  %s  ", short_base);
 }
 
+/* Back, Forward, Up and Home live in the window's toolbar (Toolbar.c). */
 static void
 refresh_nav_buttons(DtfileWindowErg *erg)
 {
-    if (!erg || erg->is_trash_view || erg->tab_count <= 0)
+    if (!erg || erg->is_trash_view)
         return;
-    DtfileTabState *active = &erg->tabs[erg->active_tab];
-    if (erg->nav_back_btn)
-        XtSetSensitive(erg->nav_back_btn, dtfile_nav_history_can_step(&active->hist, -1));
-    if (erg->nav_fwd_btn)
-        XtSetSensitive(erg->nav_fwd_btn, dtfile_nav_history_can_step(&active->hist, +1));
-    if (erg->nav_up_btn)
-    {
-        FileMgrData *fmd = erg->fmd;
-        char parent[PATH_MAX];
-        Boolean can_up = fmd && fmd->current_directory &&
-                         dtfile_nav_parent(fmd->current_directory, parent, sizeof(parent)) &&
-                         !(fmd->restricted_directory &&
-                           strcmp(fmd->current_directory, fmd->restricted_directory) == 0);
-        XtSetSensitive(erg->nav_up_btn, can_up);
-    }
+    DtfileToolbarRequestUpdate(erg->rec);
 }
 
 static void
@@ -335,9 +320,6 @@ refresh_tab_bar_widgets(DtfileWindowErg *erg)
     if (erg->tab_count <= 0)
         return;
 
-    DtfileTabState *active = &erg->tabs[erg->active_tab];
-    XtSetSensitive(erg->back_btn, dtfile_nav_history_can_step(&active->hist, -1));
-    XtSetSensitive(erg->fwd_btn, dtfile_nav_history_can_step(&active->hist, +1));
     XtSetSensitive(erg->new_tab_btn, erg->tab_count < DTFILE_MAX_TABS);
 
     for (int i = 0; i < DTFILE_MAX_TABS; ++i)
@@ -375,65 +357,9 @@ DtfileErgonomicsSyncHeaderLayout(FileMgrRec *rec, FileMgrData *fmd)
     if (!erg || erg->is_trash_view || !rec || !rec->header_frame)
         return;
 
-    if (rec->nav_box)
-    {
-        Boolean path_shown = fmd && fmd->show_iconic_path && rec->iconic_path_da &&
-                             XtIsManaged(rec->iconic_path_da);
-        if (path_shown)
-        {
-            unsigned char left_att = XmATTACH_NONE;
-            unsigned char top_att = XmATTACH_FORM;
-            Widget left_w = nullptr;
-            Widget top_w = nullptr;
-            int top_off = 0;
-            /* Share the iconic path's top attachment (not the path itself,
-             * which is attached to us horizontally). */
-            XtVaGetValues(rec->iconic_path_da, XmNleftAttachment, &left_att,
-                          XmNleftWidget, &left_w,
-                          XmNtopAttachment, &top_att,
-                          XmNtopWidget, &top_w,
-                          XmNtopOffset, &top_off, nullptr);
-            if (top_att == XmATTACH_WIDGET && top_w)
-                XtVaSetValues(rec->nav_box,
-                              XmNtopAttachment, XmATTACH_WIDGET,
-                              XmNtopWidget, top_w,
-                              XmNtopOffset, top_off,
-                              XmNleftAttachment, XmATTACH_FORM,
-                              nullptr);
-            else
-                XtVaSetValues(rec->nav_box,
-                              XmNtopAttachment, XmATTACH_FORM,
-                              XmNtopOffset, top_off,
-                              XmNleftAttachment, XmATTACH_FORM,
-                              nullptr);
-            if (!XtIsManaged(rec->nav_box))
-            {
-                /* The buttons were managed while the box was not, so its
-                 * recorded size is still the empty default: ask it for its
-                 * preferred size before the Form lays it out. */
-                XtWidgetGeometry pref;
-                memset(&pref, 0, sizeof(pref));
-                XtQueryGeometry(rec->nav_box, nullptr, &pref);
-                if ((pref.request_mode & CWWidth) && (pref.request_mode & CWHeight) &&
-                    pref.width > 0 && pref.height > 0)
-                    XtVaSetValues(rec->nav_box, XmNwidth, pref.width,
-                                  XmNheight, pref.height, nullptr);
-                XtManageChild(rec->nav_box);
-            }
-            if (left_att != XmATTACH_WIDGET || left_w != rec->nav_box)
-                XtVaSetValues(rec->iconic_path_da,
-                              XmNleftAttachment, XmATTACH_WIDGET,
-                              XmNleftWidget, rec->nav_box,
-                              nullptr);
-        }
-        else if (XtIsManaged(rec->nav_box))
-        {
-            XtUnmanageChild(rec->nav_box);
-        }
-        if (fmd)
-            erg->fmd = fmd;
-        refresh_nav_buttons(erg);
-    }
+    if (fmd)
+        erg->fmd = fmd;
+    refresh_nav_buttons(erg);
 
     Widget anchor = nullptr;
     if (fmd)
@@ -750,6 +676,9 @@ DtfileErgonomicsOnIconsLaidOut(FileMgrData *fmd)
     if (!erg || erg->is_trash_view || !fmd)
         return;
 
+    /* The view, the filter or the folder contents changed. */
+    DtfileToolbarRequestUpdate(erg->rec);
+
     if (erg->pending_select_name && fmd->directory_count > 0 && fmd->directory_set)
     {
         DirectorySet *ds = fmd->directory_set[0];
@@ -925,6 +854,13 @@ DtfileGoParent(FileMgrData *fmd)
 }
 
 Boolean
+DtfileTabCanOpen(FileMgrData *fmd)
+{
+    DtfileWindowErg *erg = find_erg_by_fmd(fmd);
+    return erg && !erg->is_trash_view && erg->tab_count < DTFILE_MAX_TABS;
+}
+
+Boolean
 DtfileHistoryCanStep(FileMgrData *fmd, int delta)
 {
     DtfileWindowErg *erg = find_erg_by_fmd(fmd);
@@ -1093,6 +1029,7 @@ DtfileToggleHiddenFiles(FileMgrData *fmd)
 
     FileMgrRedisplayFiles(rec, fmd, False);
     DtfileErgonomicsPublishState(fmd);
+    DtfileToolbarRequestUpdate(rec);
     return True;
 }
 
@@ -1734,33 +1671,6 @@ open_hit_index(DtfileWindowErg *erg, int hit_idx, Boolean in_new_tab)
 /* --- Widget Callbacks & Event Handlers --- */
 
 static void
-TabBackBtnCB(Widget w, XtPointer client_data, XtPointer call_data)
-{
-    (void)w; (void)call_data;
-    DtfileWindowErg *erg = (DtfileWindowErg *)client_data;
-    if (erg && erg->fmd)
-        (void)DtfileHistoryStep(erg->fmd, -1);
-}
-
-static void
-TabFwdBtnCB(Widget w, XtPointer client_data, XtPointer call_data)
-{
-    (void)w; (void)call_data;
-    DtfileWindowErg *erg = (DtfileWindowErg *)client_data;
-    if (erg && erg->fmd)
-        (void)DtfileHistoryStep(erg->fmd, +1);
-}
-
-static void
-NavUpBtnCB(Widget w, XtPointer client_data, XtPointer call_data)
-{
-    (void)w; (void)call_data;
-    DtfileWindowErg *erg = (DtfileWindowErg *)client_data;
-    if (erg && erg->fmd)
-        (void)DtfileGoParent(erg->fmd);
-}
-
-static void
 TabNewBtnCB(Widget w, XtPointer client_data, XtPointer call_data)
 {
     (void)w; (void)call_data;
@@ -2233,112 +2143,16 @@ ShellStructureHandler(Widget w, XtPointer client_data, XEvent *event, Boolean *c
 
 /* --- UI Construction --- */
 
-static int
-dtfile_select_toolbar_px(Display *dpy, int screen)
-{
-    const char *env = getenv("CK_TOOLBAR_ICON_SCALE");
-    double scale = 1.0;
-    if (env && env[0])
-    {
-        double v = atof(env);
-        if (v >= 0.75 && v <= 3.0)
-            scale = v;
-    }
-    else if (dpy)
-    {
-        int w_px = DisplayWidth(dpy, screen);
-        int w_mm = DisplayWidthMM(dpy, screen);
-        if (w_px > 0 && w_mm > 10)
-        {
-            double dpi = ((double)w_px * 25.4) / (double)w_mm;
-            if (dpi >= 168.0)
-                scale = 2.0;
-            else if (dpi >= 120.0)
-                scale = 1.5;
-        }
-    }
-    if (scale >= 1.75)
-        return 32;
-    if (scale >= 1.25)
-        return 24;
-    return 16;
-}
-
+/* Tab-bar and search-bar buttons: a 16 pt icon from the shared toolbar icon
+ * set (crisp at every scale), or `fallback` text when the icon is missing. */
 static void
-dtfile_try_apply_icon(Widget btn, const char *icon_name, const char *tooltip)
+dtfile_try_apply_icon(Widget btn, const char *icon_name, const char *fallback,
+                      const char *tooltip)
 {
     if (!btn || !icon_name || !icon_name[0])
         return;
-    Widget host = XmIsGadget(btn) ? XtParent(btn) : btn;
-    if (!host)
-        return;
-
-    Display *dpy = XtDisplay(host);
-    int screen = dpy ? DefaultScreen(dpy) : 0;
-    int target_px = dtfile_select_toolbar_px(dpy, screen);
-
-    const char *env_dir = getenv("CK_TOOLBAR_ICON_DIR");
-    const char *roots[4];
-    int nroots = 0;
-    if (env_dir && env_dir[0])
-        roots[nroots++] = env_dir;
-    roots[nroots++] = "/usr/dt/appconfig/icons/C/toolbar";
-    roots[nroots++] = "/usr/local/share/ck-core/icons/toolbar";
-    roots[nroots++] = "/usr/share/ck-core/icons/toolbar";
-
-    int sizes[5];
-    int nsizes = 0;
-    sizes[nsizes++] = target_px;
-    const int std_sizes[] = { 16, 24, 32, 48 };
-    for (size_t i = 0; i < sizeof(std_sizes) / sizeof(std_sizes[0]); ++i)
-    {
-        if (std_sizes[i] != target_px)
-            sizes[nsizes++] = std_sizes[i];
-    }
-
-    char found[PATH_MAX] = "";
-    int picked_px = target_px;
-    for (int r = 0; r < nroots && !found[0]; ++r)
-    {
-        for (int s = 0; s < nsizes; ++s)
-        {
-            char cand[PATH_MAX];
-            snprintf(cand, sizeof(cand), "%s/%dx%d/%s.png",
-                     roots[r], sizes[s], sizes[s], icon_name);
-            if (access(cand, R_OK) == 0)
-            {
-                snprintf(found, sizeof(found), "%s", cand);
-                picked_px = sizes[s];
-                break;
-            }
-        }
-    }
-    if (!found[0])
-        return;
-
-    Pixel fg = 0, bg = 0, arm = 0;
-    XtVaGetValues(host, XmNforeground, &fg, XmNbackground, &bg, nullptr);
-    arm = bg;
-    if (!XmIsGadget(btn))
-        XtVaGetValues(btn, XmNarmColor, &arm, nullptr);
-
-    int depth = DefaultDepthOfScreen(XtScreen(host));
-    double ratio = picked_px > 0 ? ((double)target_px / (double)picked_px) : 1.0;
-    Pixmap p_norm = XmGetScaledPixmap(host, (String)found, fg, bg, depth, ratio);
-    if (p_norm != XmUNSPECIFIED_PIXMAP)
-    {
-        XtVaSetValues(btn, XmNlabelType, XmPIXMAP, XmNlabelPixmap, p_norm,
-                      XmNmarginWidth, 2, XmNmarginHeight, 2, nullptr);
-        Pixmap p_arm = XmGetScaledPixmap(host, (String)found, fg, arm, depth, ratio);
-        if (p_arm != XmUNSPECIFIED_PIXMAP)
-            XtVaSetValues(btn, XmNarmPixmap, p_arm, nullptr);
-        if (tooltip && tooltip[0] && !XmIsGadget(btn))
-        {
-            XmString tip = XmStringCreateLocalized((String)tooltip);
-            XtVaSetValues(btn, XmNtoolTipString, tip, nullptr);
-            XmStringFree(tip);
-        }
-    }
+    if (DtToolbarApplyIcon(btn, icon_name, 16, fallback, tooltip))
+        XtVaSetValues(btn, XmNmarginWidth, 2, XmNmarginHeight, 2, nullptr);
 }
 
 void
@@ -2358,44 +2172,6 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
     if (is_trash_view)
         return;
 
-    /* 0. Back / Forward / Up buttons, placed left of the iconic path by
-     *    DtfileErgonomicsSyncHeaderLayout (unmanaged while it is hidden). */
-    {
-        Arg nargs[8];
-        int nn = 0;
-        XtSetArg(nargs[nn], XmNorientation, XmHORIZONTAL); nn++;
-        XtSetArg(nargs[nn], XmNpacking, XmPACK_TIGHT); nn++;
-        XtSetArg(nargs[nn], XmNspacing, 2); nn++;
-        XtSetArg(nargs[nn], XmNmarginWidth, 4); nn++;
-        XtSetArg(nargs[nn], XmNmarginHeight, 4); nn++;
-        XtSetArg(nargs[nn], XmNleftAttachment, XmATTACH_FORM); nn++;
-        rec->nav_box = XmCreateRowColumn(rec->header_frame, "nav_box", nargs, nn);
-
-        static const struct {
-            const char *name, *fallback, *icon, *tip;
-            XtCallbackProc cb;
-        } nav_defs[3] = {
-            { "navBack", "<", "go-previous", "Back (Alt+Left)", TabBackBtnCB },
-            { "navForward", ">", "go-next", "Forward (Alt+Right)", TabFwdBtnCB },
-            { "navUp", "^", "go-up", "Up to parent folder (Alt+Up)", NavUpBtnCB },
-        };
-        Widget *slots[3] = { &erg->nav_back_btn, &erg->nav_fwd_btn, &erg->nav_up_btn };
-        for (int i = 0; i < 3; ++i)
-        {
-            XmString lbl = XmStringCreateLocalized((String)nav_defs[i].fallback);
-            XmString tip = XmStringCreateLocalized((String)nav_defs[i].tip);
-            Widget b = XmCreatePushButton(rec->nav_box, (String)nav_defs[i].name, nullptr, 0);
-            XtVaSetValues(b, XmNlabelString, lbl, XmNtoolTipString, tip,
-                          XmNtraversalOn, False, nullptr);
-            XmStringFree(lbl);
-            XmStringFree(tip);
-            dtfile_try_apply_icon(b, nav_defs[i].icon, nav_defs[i].tip);
-            XtAddCallback(b, XmNactivateCallback, nav_defs[i].cb, (XtPointer)erg);
-            XtManageChild(b);
-            *slots[i] = b;
-        }
-    }
-
     /* 1. Tab Bar Form inside header_frame (unmanaged until tab_count > 1) */
     rec->tab_bar_form = XmCreateForm(rec->header_frame, "tab_bar_form", nullptr, 0);
     XtVaSetValues(rec->tab_bar_form,
@@ -2413,39 +2189,6 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
                   nullptr);
     XtManageChild(erg->tab_sep);
 
-    XmString xs_back = XmStringCreateLocalized("<");
-    erg->back_btn = XmCreatePushButtonGadget(rec->tab_bar_form, "tab_back", nullptr, 0);
-    XtVaSetValues(erg->back_btn,
-                  XmNlabelString, xs_back,
-                  XmNtopAttachment, XmATTACH_WIDGET,
-                  XmNtopWidget, erg->tab_sep,
-                  XmNtopOffset, 2,
-                  XmNbottomAttachment, XmATTACH_FORM,
-                  XmNleftAttachment, XmATTACH_FORM,
-                  XmNleftOffset, 2,
-                  nullptr);
-    XmStringFree(xs_back);
-    dtfile_try_apply_icon(erg->back_btn, "go-previous", "Back (Alt+Left)");
-    XtAddCallback(erg->back_btn, XmNactivateCallback, TabBackBtnCB, (XtPointer)erg);
-    XtManageChild(erg->back_btn);
-
-    XmString xs_fwd = XmStringCreateLocalized(">");
-    erg->fwd_btn = XmCreatePushButtonGadget(rec->tab_bar_form, "tab_fwd", nullptr, 0);
-    XtVaSetValues(erg->fwd_btn,
-                  XmNlabelString, xs_fwd,
-                  XmNtopAttachment, XmATTACH_WIDGET,
-                  XmNtopWidget, erg->tab_sep,
-                  XmNtopOffset, 2,
-                  XmNbottomAttachment, XmATTACH_FORM,
-                  XmNleftAttachment, XmATTACH_WIDGET,
-                  XmNleftWidget, erg->back_btn,
-                  XmNleftOffset, 2,
-                  nullptr);
-    XmStringFree(xs_fwd);
-    dtfile_try_apply_icon(erg->fwd_btn, "go-next", "Forward (Alt+Right)");
-    XtAddCallback(erg->fwd_btn, XmNactivateCallback, TabFwdBtnCB, (XtPointer)erg);
-    XtManageChild(erg->fwd_btn);
-
     XmString xs_new = XmStringCreateLocalized(" + ");
     erg->new_tab_btn = XmCreatePushButtonGadget(rec->tab_bar_form, "tab_new", nullptr, 0);
     XtVaSetValues(erg->new_tab_btn,
@@ -2458,7 +2201,7 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
                   XmNrightOffset, 2,
                   nullptr);
     XmStringFree(xs_new);
-    dtfile_try_apply_icon(erg->new_tab_btn, "tab-new", "New Tab (Ctrl+T)");
+    dtfile_try_apply_icon(erg->new_tab_btn, "tab-new", " + ", "New Tab (Ctrl+T)");
     XtAddCallback(erg->new_tab_btn, XmNactivateCallback, TabNewBtnCB, (XtPointer)erg);
     XtManageChild(erg->new_tab_btn);
 
@@ -2473,9 +2216,8 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
                   XmNtopWidget, erg->tab_sep,
                   XmNtopOffset, 2,
                   XmNbottomAttachment, XmATTACH_FORM,
-                  XmNleftAttachment, XmATTACH_WIDGET,
-                  XmNleftWidget, erg->fwd_btn,
-                  XmNleftOffset, 6,
+                  XmNleftAttachment, XmATTACH_FORM,
+                  XmNleftOffset, 2,
                   XmNrightAttachment, XmATTACH_WIDGET,
                   XmNrightWidget, erg->new_tab_btn,
                   XmNrightOffset, 4,
@@ -2492,7 +2234,7 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
 
         erg->tab_close_btns[i] = XmCreatePushButtonGadget(erg->tab_strip_rc, cname, nullptr, 0);
         XtVaSetValues(erg->tab_close_btns[i], XmNlabelString, xs_x, nullptr);
-        dtfile_try_apply_icon(erg->tab_close_btns[i], "tab-close", "Close Tab (Ctrl+W)");
+        dtfile_try_apply_icon(erg->tab_close_btns[i], "tab-close", "x", "Close Tab (Ctrl+W)");
         XtAddCallback(erg->tab_close_btns[i], XmNactivateCallback, TabCloseBtnCB, (XtPointer)erg);
     }
     XmStringFree(xs_x);
@@ -2567,7 +2309,7 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
     erg->search_go_btn = XmCreatePushButtonGadget(row1, "search_go", nullptr, 0);
     XtVaSetValues(erg->search_go_btn, XmNlabelString, xs, nullptr);
     XmStringFree(xs);
-    dtfile_try_apply_icon(erg->search_go_btn, "edit-find", "Start Search");
+    dtfile_try_apply_icon(erg->search_go_btn, "edit-find", "Search", "Start Search");
     XtAddCallback(erg->search_go_btn, XmNactivateCallback, SearchStartBtnCB, (XtPointer)erg);
     XtManageChild(erg->search_go_btn);
 
@@ -2575,7 +2317,7 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
     erg->search_stop_btn = XmCreatePushButtonGadget(row1, "search_stop", nullptr, 0);
     XtVaSetValues(erg->search_stop_btn, XmNlabelString, xs, nullptr);
     XmStringFree(xs);
-    dtfile_try_apply_icon(erg->search_stop_btn, "process-stop", "Stop Search");
+    dtfile_try_apply_icon(erg->search_stop_btn, "process-stop", "Stop", "Stop Search");
     XtAddCallback(erg->search_stop_btn, XmNactivateCallback, SearchStopBtnCB, (XtPointer)erg);
     XtManageChild(erg->search_stop_btn);
     XtSetSensitive(erg->search_stop_btn, False);
@@ -2584,7 +2326,7 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
     erg->search_close_btn = XmCreatePushButtonGadget(row1, "search_close", nullptr, 0);
     XtVaSetValues(erg->search_close_btn, XmNlabelString, xs, nullptr);
     XmStringFree(xs);
-    dtfile_try_apply_icon(erg->search_close_btn, "window-close", "Close Search Bar");
+    dtfile_try_apply_icon(erg->search_close_btn, "window-close", "Close", "Close Search Bar");
     XtAddCallback(erg->search_close_btn, XmNactivateCallback, SearchCloseBtnCB, (XtPointer)erg);
     XtManageChild(erg->search_close_btn);
 

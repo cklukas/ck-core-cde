@@ -128,7 +128,65 @@ ellipsis (`cde-way...9ad77`), and the slots are wide enough for about 14
 characters of the label font. Pointing at a place shows its full path as a
 tooltip.
 
-### Navigation: Go menu, Back/Forward/Up buttons and the location field
+### Toolbar
+
+Browser windows have a toolbar directly under the menu bar, built on the
+shared [toolbar component](toolbars.md). The Trash window has none. By
+default it holds, as icons with tooltips:
+
+**Back**, **Forward**, **Up**, **Home** | **New Folder** | **Cut**, **Copy**,
+**Paste**, **Rename**, **Move to Trash** | **Icons** / **List** (one of the two
+is pressed) and, at the right edge, **Search** and **Terminal**.
+
+**View > Show Toolbar** hides and shows it in every File Manager window; the
+window keeps its size. **View > Customize Toolbar...**, or a right-click on the
+toolbar, opens the shared Customize Toolbar dialog; the right-click menu also
+has **Show Labels**, which puts the label under every icon. These choices are
+stored in `~/.dt/toolbars/dtfile.conf` (section `[browser]`), not in the
+session or in **Save As Default Options**.
+
+| Item | Does | Available when |
+| --- | --- | --- |
+| Back, Forward (`navBack`, `navForward`) | step through the tab's history (`Alt+Left`, `Alt+Right`) | there is a step |
+| Up (`navUp`) | the folder that contains this one (`Alt+Up`) | not at `/` or at the restricted folder |
+| Home (`navHome`) | your home folder (`Alt+Home`) | not already there; not in restricted mode |
+| Location (`goLocation`) | the editable path field (`Ctrl+L`) | not in Application Manager or restricted views |
+| New Tab (`newTab`) | this folder in a new tab (`Ctrl+T`) | fewer than 16 tabs |
+| New Folder, New File (`newFolder`, `newFile`) | the New Folder / New File dialog | the folder is writable and that dialog is not open |
+| Cut, Copy (`cut`, `copy`) | put the selection on the clipboard (`Ctrl+X`, `Ctrl+C`) | something is selected; Cut also needs a writable folder |
+| Paste (`paste`) | paste into this folder (`Ctrl+V`) | the folder is writable |
+| Rename (`rename`) | rename in place (`F2`) | one object is selected in a writable folder |
+| Move to Trash (`moveToTrash`) | **Selected > Put in Trash**; `Ctrl+Z` undoes it | a selection in a writable folder and a usable Trash |
+| Properties (`properties`) | **Selected > Change Permissions...** | one object is selected |
+| Undo (`undo`) | undo the last copy, move, rename or trash (`Ctrl+Z`); the tooltip names it | the undo list is not empty |
+| Select All (`selectAll`) | select every object (`Ctrl+/`) | the folder shows objects |
+| Compress, Extract Here (`compress`, `extractHere`) | the **Selected** menu's archive commands | a selection; one archive for Extract Here |
+| Icons, List (`viewIcons`, `viewList`) | switch between the last icon view and the attribute list, as **Set View Options** does | always |
+| Show Hidden (`showHidden`) | show or hide hidden objects (`Ctrl+H`); pressed while they are shown | always |
+| Refresh (`refresh`) | **View > Update** | always |
+| Search (`search`) | the search bar of the window (`Ctrl+F`) | always |
+| Terminal (`openTerminal`) | **File > Open Terminal** in this folder (`Shift+F4`) | not in restricted mode |
+| Connect to Server (`connectServer`) | **File > Connect to Server...** | not in restricted mode |
+
+Items that are only in the Customize dialog by default: Location, New Tab, New
+File, Properties, Undo, Select All, Compress, Extract Here, Show Hidden,
+Refresh and Connect to Server. Every item is also a menu command or a
+shortcut. In restricted mode Home, Terminal and Connect to Server are not
+offered.
+
+The toolbar replaced the small Back/Forward/Up buttons that sat to the left of
+the iconic path and the `<` / `>` buttons of the tab bar; the tab bar keeps its
+**+** (new tab) button. Some shortcuts changed with it: **File > Open
+Terminal** moved from `Ctrl+T` (which opens a tab) to `Shift+F4`, **View >
+Show Hidden Objects** shows `Ctrl+H`, **File > Find...** no longer claims
+`Ctrl+F` (the search bar has it), and **Selected > Cut** and **Copy** stay
+available for several selected objects, as `Ctrl+X` and `Ctrl+C` always were.
+
+The `Dtfile.toolbar.browser.*` resources (`defaultItems`, `showToolbar`,
+`showLabels`, `iconSize`) set the defaults; the app-defaults file lists the
+item ids.
+
+### Navigation: Go menu, toolbar and the location field
 
 The **Go** menu holds the navigation commands: **Back** (`Alt+Left`),
 **Forward** (`Alt+Right`), **Up** (`Alt+Up`; `BackSpace` in the file area also
@@ -137,8 +195,8 @@ goes up), **Home** (`Alt+Home`) and **Location...** (`Ctrl+L`). The former
 names (`goHome`, `goUp`, `changeTo`) are unchanged, so resources such as
 `Dtfile*goMenu.goUp.acceleratorText` apply. Each window (and each tab) keeps
 its own 64-entry history; going to a new folder after stepping back discards
-the forward entries, as in a web browser. Back, Forward and Up buttons sit to
-the left of the iconic path and are greyed out when the step is not possible.
+the forward entries, as in a web browser. The toolbar's Back, Forward, Up and
+Home buttons are greyed out when the step is not possible.
 
 The folder path is shown once, as the iconic path. The text path line below
 it is no longer shown by default: **Go → Location...** or `Ctrl+L` opens it as
@@ -150,8 +208,8 @@ while the line was shown by default do not bring it back. Application Manager
 and restricted views keep the classic **Go To** dialog.
 
 The `..(go up)` entry is no longer shown as an object in the folder; set
-`Dtfile*showGoUp: True` to restore it. Views without the iconic path and its
-Up button, such as Application Manager, keep the entry.
+`Dtfile*showGoUp: True` to restore it. Views without the iconic path, such as
+Application Manager, keep the entry.
 
 ### Status line and read-only folders
 
@@ -296,8 +354,8 @@ appearance when only one tab is open:
   `Ctrl+T` (**File → New Tab**), middle-click (`Button2` click without drag) a
   folder icon, or choose **Open in New Tab** from a folder's right-click menu to
   open up to 16 tabs per window. The tab strip appears automatically whenever two
-  or more tabs are open, providing `<` / `>` Back/Forward buttons, active-tab
-  highlighting, per-tab `x` close buttons, and a `+` new-tab button. Cycle tabs
+  or more tabs are open, providing active-tab highlighting, per-tab `x` close
+  buttons, and a `+` new-tab button (Back and Forward are on the toolbar). Cycle tabs
   with `Ctrl+Tab` / `Ctrl+Page_Down` and `Ctrl+Shift+Tab` / `Ctrl+Page_Up`, close
   the active tab with `Ctrl+W` (**File → Close Tab**), step through each tab's
   64-entry navigation history with `Alt+Left` / `Button8` and `Alt+Right` /
