@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>preferences-terminal</title>
+  <path d="M0.5 1.5 L12.5 1.5 L12.5 10.5 L0.5 10.5 Z" fill="#bdbdbd" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M2.5 3.5 L10.5 3.5 L10.5 8.5 L2.5 8.5 Z" fill="#000000" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M3 4H4V5H3Z M4 5H5V6H4Z M3 6H4V7H3Z" fill="#00ff00"/>
+  <path d="M6 6H9V7H6Z" fill="#00ff00"/>
+  <path d="M3.5 10.5 L9.5 10.5 L9.5 12.5 L3.5 12.5 Z" fill="#bdbdbd" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <g data-fill="#909090" data-shadow="1"><circle cx="11" cy="11" r="2.5" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="10" y="6.5" width="2" height="4.5" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="10" y="11" width="2" height="4.5" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="6.5" y="10" width="4.5" height="2" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="11" y="10" width="4.5" height="2" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="10" y="6.86" width="2" height="8.28" transform="rotate(45 11 11)" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="10" y="6.86" width="2" height="8.28" transform="rotate(135 11 11)" fill="#909090" stroke="#000000" stroke-width="1"/></g>
+  <circle cx="11" cy="11" r="1.5" fill="#636363" stroke="#000000" stroke-width="1" data-depth="flat"/>
+</svg>

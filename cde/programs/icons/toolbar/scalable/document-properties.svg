@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>document-properties</title>
+  <path d="M2.5 2.5 L12.5 2.5 L16.5 6.5 L16.5 21.5 L2.5 21.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M12.5 2.5 L12.5 6.5 L16.5 6.5 Z" fill="#dedede" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M4 8H15V9H4Z M4 11H15V12H4Z M4 14H10V15H4Z M4 17H15V18H4Z" fill="#737373"/>
+  <circle cx="17" cy="17" r="5" fill="#007fff" stroke="#000000" stroke-width="1" data-shadow="1"/>
+  <path d="M16 13H18V15H16Z M16 16H18V21H16Z" fill="#ffffff"/>
+</svg>

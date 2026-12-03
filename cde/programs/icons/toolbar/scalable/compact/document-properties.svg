@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>document-properties</title>
+  <path d="M1.5 1.5 L8.5 1.5 L11.5 4.5 L11.5 14.5 L1.5 14.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M8.5 1.5 L8.5 4.5 L11.5 4.5 Z" fill="#dedede" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M3 6H10V7H3Z M3 8H10V9H3Z M3 10H7V11H3Z" fill="#737373"/>
+  <circle cx="11.5" cy="11.5" r="3.5" fill="#007fff" stroke="#000000" stroke-width="1" data-shadow="1"/>
+  <path d="M11 9H12V10H11Z M11 11H12V14H11Z" fill="#ffffff"/>
+</svg>

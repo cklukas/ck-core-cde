@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>network-server</title>
+  <path d="M11 13H15V14H11Z" fill="#000000"/>
+  <path d="M3.5 1.5 L10.5 1.5 L10.5 14.5 L3.5 14.5 Z" fill="#909090" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M5 3H9V4H5Z M5 5H9V6H5Z" fill="#000000"/>
+  <path d="M8 11H9V12H8Z" fill="#00ff00"/>
+  <path d="M12.5 11.5 L15.5 11.5 L15.5 14.5 L12.5 14.5 Z" fill="#bdbdbd" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+</svg>

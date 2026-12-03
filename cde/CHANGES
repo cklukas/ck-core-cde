@@ -1,4 +1,12 @@
 2026-12-03
+- icons: Add 88 toolbar icons in the CDE icon palette for the shared
+  application toolbar (navigation, file, edit, view, calendar, mail, help,
+  terminal and print commands, plus the overflow button). Each is at 16, 24,
+  32 and 48 px with a 24-unit and a 16-unit SVG source. They have keylines,
+  dithering and bevels like the existing set and stay legible on light, dark
+  and high-contrast palettes. A new toolbar/render-icons.py renders the
+  sources, and the toolbar icon README lists every icon and the rendering
+  rules.
 - libDtWidget: add the shared toolbar component DtToolbar (<Dt/Toolbar.h>).
   Applications declare their commands once and get a toolbar row under the
   menu bar with DPI-aware icons (24 pt, 48 px at 192 DPI, scaled only by whole

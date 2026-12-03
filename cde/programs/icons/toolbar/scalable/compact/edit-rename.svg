@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>edit-rename</title>
+  <path d="M1.5 4.5 L14.5 4.5 L14.5 11.5 L1.5 11.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="sunken"/>
+  <path d="M3 6H9V10H3Z" fill="#737373"/>
+  <path d="M10 5H13V6H10Z M11 5H12V11H11Z M10 10H13V11H10Z" fill="#000000"/>
+</svg>

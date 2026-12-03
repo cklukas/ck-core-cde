@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>view-map</title>
+  <g data-fill="#dedede"><path d="M12 7 V11 M4 15 V11 H20 V15 M12 11 V15" fill="none" stroke="#000000" stroke-width="3" stroke-linecap="square" stroke-linejoin="round"/><path d="M12 7 V11 M4 15 V11 H20 V15 M12 11 V15" fill="none" stroke="#dedede" stroke-width="1" stroke-linecap="square" stroke-linejoin="round"/></g>
+  <path d="M7.5 2.5 L16.5 2.5 L16.5 7.5 L7.5 7.5 Z" fill="#7fffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M1.5 15.5 L6.5 15.5 L6.5 20.5 L1.5 20.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M9.5 15.5 L14.5 15.5 L14.5 20.5 L9.5 20.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M17.5 15.5 L22.5 15.5 L22.5 20.5 L17.5 20.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+</svg>

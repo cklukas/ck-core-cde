@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>view-calendar-list</title>
+  <path d="M2.5 1.5 L10.5 1.5 L13.5 4.5 L13.5 14.5 L2.5 14.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M10.5 1.5 L10.5 4.5 L13.5 4.5 Z" fill="#dedede" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M4 4H5V5H4Z M3 5H4V6H3Z M5 5H6V6H5Z M4 6H5V7H4Z" fill="#000000"/>
+  <path d="M7 5H12V6H7Z" fill="#737373"/>
+  <path d="M4 8H5V9H4Z M3 9H4V10H3Z M5 9H6V10H5Z M4 10H5V11H4Z" fill="#000000"/>
+  <path d="M7 9H12V10H7Z" fill="#737373"/>
+  <path d="M4 11H5V12H4Z M3 12H4V13H3Z M5 12H6V13H5Z M4 13H5V14H4Z" fill="#000000"/>
+  <path d="M7 12H10V13H7Z" fill="#737373"/>
+</svg>

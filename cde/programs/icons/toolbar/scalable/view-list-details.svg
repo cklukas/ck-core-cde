@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>view-list-details</title>
+  <path d="M1.5 2.5 L4.5 2.5 L4.5 5.5 L1.5 5.5 Z" fill="#7fffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M6.5 2.5 L15.5 2.5 L15.5 5.5 L6.5 5.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M17.5 2.5 L22.5 2.5 L22.5 5.5 L17.5 5.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M1.5 7.5 L4.5 7.5 L4.5 10.5 L1.5 10.5 Z" fill="#7fffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M6.5 7.5 L15.5 7.5 L15.5 10.5 L6.5 10.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M17.5 7.5 L22.5 7.5 L22.5 10.5 L17.5 10.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M1.5 12.5 L4.5 12.5 L4.5 15.5 L1.5 15.5 Z" fill="#7fffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M6.5 12.5 L15.5 12.5 L15.5 15.5 L6.5 15.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M17.5 12.5 L22.5 12.5 L22.5 15.5 L17.5 15.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M1.5 17.5 L4.5 17.5 L4.5 20.5 L1.5 20.5 Z" fill="#7fffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M6.5 17.5 L15.5 17.5 L15.5 20.5 L6.5 20.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M17.5 17.5 L22.5 17.5 L22.5 20.5 L17.5 20.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+</svg>

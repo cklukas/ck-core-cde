@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>mail-thread</title>
+  <path d="M4 7H5V20H4Z M4 12H10V13H4Z M4 19H10V20H4Z" fill="#000000"/>
+  <path d="M1.5 1.5 L13.5 1.5 L13.5 7.5 L1.5 7.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M1.5 1.5 L4.5 4.5 L10.5 4.5 L13.5 1.5 Z" fill="#dedede" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M9.5 9.5 L21.5 9.5 L21.5 15.5 L9.5 15.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M9.5 9.5 L12.5 12.5 L18.5 12.5 L21.5 9.5 Z" fill="#dedede" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M9.5 16.5 L21.5 16.5 L21.5 22.5 L9.5 22.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M9.5 16.5 L12.5 19.5 L18.5 19.5 L21.5 16.5 Z" fill="#dedede" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+</svg>

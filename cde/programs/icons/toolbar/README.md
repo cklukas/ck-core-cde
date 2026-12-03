@@ -31,3 +31,23 @@ Depth is drawn the way the stock icons draw it, inside the same palette:
 Edges and shadows are one pixel wide at 16 and 24 px and two at 32 and 48 px. Parts too thin to carry both edges stay plain. These effects are added by the generator and do not appear in the SVG sources.
 
 `go-up` is the transpose of `go-previous` (mirrored across the top-left to bottom-right diagonal), which keeps the light top-left and dark bottom-right edges, the keylines and the checkerboard dithering intact.
+
+## Rendering
+
+`render-icons.py` turns the sources into the PNGs (`./render-icons.py NAME ...`, or no names for every icon; it needs `rsvg-convert` and Python 3 with Pillow). Each top-level element of a source is one part, painted in order. `rsvg-convert` supplies only each part's hard-edged silhouette; the script adds the keyline, the checkerboard, the edges and the shadows described above. Optional attributes on a part tell it what to do: `data-fill` (the part colour, when the element's own fill is not it), `data-key="0|1"` (keyline or none; the default is a keyline when the part is stroked black), `data-depth="raised|sunken|flat"` (default raised with a keyline, flat without) and `data-shadow="1"` (the part casts a shadow on the parts below it). Given the same hints, the script reproduces the first eight icons pixel for pixel, apart from a few pixels on the lens of `edit-find` at 32 and 48 px; those PNGs are kept as they were drawn.
+
+Marks that must read on every palette, such as text lines, list rows and connector lines, are drawn as light bars with a keyline, not as bare black lines, so they stay visible on dark and high-contrast backgrounds. Small text (the line numbers, `ABC`, `A`/`Z`, `?`) sits on a white label or page.
+
+## Icons
+
+The names follow the freedesktop icon naming specification where it has a name for the command.
+
+- Navigation: `go-previous`, `go-next`, `go-up`, `go-down`, `go-home`, `go-jump`, `go-today`, `view-more` (toolbar overflow).
+- Files and documents: `document-new`, `document-open`, `document-open-recent`, `document-save`, `document-save-as`, `document-print`, `document-properties`, `folder-new`, `user-trash`, `archive-insert`, `archive-extract`, `network-server`, `text-x-generic-template`.
+- Editing: `edit-cut`, `edit-copy`, `edit-paste`, `edit-rename`, `edit-undo`, `edit-select-all`, `edit-delete`, `edit-clear`, `edit-find`, `edit-find-next`, `edit-find-previous`, `edit-find-replace`, `system-search`, `search-history`, `insert-text`, `tools-check-spelling`, `list-add`.
+- Text formatting: `format-justify-fill`, `format-text-wrap`, `format-text-highlight`, `view-line-numbers`.
+- Views: `view-list-icons`, `view-list-details`, `view-hidden`, `view-refresh`, `view-filter`, `view-sidebar`, `view-expand`, `view-collapse`, `view-map`, `view-booklist`, `zoom-in`, `zoom-out`.
+- Calendar: `appointment-new`, `task-new`, `view-calendar-day`, `view-calendar-week`, `view-calendar-month`, `view-calendar-year`, `view-calendar-agenda`, `view-calendar-list`, `view-calendar-tasks`, `preferences-system-time`.
+- Mail: `mail-message-new`, `mail-send-receive`, `mail-send`, `mail-reply-sender`, `mail-reply-all`, `mail-forward`, `mail-archive`, `mail-mark-important`, `mail-mark-unread`, `mail-mark-junk`, `mail-move`, `mail-thread`, `mail-attachment`.
+- Help and reading: `help-contents`, `help-index`, `library-add`, `library-remove`, `bookmark-new`, `bookmarks-organize`, `note-new`, `object-locked`, `object-unlocked`.
+- Windows, tabs and system: `window-new`, `window-close`, `tab-new`, `tab-close`, `process-stop`, `utilities-terminal`, `preferences-terminal`, `preferences-system`, `media-playback-start`, `media-playback-pause`.

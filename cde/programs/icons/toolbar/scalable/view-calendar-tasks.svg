@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>view-calendar-tasks</title>
+  <path d="M3.5 2.5 L16.5 2.5 L20.5 6.5 L20.5 21.5 L3.5 21.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M16.5 2.5 L16.5 6.5 L20.5 6.5 Z" fill="#dedede" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M5.5 6.5 L8.5 6.5 L8.5 9.5 L5.5 9.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M11 7H18V9H11Z" fill="#737373"/>
+  <path d="M5.5 11.5 L8.5 11.5 L8.5 14.5 L5.5 14.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M11 12H18V14H11Z" fill="#737373"/>
+  <path d="M5.5 16.5 L8.5 16.5 L8.5 19.5 L5.5 19.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M11 17H15V19H11Z" fill="#737373"/>
+  <path d="M11 4H12V5H11Z M10 5H12V6H10Z M5 6H6V7H5Z M9 6H11V7H9Z M5 7H7V8H5Z M8 7H10V8H8Z M6 8H9V9H6Z M7 9H8V10H7Z" fill="#00ff00"/>
+  <path d="M11 4H12V5H11Z M10 5H11V6H10Z M5 6H6V7H5Z M9 6H10V7H9Z M6 7H7V8H6Z M8 7H9V8H8Z M7 8H8V9H7Z" fill="#000000"/>
+</svg>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>preferences-system</title>
+  <g data-fill="#909090"><circle cx="8" cy="8" r="4.5" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="6.5" y="1" width="3" height="7" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="6.5" y="8" width="3" height="7" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="1" y="6.5" width="7" height="3" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="8" y="6.5" width="7" height="3" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="6.5" y="1.56" width="3" height="12.88" transform="rotate(45 8 8)" fill="#909090" stroke="#000000" stroke-width="1"/><rect x="6.5" y="1.56" width="3" height="12.88" transform="rotate(135 8 8)" fill="#909090" stroke="#000000" stroke-width="1"/></g>
+  <circle cx="8" cy="8" r="1.73077" fill="#636363" stroke="#000000" stroke-width="1" data-depth="flat"/>
+</svg>

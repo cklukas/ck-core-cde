@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>document-print</title>
+  <path d="M6.5 1.5 L17.5 1.5 L17.5 10.5 L6.5 10.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M8 4H16V5H8Z M8 7H14V8H8Z" fill="#737373"/>
+  <path d="M1.5 9.5 L22.5 9.5 L22.5 18.5 L1.5 18.5 Z" fill="#909090" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M4 14H20V16H4Z" fill="#000000"/>
+  <path d="M18 11H20V12H18Z" fill="#00ff00"/>
+  <path d="M5.5 15.5 L18.5 15.5 L18.5 21.5 L5.5 21.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M7 18H17V19H7Z" fill="#737373"/>
+</svg>

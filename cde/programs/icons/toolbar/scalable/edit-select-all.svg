@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>edit-select-all</title>
+  <path d="M1.5 2.5 L22.5 2.5 L22.5 21.5 L1.5 21.5 Z" fill="#7fffff" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-key="0" data-depth="flat"/>
+  <path d="M1 2H3V3H1Z M1 21H3V22H1Z M5 2H7V3H5Z M5 21H7V22H5Z M9 2H11V3H9Z M9 21H11V22H9Z M13 2H15V3H13Z M13 21H15V22H13Z M17 2H19V3H17Z M17 21H19V22H17Z M21 2H23V3H21Z M21 21H23V22H21Z M1 2H2V4H1Z M22 2H23V4H22Z M1 6H2V8H1Z M22 6H23V8H22Z M1 10H2V12H1Z M22 10H23V12H22Z M1 14H2V16H1Z M22 14H23V16H22Z M1 18H2V20H1Z M22 18H23V20H22Z" fill="#000000"/>
+  <path d="M4.5 5.5 L9.5 5.5 L9.5 10.5 L4.5 10.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M14.5 5.5 L19.5 5.5 L19.5 10.5 L14.5 10.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M9.5 13.5 L14.5 13.5 L14.5 18.5 L9.5 18.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+</svg>

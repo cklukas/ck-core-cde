@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>tools-check-spelling</title>
+  <path d="M0.5 0.5 L14.5 0.5 L14.5 8.5 L0.5 8.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M3 2H4V3H3Z M2 3H3V4H2Z M4 3H5V4H4Z M2 4H5V5H2Z M2 5H3V6H2Z M4 5H5V6H4Z M2 6H3V7H2Z M4 6H5V7H4Z" fill="#000000"/>
+  <path d="M6 2H8V3H6Z M6 3H7V4H6Z M8 3H9V4H8Z M6 4H8V5H6Z M6 5H7V6H6Z M8 5H9V6H8Z M6 6H8V7H6Z" fill="#000000"/>
+  <path d="M11 2H13V3H11Z M10 3H11V4H10Z M10 4H11V5H10Z M10 5H11V6H10Z M11 6H13V7H11Z" fill="#000000"/>
+  <g data-fill="#6fee6f" data-shadow="1"><path d="M3.5 10.5 L6.5 13.5 L13.5 6.5" fill="none" stroke="#000000" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 10.5 L6.5 13.5 L13.5 6.5" fill="none" stroke="#6fee6f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

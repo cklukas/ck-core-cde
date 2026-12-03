@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>appointment-new</title>
+  <path d="M1.5 3.5 L17.5 3.5 L17.5 20.5 L1.5 20.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M1.5 3.5 L17.5 3.5 L17.5 8.5 L1.5 8.5 Z" fill="#de5e5e" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M5 1H7V6H5Z M12 1H14V6H12Z" fill="#000000"/>
+  <path d="M3 11H5V13H3Z M6 11H8V13H6Z M9 11H11V13H9Z M12 11H14V13H12Z M3 14H5V16H3Z M6 14H8V16H6Z M9 14H11V16H9Z M12 14H14V16H12Z" fill="#737373"/>
+  <path d="M15.5 12.5 L18.5 12.5 L18.5 15.5 L21.5 15.5 L21.5 18.5 L18.5 18.5 L18.5 21.5 L15.5 21.5 L15.5 18.5 L12.5 18.5 L12.5 15.5 L15.5 15.5 Z" fill="#6fee6f" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-shadow="1"/>
+</svg>

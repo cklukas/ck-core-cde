@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>preferences-system-time</title>
+  <circle cx="11" cy="5" r="4" fill="#007fff" stroke="#000000" stroke-width="1" data-depth="flat"/>
+  <path d="M7 5H15V6H7Z M11 1H12V9H11Z" fill="#000000"/>
+  <circle cx="6.5" cy="9.5" r="5" fill="#ffffff" stroke="#000000" stroke-width="1" data-shadow="1"/>
+  <path d="M6 6H7V10H6Z M6 9H9V10H6Z" fill="#000000"/>
+</svg>
