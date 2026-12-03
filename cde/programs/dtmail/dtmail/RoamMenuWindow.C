@@ -943,7 +943,7 @@ RoamMenuWindow::createWorkArea(Widget parent)
         }, this);
 
     XmString ob_lbl_s = XmStringCreateLocalized(
-        (char *)"Welcome to Mail - Add a Gmail, iCloud, Fastmail, M365, or IMAP account to sync mail.");
+        (char *)"Add an email account (Gmail, iCloud, Fastmail, M365, IMAP).");
     Widget ob_lbl = XtVaCreateManagedWidget("OnboardingLabel", xmLabelWidgetClass,
         _onboarding_bar,
         XmNlabelString, ob_lbl_s,
@@ -979,11 +979,41 @@ RoamMenuWindow::createWorkArea(Widget parent)
     // See if the header size has changed.
     value = NULL;
     mailrc->getValue(error, "headerlines", &value);
-    if (error.isSet()) value = strdup("15");
+    if (error.isSet()) value = strdup("8");
 
     int header_lines = (int) strtol(value, NULL, 10);
+    if (header_lines > 12) header_lines = 10;
     _list->visibleItems(header_lines);
     free((void*) value);
+
+    /* Scale initial window & pane minimums from actual font metrics (HiDPI-safe) */
+    {
+        XmFontList fl = NULL;
+        XtVaGetValues(_list->get_scrolling_list(), XmNfontList, &fl, NULL);
+        if (fl) {
+            XmString sm = XmStringCreateLocalized((char *)"M");
+            Dimension em_w = XmStringWidth(fl, sm);
+            Dimension em_h = XmStringHeight(fl, sm);
+            XmStringFree(sm);
+            Screen *scr = XtScreen(form1);
+            int max_w = scr ? (WidthOfScreen(scr) * 9) / 10 : 1800;
+            int max_h = scr ? (HeightOfScreen(scr) * 9) / 10 : 1200;
+            int want_w = (int)em_w * 115;
+            int want_h = (int)em_h * 44;
+            if (want_w < 1060) want_w = 1060;
+            if (want_h < 760)  want_h = 760;
+            if (want_w > max_w) want_w = max_w;
+            if (want_h > max_h) want_h = max_h;
+            XtVaSetValues(form1,
+                XmNwidth, (Dimension)want_w,
+                XmNheight, (Dimension)want_h,
+                NULL);
+            XtVaSetValues(form2,
+                XmNpaneMinimum, (Dimension)(em_h * 12 > 180 ? em_h * 12 : 180),
+                XmNheight, (Dimension)((want_h * 42) / 100),
+                NULL);
+        }
+    }
 
     XtAddCallback(
 	_list->get_scrolling_list(), XmNhelpCallback, 
@@ -1012,7 +1042,7 @@ RoamMenuWindow::createWorkArea(Widget parent)
 		NULL );
 
     form3 = XtCreateManagedWidget("form3", xmFormWidgetClass, panedW, NULL, 0);
-    XtVaSetValues(form3, XmNallowResize, True, NULL);
+    XtVaSetValues(form3, XmNallowResize, True, XmNpaneMinimum, 240, NULL);
     printHelpId ("form3", form3);
     // Add help callback
     // XtAddCallback(form3, XmNhelpCallback, HelpCB, helpId);

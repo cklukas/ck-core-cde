@@ -14,7 +14,9 @@
 #include <string.h>
 #include <time.h>
 
+#include <X11/cursorfont.h>
 #include <Xm/Xm.h>
+#include <Xm/DrawingA.h>
 #include <Xm/Form.h>
 #include <Xm/LabelG.h>
 #include <Xm/PushB.h>
@@ -40,7 +42,63 @@
 
 static Calendar *g_insp_cal = nullptr;
 static Widget g_insp_form = nullptr;
+static Widget g_insp_sash = nullptr;
 static Widget g_insp_title_lbl = nullptr;
+static int g_insp_drag_x = 0;
+static Dimension g_insp_drag_w = 0;
+static Boolean g_insp_dragging = False;
+static Cursor g_insp_cursor = None;
+
+static void
+insp_sash_expose_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)cd; (void)call_data;
+    if (!XtIsRealized(w)) return;
+    Display *dpy = XtDisplay(w);
+    Window win = XtWindow(w);
+    if (g_insp_cursor == None) {
+        g_insp_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
+        XDefineCursor(dpy, win, g_insp_cursor);
+    }
+    Dimension ww = 0, wh = 0;
+    Pixel ts = 0, bs = 0;
+    XtVaGetValues(w, XmNwidth, &ww, XmNheight, &wh,
+                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs, nullptr);
+    GC gc = XCreateGC(dpy, win, 0, nullptr);
+    int cx = (int)ww / 2;
+    XSetForeground(dpy, gc, bs);
+    XDrawLine(dpy, win, gc, cx - 1, 8, cx - 1, (int)wh - 8);
+    XSetForeground(dpy, gc, ts);
+    XDrawLine(dpy, win, gc, cx, 8, cx, (int)wh - 8);
+    XFreeGC(dpy, gc);
+}
+
+static void
+insp_sash_event_cb(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
+{
+    (void)w; (void)cd; (void)cont;
+    if (!g_insp_form || !ev) return;
+    if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+        g_insp_dragging = True;
+        g_insp_drag_x = ev->xbutton.x_root;
+        XtVaGetValues(g_insp_form, XmNwidth, &g_insp_drag_w, nullptr);
+    } else if (ev->type == MotionNotify && g_insp_dragging) {
+        int nw = (int)g_insp_drag_w - (ev->xmotion.x_root - g_insp_drag_x);
+        if (nw < 220) nw = 220;
+        if (nw > 580) nw = 580;
+        XtVaSetValues(g_insp_form, XmNwidth, (Dimension)nw, nullptr);
+    } else if (ev->type == ButtonRelease && ev->xbutton.button == Button1) {
+        g_insp_dragging = False;
+        if (g_insp_cal) {
+            if (g_insp_cal->view->glance == weekGlance)
+                paint_weekview(g_insp_cal, nullptr);
+            else if (g_insp_cal->view->glance == dayGlance)
+                paint_dayview(g_insp_cal, False, nullptr, False);
+            else if (g_insp_cal->view->glance == monthGlance)
+                prepare_to_paint_monthview(g_insp_cal, nullptr);
+        }
+    }
+}
 static Widget g_insp_summary_tf = nullptr;
 static Widget g_insp_date_tf = nullptr;
 static Widget g_insp_start_tf = nullptr;
@@ -396,6 +454,28 @@ ensure_inspector_widget(Calendar *c)
         return;
     g_insp_cal = c;
 
+    /* Compute DPI/font-aware initial width so labels & fields never clip */
+    Dimension insp_w = 270;
+    {
+        XmFontList fl = nullptr;
+        if (c->message_text)
+            XtVaGetValues(c->message_text, XmNfontList, &fl, nullptr);
+        if (!fl && c->form)
+            XtVaGetValues(c->form, XmNlabelFontList, &fl, nullptr);
+        if (fl) {
+            XmString s_date = XmStringCreateLocalized("2026-12-01  11:30  13:30");
+            XmString s_full = XmStringCreateLocalized("Full Editor...");
+            Dimension dw = XmStringWidth(fl, s_date);
+            Dimension fw = XmStringWidth(fl, s_full);
+            XmStringFree(s_date);
+            XmStringFree(s_full);
+            Dimension need = (Dimension)(dw + 80);
+            if (fw + 120 > need) need = (Dimension)(fw + 120);
+            if (need > insp_w) insp_w = need;
+            if (insp_w > 480) insp_w = 480;
+        }
+    }
+
     g_insp_form = XtVaCreateWidget("inspectorDrawer",
         xmFormWidgetClass, c->form,
         XmNtopAttachment, XmATTACH_WIDGET,
@@ -404,13 +484,31 @@ ensure_inspector_widget(Calendar *c)
         XmNbottomWidget, c->message_text,
         XmNrightAttachment, XmATTACH_FORM,
         XmNleftAttachment, XmATTACH_NONE,
-        XmNwidth, 265,
-        XmNresizable, False,
+        XmNwidth, insp_w,
+        XmNresizable, True,
         XmNshadowThickness, 1,
         XmNshadowType, XmSHADOW_ETCHED_IN,
         XmNmarginWidth, 8,
         XmNmarginHeight, 8,
         nullptr);
+
+    g_insp_sash = XtVaCreateWidget("inspectorDrawerSash",
+        xmDrawingAreaWidgetClass, c->form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, c->toolbar,
+        XmNbottomAttachment, XmATTACH_WIDGET,
+        XmNbottomWidget, c->message_text,
+        XmNrightAttachment, XmATTACH_WIDGET,
+        XmNrightWidget, g_insp_form,
+        XmNleftAttachment, XmATTACH_NONE,
+        XmNwidth, 6,
+        XmNmarginWidth, 0,
+        XmNmarginHeight, 0,
+        nullptr);
+    XtAddCallback(g_insp_sash, XmNexposeCallback, insp_sash_expose_cb, nullptr);
+    XtAddEventHandler(g_insp_sash,
+        ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
+        False, insp_sash_event_cb, nullptr);
 
     XmString close_s = XmStringCreateLocalized("x");
     Widget close_btn = XtVaCreateManagedWidget("inspCloseBtn",
@@ -468,7 +566,7 @@ ensure_inspector_widget(Calendar *c)
         XmNrightAttachment, XmATTACH_FORM,
         nullptr);
 
-    XmString dl_s = XmStringCreateLocalized("Date (YYYY-MM-DD):");
+    XmString dl_s = XmStringCreateLocalized("Date:");
     Widget dl = XtVaCreateManagedWidget("inspDateLbl",
         xmLabelGadgetClass, g_insp_form,
         XmNlabelString, dl_s,
@@ -499,7 +597,7 @@ ensure_inspector_widget(Calendar *c)
         XmNrightAttachment, XmATTACH_FORM,
         nullptr);
 
-    XmString stl_s = XmStringCreateLocalized("Start (HH:MM):");
+    XmString stl_s = XmStringCreateLocalized("Start:");
     Widget stl = XtVaCreateManagedWidget("inspStartLbl",
         xmLabelGadgetClass, time_form,
         XmNlabelString, stl_s,
@@ -511,7 +609,7 @@ ensure_inspector_widget(Calendar *c)
         nullptr);
     XmStringFree(stl_s);
 
-    XmString enl_s = XmStringCreateLocalized("End (HH:MM):");
+    XmString enl_s = XmStringCreateLocalized("End:");
     Widget enl = XtVaCreateManagedWidget("inspEndLbl",
         xmLabelGadgetClass, time_form,
         XmNlabelString, enl_s,
@@ -650,15 +748,17 @@ insp_show_drawer(Calendar *c)
     ensure_inspector_widget(c);
     if (!g_insp_form)
         return;
+    Widget anchor = g_insp_sash ? g_insp_sash : g_insp_form;
     if (!g_insp_visible) {
         XtManageChild(g_insp_form);
+        if (g_insp_sash) XtManageChild(g_insp_sash);
         XtVaSetValues(c->canvas,
             XmNrightAttachment, XmATTACH_WIDGET,
-            XmNrightWidget, g_insp_form,
-            XmNrightOffset, 2,
+            XmNrightWidget, anchor,
+            XmNrightOffset, 0,
             nullptr);
-        dtcm_agenda_set_right_widget(g_insp_form);
-        dtcm_year_set_right_widget(c, g_insp_form);
+        dtcm_agenda_set_right_widget(anchor);
+        dtcm_year_set_right_widget(c, anchor);
         g_insp_visible = True;
         insp_repaint_active(c);
     }
@@ -762,6 +862,7 @@ dtcm_inspector_close(Calendar *c)
     }
     dtcm_agenda_set_right_widget(nullptr);
     if (c) dtcm_year_set_right_widget(c, nullptr);
+    if (g_insp_sash) XtUnmanageChild(g_insp_sash);
     XtUnmanageChild(g_insp_form);
     g_insp_visible = False;
     if (c) insp_repaint_active(c);
@@ -776,5 +877,5 @@ dtcm_inspector_is_visible(void)
 Widget
 dtcm_inspector_widget(void)
 {
-    return g_insp_visible ? g_insp_form : nullptr;
+    return g_insp_visible ? (g_insp_sash ? g_insp_sash : g_insp_form) : nullptr;
 }

@@ -3402,6 +3402,30 @@ init_calendar(int argc, char **argv)
 	dtcm_ics_init_gui(calendar);
 
         XtVaGetValues(calendar->frame, XmNwidth, &w, XmNheight, &h, nullptr);
+	/* Scale initial window size from actual font metrics so Retina/HiDPI never cramps panels */
+	{
+		XmFontList fl = nullptr;
+		if (calendar->message_text)
+			XtVaGetValues(calendar->message_text, XmNfontList, &fl, nullptr);
+		if (fl) {
+			XmString sm = XmStringCreateLocalized("M");
+			Dimension em_w = XmStringWidth(fl, sm);
+			Dimension em_h = XmStringHeight(fl, sm);
+			XmStringFree(sm);
+			Screen *scr = XtScreen(calendar->frame);
+			int max_w = scr ? (WidthOfScreen(scr) * 9) / 10 : 1800;
+			int max_h = scr ? (HeightOfScreen(scr) * 9) / 10 : 1200;
+			int want_w = (int)em_w * 125;
+			int want_h = (int)em_h * 44;
+			if (want_w < 1060) want_w = 1060;
+			if (want_h < 760)  want_h = 760;
+			if (want_w > max_w) want_w = max_w;
+			if (want_h > max_h) want_h = max_h;
+			w = (Dimension)want_w;
+			h = (Dimension)want_h;
+			XtVaSetValues(calendar->frame, XmNwidth, w, XmNheight, h, nullptr);
+		}
+	}
 	XtVaSetValues(calendar->frame,
 		XmNminWidth, max(480, (int)min(480, w)),
 		XmNminHeight, min(450,h),

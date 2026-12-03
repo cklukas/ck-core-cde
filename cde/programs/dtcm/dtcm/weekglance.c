@@ -577,8 +577,13 @@ init_week(Calendar *c, Boundary *boundary)
         num_hrs = w->end_hour - w->begin_hour;
         if (num_hrs < 1) num_hrs = 1;
 
-        /* Unified 7-column proportional week grid (Mon..Sun side-by-side) */
-        w->chart_x = w->x + WEEK_GUTTER_W;
+        /* Unified 7-column proportional week grid (Mon..Sun side-by-side)
+         * Compute left time-gutter width dynamically from actual font metrics
+         * so HiDPI fonts never overlap the grid border or All-Day label. */
+        int time_lbl_w = 0, dummy = 0;
+        CalTextExtents(w->small_bold_font, "12:00", 5, &dummy, &dummy, &time_lbl_w, &dummy);
+        int gutter_w = max(WEEK_GUTTER_W, time_lbl_w + 22);
+        w->chart_x = w->x + gutter_w;
         int avail_w = (int)w->canvas_w - w->chart_x - w->x;
         if (avail_w < 140) avail_w = 140;
         w->chart_day_width = avail_w / 7;
@@ -587,7 +592,8 @@ init_week(Calendar *c, Boundary *boundary)
         w->chart_width = w->chart_day_width * 7;
         w->width = w->chart_width;
 
-        w->chart_y = w->y + w->label_height + WEEK_ALLDAY_H;
+        int allday_h = max(WEEK_ALLDAY_H, char_height + 10);
+        w->chart_y = w->y + w->label_height + allday_h;
         int avail_h = (int)w->canvas_h - w->chart_y - 10;
         if (avail_h < num_hrs * 18) avail_h = num_hrs * 18;
         w->chart_hour_height = avail_h / num_hrs;
@@ -1029,12 +1035,16 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
         /* Muted horizontal hour & half-hour gridlines + time gutter labels */
         int num_hrs = w->end_hour - w->begin_hour;
         if (num_hrs < 1) num_hrs = 1;
+        int cur_allday_h = w->chart_y - (w->y + w->label_height);
+        if (cur_allday_h < WEEK_ALLDAY_H) cur_allday_h = WEEK_ALLDAY_H;
         {
-                char ad_lbl[16] = "All day";
-                int ad_max = gr_nchars(WEEK_GUTTER_W - 8, ad_lbl, w->small_font);
-                if (ad_max < (int)strlen(ad_lbl))
-                        snprintf(ad_lbl, sizeof(ad_lbl), "All");
-                gr_text(xc, w->x + 2, w->y + w->label_height + WEEK_ALLDAY_H - 6,
+                char ad_lbl[16] = "All";
+                int ad_w = 0, dummy = 0;
+                CalTextExtents(w->small_font, ad_lbl, (int)strlen(ad_lbl),
+                               &dummy, &dummy, &ad_w, &dummy);
+                int ad_x = w->chart_x - ad_w - 8;
+                if (ad_x < w->x) ad_x = w->x;
+                gr_text(xc, ad_x, w->y + w->label_height + (cur_allday_h + char_height) / 2 - 3,
                         w->small_font, ad_lbl, rect);
         }
         gr_draw_muted_line(xc, w->chart_x, w->y + w->label_height,
@@ -1065,7 +1075,12 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
                         } else {
                                 snprintf(hlbl, sizeof(hlbl), "%02d:00", hr);
                         }
-                        gr_text(xc, w->x + 4, hy + 12, w->small_bold_font, hlbl, rect);
+                        int tw = 0, dummy = 0;
+                        CalTextExtents(w->small_bold_font, hlbl, (int)strlen(hlbl),
+                                       &dummy, &dummy, &tw, &dummy);
+                        int tx = w->chart_x - tw - 8;
+                        if (tx < w->x) tx = w->x;
+                        gr_text(xc, tx, hy + char_height, w->small_bold_font, hlbl, rect);
                 }
         }
 

@@ -13,7 +13,9 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <X11/cursorfont.h>
 #include <Xm/Xm.h>
+#include <Xm/DrawingA.h>
 #include <Xm/Form.h>
 #include <Xm/Frame.h>
 #include <Xm/LabelG.h>
@@ -42,9 +44,59 @@ static Calendar *g_ovl_cal = nullptr;
 
 /* Left sidebar widgets */
 static Widget g_sidebar_form = nullptr;
+static Widget g_sidebar_sash = nullptr;
 static Widget g_sidebar_mini_cal = nullptr;
 static Widget g_sidebar_list_rc = nullptr;
 static Boolean g_sidebar_visible = False;
+static int g_sidebar_drag_x = 0;
+static Dimension g_sidebar_drag_w = 0;
+static Boolean g_sidebar_dragging = False;
+static Cursor g_sidebar_cursor = None;
+static void repaint_active_view(Calendar *c);
+
+static void
+sidebar_sash_expose_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)cd; (void)call_data;
+    if (!XtIsRealized(w)) return;
+    Display *dpy = XtDisplay(w);
+    Window win = XtWindow(w);
+    if (g_sidebar_cursor == None) {
+        g_sidebar_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
+        XDefineCursor(dpy, win, g_sidebar_cursor);
+    }
+    Dimension ww = 0, wh = 0;
+    Pixel ts = 0, bs = 0;
+    XtVaGetValues(w, XmNwidth, &ww, XmNheight, &wh,
+                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs, nullptr);
+    GC gc = XCreateGC(dpy, win, 0, nullptr);
+    int cx = (int)ww / 2;
+    XSetForeground(dpy, gc, bs);
+    XDrawLine(dpy, win, gc, cx - 1, 8, cx - 1, (int)wh - 8);
+    XSetForeground(dpy, gc, ts);
+    XDrawLine(dpy, win, gc, cx, 8, cx, (int)wh - 8);
+    XFreeGC(dpy, gc);
+}
+
+static void
+sidebar_sash_event_cb(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
+{
+    (void)w; (void)cd; (void)cont;
+    if (!g_sidebar_form || !ev) return;
+    if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+        g_sidebar_dragging = True;
+        g_sidebar_drag_x = ev->xbutton.x_root;
+        XtVaGetValues(g_sidebar_form, XmNwidth, &g_sidebar_drag_w, nullptr);
+    } else if (ev->type == MotionNotify && g_sidebar_dragging) {
+        int nw = (int)g_sidebar_drag_w + (ev->xmotion.x_root - g_sidebar_drag_x);
+        if (nw < 160) nw = 160;
+        if (nw > 560) nw = 560;
+        XtVaSetValues(g_sidebar_form, XmNwidth, (Dimension)nw, nullptr);
+    } else if (ev->type == ButtonRelease && ev->xbutton.button == Button1) {
+        g_sidebar_dragging = False;
+        if (g_ovl_cal) repaint_active_view(g_ovl_cal);
+    }
+}
 
 /* Management dialog widgets */
 static Widget g_dlg_shell = nullptr;
@@ -322,6 +374,38 @@ ensure_sidebar_widget(Calendar *c)
         return;
     g_ovl_cal = c;
 
+    /* Measure font metrics so sidebar & mini-calendar scale cleanly on HiDPI */
+    Dimension sidebar_w = 220;
+    Dimension minical_h = 195;
+    {
+        XmFontList fl = nullptr;
+        if (c->message_text)
+            XtVaGetValues(c->message_text, XmNfontList, &fl, nullptr);
+        if (!fl && c->form)
+            XtVaGetValues(c->form, XmNlabelFontList, &fl, nullptr);
+        if (fl) {
+            XmString s_day = XmStringCreateLocalized("28");
+            XmString s_ovl = XmStringCreateLocalized("(No overlaid calendars)");
+            XmString s_btn = XmStringCreateLocalized("Manage...  Refresh");
+            Dimension dw = XmStringWidth(fl, s_day);
+            Dimension dh = XmStringHeight(fl, s_day);
+            Dimension ow = XmStringWidth(fl, s_ovl);
+            Dimension bw = XmStringWidth(fl, s_btn);
+            XmStringFree(s_day);
+            XmStringFree(s_ovl);
+            XmStringFree(s_btn);
+            Dimension cal_w = (Dimension)(7 * (dw + 12) + 28);
+            Dimension need_w = cal_w;
+            if (ow + 36 > need_w) need_w = (Dimension)(ow + 36);
+            if (bw + 56 > need_w) need_w = (Dimension)(bw + 56);
+            if (need_w > sidebar_w) sidebar_w = need_w;
+            if (sidebar_w > 440) sidebar_w = 440;
+            Dimension cal_h = (Dimension)(9 * (dh + 7) + 28);
+            if (cal_h > minical_h) minical_h = cal_h;
+            if (minical_h > 340) minical_h = 340;
+        }
+    }
+
     g_sidebar_form = XtVaCreateWidget("calendarsSidebar",
         xmFormWidgetClass, c->form,
         XmNtopAttachment, XmATTACH_WIDGET,
@@ -330,13 +414,31 @@ ensure_sidebar_widget(Calendar *c)
         XmNbottomWidget, c->message_text,
         XmNleftAttachment, XmATTACH_FORM,
         XmNrightAttachment, XmATTACH_NONE,
-        XmNwidth, 200,
-        XmNresizable, False,
+        XmNwidth, sidebar_w,
+        XmNresizable, True,
         XmNshadowThickness, 1,
         XmNshadowType, XmSHADOW_ETCHED_IN,
         XmNmarginWidth, 6,
         XmNmarginHeight, 6,
         nullptr);
+
+    g_sidebar_sash = XtVaCreateWidget("calendarsSidebarSash",
+        xmDrawingAreaWidgetClass, c->form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, c->toolbar,
+        XmNbottomAttachment, XmATTACH_WIDGET,
+        XmNbottomWidget, c->message_text,
+        XmNleftAttachment, XmATTACH_WIDGET,
+        XmNleftWidget, g_sidebar_form,
+        XmNrightAttachment, XmATTACH_NONE,
+        XmNwidth, 6,
+        XmNmarginWidth, 0,
+        XmNmarginHeight, 0,
+        nullptr);
+    XtAddCallback(g_sidebar_sash, XmNexposeCallback, sidebar_sash_expose_cb, nullptr);
+    XtAddEventHandler(g_sidebar_sash,
+        ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
+        False, sidebar_sash_event_cb, nullptr);
 
     /* Compact Mini-Calendar at top of Persistent Left Sidebar */
     {
@@ -351,7 +453,7 @@ ensure_sidebar_widget(Calendar *c)
         XtSetArg(mal[mac], XmNtopAttachment, XmATTACH_FORM); mac++;
         XtSetArg(mal[mac], XmNleftAttachment, XmATTACH_FORM); mac++;
         XtSetArg(mal[mac], XmNrightAttachment, XmATTACH_FORM); mac++;
-        XtSetArg(mal[mac], XmNheight, 185); mac++;
+        XtSetArg(mal[mac], XmNheight, minical_h); mac++;
         g_sidebar_mini_cal = XmCreateMonthPanel(g_sidebar_form, "sidebarMiniCal", mal, mac);
         XtManageChild(g_sidebar_mini_cal);
         XmMonthPanelSetSelectedDay(g_sidebar_mini_cal, dom(dt));
@@ -500,7 +602,7 @@ dtcm_overlay_sync_minical(Calendar *c)
 Widget
 dtcm_overlay_sidebar_widget(void)
 {
-    return g_sidebar_visible ? g_sidebar_form : nullptr;
+    return g_sidebar_visible ? (g_sidebar_sash ? g_sidebar_sash : g_sidebar_form) : nullptr;
 }
 
 Boolean
@@ -518,15 +620,17 @@ dtcm_overlay_sidebar_toggle(Calendar *c, Boolean show)
     if (!g_sidebar_form)
         return;
 
+    Widget anchor = g_sidebar_sash ? g_sidebar_sash : g_sidebar_form;
     if (show && !g_sidebar_visible) {
         rebuild_sidebar_items();
         XtManageChild(g_sidebar_form);
+        if (g_sidebar_sash) XtManageChild(g_sidebar_sash);
         XtVaSetValues(c->canvas,
             XmNleftAttachment, XmATTACH_WIDGET,
-            XmNleftWidget, g_sidebar_form,
-            XmNleftOffset, 2,
+            XmNleftWidget, anchor,
+            XmNleftOffset, 0,
             nullptr);
-        dtcm_agenda_set_left_widget(g_sidebar_form);
+        dtcm_agenda_set_left_widget(anchor);
         g_sidebar_visible = True;
         dtcm_overlay_sync_minical(c);
         repaint_active_view(c);
@@ -536,6 +640,7 @@ dtcm_overlay_sidebar_toggle(Calendar *c, Boolean show)
             XmNleftOffset, 1,
             nullptr);
         dtcm_agenda_set_left_widget(nullptr);
+        if (g_sidebar_sash) XtUnmanageChild(g_sidebar_sash);
         XtUnmanageChild(g_sidebar_form);
         g_sidebar_visible = False;
         repaint_active_view(c);

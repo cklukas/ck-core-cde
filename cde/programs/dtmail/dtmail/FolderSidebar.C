@@ -7,6 +7,8 @@
 #include "FolderSidebar.h"
 #include "MailAccountStore.h"
 
+#include <X11/cursorfont.h>
+#include <Xm/DrawingA.h>
 #include <Xm/Form.h>
 #include <Xm/Label.h>
 #include <Xm/List.h>
@@ -28,6 +30,7 @@ typedef struct {
 
 struct DtMailFolderSidebar {
     Widget form;
+    Widget sash;
     Widget right_pane;
     Widget list_w;
     Widget sync_btn;
@@ -38,10 +41,57 @@ struct DtMailFolderSidebar {
     void *userdata;
     int visible;
     int suppress_select;
+    int dragging;
+    int drag_x;
+    Dimension drag_w;
+    Cursor sash_cursor;
     char current_path[1024];
     SidebarEntry entries[MAX_SIDEBAR_ITEMS];
     int nentries;
 };
+
+static void on_sash_expose(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)call_data;
+    DtMailFolderSidebar *sb = (DtMailFolderSidebar *)cd;
+    if (!sb || !XtIsRealized(w)) return;
+    Display *dpy = XtDisplay(w);
+    Window win = XtWindow(w);
+    if (sb->sash_cursor == None) {
+        sb->sash_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
+        XDefineCursor(dpy, win, sb->sash_cursor);
+    }
+    Dimension ww = 0, wh = 0;
+    Pixel ts = 0, bs = 0;
+    XtVaGetValues(w, XmNwidth, &ww, XmNheight, &wh,
+                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs, NULL);
+    GC gc = XCreateGC(dpy, win, 0, NULL);
+    int cx = (int)ww / 2;
+    XSetForeground(dpy, gc, bs);
+    XDrawLine(dpy, win, gc, cx - 1, 8, cx - 1, (int)wh - 8);
+    XSetForeground(dpy, gc, ts);
+    XDrawLine(dpy, win, gc, cx, 8, cx, (int)wh - 8);
+    XFreeGC(dpy, gc);
+}
+
+static void on_sash_event(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
+{
+    (void)w; (void)cont;
+    DtMailFolderSidebar *sb = (DtMailFolderSidebar *)cd;
+    if (!sb || !sb->form || !ev) return;
+    if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+        sb->dragging = 1;
+        sb->drag_x = ev->xbutton.x_root;
+        XtVaGetValues(sb->form, XmNwidth, &sb->drag_w, NULL);
+    } else if (ev->type == MotionNotify && sb->dragging) {
+        int nw = (int)sb->drag_w + (ev->xmotion.x_root - sb->drag_x);
+        if (nw < 160) nw = 160;
+        if (nw > 560) nw = 560;
+        XtVaSetValues(sb->form, XmNwidth, (Dimension)nw, NULL);
+    } else if (ev->type == ButtonRelease && ev->xbutton.button == Button1) {
+        sb->dragging = 0;
+    }
+}
 
 static int count_mbox_messages(const char *path)
 {
@@ -187,11 +237,24 @@ void dtmail_folder_sidebar_set_top_widget(DtMailFolderSidebar *sb, Widget top_w)
             XmNtopWidget, top_w,
             XmNtopOffset, 0,
             NULL);
+        if (sb->sash) {
+            XtVaSetValues(sb->sash,
+                XmNtopAttachment, XmATTACH_WIDGET,
+                XmNtopWidget, top_w,
+                XmNtopOffset, 0,
+                NULL);
+        }
     } else {
         XtVaSetValues(sb->form,
             XmNtopAttachment, XmATTACH_FORM,
             XmNtopOffset, 0,
             NULL);
+        if (sb->sash) {
+            XtVaSetValues(sb->sash,
+                XmNtopAttachment, XmATTACH_FORM,
+                XmNtopOffset, 0,
+                NULL);
+        }
     }
 }
 
@@ -214,13 +277,15 @@ void dtmail_folder_sidebar_set_visible(DtMailFolderSidebar *sb, int visible)
 {
     if (!sb || !sb->form) return;
     sb->visible = visible ? 1 : 0;
+    Widget anchor = sb->sash ? sb->sash : sb->form;
     if (sb->visible) {
         XtManageChild(sb->form);
+        if (sb->sash) XtManageChild(sb->sash);
         if (sb->right_pane) {
             XtVaSetValues(sb->right_pane,
                 XmNleftAttachment, XmATTACH_WIDGET,
-                XmNleftWidget, sb->form,
-                XmNleftOffset, 2,
+                XmNleftWidget, anchor,
+                XmNleftOffset, 0,
                 NULL);
         }
     } else {
@@ -230,6 +295,7 @@ void dtmail_folder_sidebar_set_visible(DtMailFolderSidebar *sb, int visible)
                 XmNleftOffset, 0,
                 NULL);
         }
+        if (sb->sash) XtUnmanageChild(sb->sash);
         XtUnmanageChild(sb->form);
     }
 }
@@ -267,10 +333,24 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
         XmNtopAttachment, XmATTACH_FORM,
         XmNbottomAttachment, XmATTACH_FORM,
         XmNleftAttachment, XmATTACH_FORM,
-        XmNwidth, 205,
+        XmNwidth, 220,
         XmNshadowThickness, 1,
         XmNshadowType, XmSHADOW_ETCHED_IN,
         NULL);
+
+    sb->sash = XtVaCreateManagedWidget("FolderSidebarSash", xmDrawingAreaWidgetClass, parent_form,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNbottomAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_WIDGET,
+        XmNleftWidget, sb->form,
+        XmNwidth, 6,
+        XmNmarginWidth, 0,
+        XmNmarginHeight, 0,
+        NULL);
+    XtAddCallback(sb->sash, XmNexposeCallback, on_sash_expose, sb);
+    XtAddEventHandler(sb->sash,
+        ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
+        False, on_sash_event, sb);
 
     XmString hdr_s = XmStringCreateLocalized((char *)"Accounts & Folders");
     Widget hdr_lbl = XtVaCreateManagedWidget("FolderSidebarHeader", xmLabelWidgetClass, sb->form,
@@ -283,6 +363,23 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
         XmNrightAttachment, XmATTACH_FORM,
         XmNrightOffset, 6,
         NULL);
+
+    /* Compute DPI/font-aware sidebar width so header & buttons never clip */
+    {
+        XmFontList fl = NULL;
+        XtVaGetValues(hdr_lbl, XmNfontList, &fl, NULL);
+        if (fl) {
+            XmString s_btns = XmStringCreateLocalized((char *)"Sync   Accounts...");
+            Dimension hw = XmStringWidth(fl, hdr_s);
+            Dimension bw = XmStringWidth(fl, s_btns);
+            XmStringFree(s_btns);
+            Dimension sw = 220;
+            if (hw + 32 > sw) sw = (Dimension)(hw + 32);
+            if (bw + 64 > sw) sw = (Dimension)(bw + 64);
+            if (sw > 440) sw = 440;
+            XtVaSetValues(sb->form, XmNwidth, sw, NULL);
+        }
+    }
     XmStringFree(hdr_s);
 
     Widget btn_form = XtVaCreateManagedWidget("FolderSidebarBtns", xmFormWidgetClass, sb->form,
@@ -301,7 +398,7 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
         XmNbottomAttachment, XmATTACH_FORM,
         XmNleftAttachment, XmATTACH_FORM,
         XmNrightAttachment, XmATTACH_POSITION,
-        XmNrightPosition, 48,
+        XmNrightPosition, 40,
         NULL);
     XmStringFree(sync_s);
     XtAddCallback(sb->sync_btn, XmNactivateCallback, on_sync_click, sb);
@@ -312,7 +409,7 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
         XmNtopAttachment, XmATTACH_FORM,
         XmNbottomAttachment, XmATTACH_FORM,
         XmNleftAttachment, XmATTACH_POSITION,
-        XmNleftPosition, 52,
+        XmNleftPosition, 44,
         XmNrightAttachment, XmATTACH_FORM,
         NULL);
     XmStringFree(accts_s);

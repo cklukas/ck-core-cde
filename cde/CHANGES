@@ -1,4 +1,20 @@
 2026-12-03
+- dtcm, dtmail: Scaled initial window, sidebar, inspector, and gutter geometry
+  from active `XmFontList` / font metrics for HiDPI displays and added
+  draggable resize splitters to all side panels:
+  - `dtcm` (`overlay_ui.c`, `inspector_drawer.c`, `weekglance.c`,
+    `calendarA.c`): Sized the left calendar sidebar, mini-calendar height,
+    right Inspector Drawer, Week View left time gutter/all-day band, and
+    initial window dimensions from active font metrics (clamped to screen
+    bounds); shortened Inspector labels (`Date:`, `Start:`, `End:`) to prevent
+    clipping; and added draggable 6px horizontal resize sashes on both the
+    left sidebar (`[160, 560]`) and right Inspector Drawer (`[220, 580]`).
+  - `dtmail` (`FolderSidebar.C`, `RoamMenuWindow.C`): Sized the left folder
+    sidebar and initial window from active font metrics (clamped to screen
+    bounds), added a draggable 6px horizontal resize sash (`[160, 560]`),
+    shortened the first-run onboarding CTA text, and balanced the initial
+    `XmPanedWindow` split with `XmNpaneMinimum` on the reading pane so it is
+    never crushed on startup.
 - dtcm, dtmail: Hardened the UX redesign implementation (`MonthPanel.c`,
   `overlay_ui.c`, `agenda_ui.c`, `yearglance.c`, `inspector_drawer.c`,
   `weekglance.c`, `dayglance.c`, `calendarA.c`, `RoamMenuWindow.C`):
