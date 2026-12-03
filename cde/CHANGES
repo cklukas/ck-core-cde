@@ -1,4 +1,20 @@
 2026-12-03
+- libDtWidget: add the shared toolbar component DtToolbar (<Dt/Toolbar.h>).
+  Applications declare their commands once and get a toolbar row under the
+  menu bar with DPI-aware icons (24 pt, 48 px at 192 DPI, scaled only by whole
+  factors so the pixel-art icons stay crisp), flat buttons whose disabled
+  labels stay readable, optional labels under the icons, separators and
+  flexible spaces, overflow into a More Toolbar Items menu, a right-click menu
+  (Show Labels, Remove from Toolbar, Customize Toolbar..., Hide Toolbar),
+  View-menu toggles kept in sync across windows, a shared Customize Toolbar
+  dialog whose changes apply live, are saved only by OK and are undone by
+  Cancel (even when the window that opened it is closed), and the
+  human-readable per-user settings file ~/.dt/toolbars/<app>.conf, written
+  atomically, kept compatible with older and newer layouts and re-read when
+  another process changes it. New checks check-toolbar-model,
+  check-toolbar-icons and check-toolbar-layout run in make check;
+  docs/improvements/toolbars.md documents behavior, settings, resources and
+  adoption.
 - dtsession, cde-color-sync: In a Wayland session without Xwayland the
   colour-scheme daemon is now started and tracked by `dtsession`, so it also
   ends at logout; before, the first palette `cde-color-sync --apply` started

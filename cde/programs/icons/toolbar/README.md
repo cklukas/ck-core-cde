@@ -2,6 +2,10 @@
 
 Place RGBA PNG toolbar icons in `16x16/`, `24x24/`, `32x32/`, and `48x48/` beneath this directory (installed to `/usr/dt/appconfig/icons/C/toolbar/<size>/`). CDE desktop clients (`dtpad`, `dtfile`) also search `/usr/share/ck-core/icons/toolbar/<size>/` and `$CK_TOOLBAR_ICON_DIR/<size>/`.
 
+## Runtime size rule
+
+The shared toolbar (`DtToolbar` in libDtWidget, `<Dt/Toolbar.h>`) loads these files itself and never blends-scales them. For a target of N px it uses the largest available size that divides N and scales it by that whole factor with nearest-neighbour (72 px: 24 px x 3, 96 px: 48 px x 2); otherwise the largest smaller size centred unscaled (36 px: 32 px with 2 px padding); only below 16 px is the 16 px file reduced. The search order is `$CK_TOOLBAR_ICON_DIR`, `~/.dt/icons/toolbar`, `/usr/dt/appconfig/icons/$LANG/toolbar`, `/usr/dt/appconfig/icons/C/toolbar`, `/usr/local/share/ck-core/icons/toolbar`, `/usr/share/ck-core/icons/toolbar`; the first directory holding the icon wins. The SVG sources are not read at runtime.
+
 ## Sources
 
 Each icon is drawn on two pixel grids so that every stem lands on whole pixels: `scalable/<icon-name>.svg` (24-unit grid, rendered to `24x24/` and `48x48/`) and `scalable/compact/<icon-name>.svg` (16-unit grid, rendered to `16x16/` and `32x32/`). The PNGs are rendered from these with hard pixel edges and every pixel snapped to the palette below.

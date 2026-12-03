@@ -33,6 +33,7 @@ nav:
         pages:
           - docs/improvements.md
           - docs/improvements/toolkit.md
+          - docs/improvements/toolbars.md
           - docs/improvements/window-state.md
           - docs/improvements/window-management.md
           - docs/improvements/wayland.md

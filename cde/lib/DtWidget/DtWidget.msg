@@ -285,3 +285,55 @@ $ Note: do not localize the chars DtSpinBoxSetItem
 
 $ Label value
 15 SpinBox
+
+$set 7
+$ **  Messages of the shared toolbar (DtToolbar, Dt/Toolbar.h).          **
+$ **  A mnemonic must be a character of the label it belongs to.        **
+$ View-menu toggle and its mnemonic
+1 Show Toolbar
+2 T
+$ Toggle in the View menu and the context menu, and its mnemonic
+3 Show Labels
+4 L
+$ Menu entry that opens the Customize Toolbar dialog, and its mnemonic
+5 Customize Toolbar...
+6 z
+$ Context menu of the toolbar
+7 Hide Toolbar
+$ %s is the label of the toolbar item; keep exactly one %s
+8 Remove "%s" from Toolbar
+$ Tooltip of the overflow button
+9 More Toolbar Items
+$ Title of the Customize dialog; %s is the application ("File Manager")
+10 %s - Customize Toolbar
+$ Intro of the Customize dialog; both %s are the application
+11 Choose the buttons for the %s toolbar. Changes apply to all %s windows.
+12 Available Items
+13 Toolbar Items
+14 Add >
+15 < Remove
+16 Move Up
+17 Move Down
+18 Separator
+19 Flexible Space
+$ Descriptions of Separator and Flexible Space
+20 A thin line between groups of buttons.
+21 Takes up free width and pushes the following buttons to the right.
+22 Show Labels Under Icons
+23 Restore Defaults
+24 OK
+25 Cancel
+26 Help
+$ Heading of Separator and Flexible Space in Available Items
+27 Layout
+$ Mnemonics: 28 Remove (context menu), 29 Hide Toolbar, 30 Add >,
+$ 31 < Remove, 32 Move Up, 33 Move Down, 34 Show Labels Under Icons,
+$ 35 Restore Defaults
+28 R
+29 H
+30 A
+31 R
+32 U
+33 D
+34 L
+35 e

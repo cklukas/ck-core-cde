@@ -20,6 +20,7 @@ nobase_include_HEADERS = Dt/Editor.h \
 	Dt/MsgLog.h \
 	Dt/ComboBox.h \
 	Dt/SpinBox.h \
+	Dt/Toolbar.h \
 	Dt/MenuButton.h \
 	Tt/tt_c.h \
 	Tt/tttk.h \

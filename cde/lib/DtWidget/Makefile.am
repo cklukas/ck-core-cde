@@ -26,13 +26,25 @@ libDtWidget_la_SOURCES = ComboBox.c      Control.c       DialogBox.c \
 			 EditCalls.c     Editor.c        Icon.c \
 			 MenuButton.c    NewCvt.c        SearchCalls.c \
 			 SearchDlg.c     SpinBox.c       TitleBox.c \
-			 View.c
+			 View.c \
+			 Toolbar.c       ToolbarCatalog.c ToolbarCustomize.c \
+			 ToolbarIcon.c   ToolbarModel.c  ToolbarPng.c
+
+noinst_HEADERS = ToolbarI.h ToolbarModelI.h
 
 EXTRA_DIST = tests/check-control-image-scale.py tests/check-control-image-scale.c \
 	     tests/check-date-sheet-layout.py tests/check-date-sheet-layout.c \
-	     tests/check-editor-hscrollbar.py tests/check-editor-hscrollbar.c
+	     tests/check-editor-hscrollbar.py tests/check-editor-hscrollbar.c \
+	     tests/check-toolbar-model.py tests/check-toolbar-model.c \
+	     tests/check-toolbar-icons.py tests/check-toolbar-icons.c \
+	     tests/check-toolbar-layout.py tests/check-toolbar-layout.c
 
 check-local:
+	CC="$(CC)" python3 $(srcdir)/tests/check-toolbar-model.py
+	CC="$(CC)" python3 $(srcdir)/tests/check-toolbar-icons.py
+	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
+	DTWIDGET_BUILDDIR="$(abs_builddir)" \
+	python3 $(srcdir)/tests/check-toolbar-layout.py
 	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
 	DTWIDGET_BUILDDIR="$(abs_builddir)" \
 	python3 $(srcdir)/tests/check-control-image-scale.py
