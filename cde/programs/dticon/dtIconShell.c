@@ -74,6 +74,7 @@ void ProcessTabletEvent(
 #include "main.h"
 #include "utils.h"
 #include "process.h"
+#include "toolbar.h"
 
 #define    RES_CONVERT( res_name, res_value) \
     XtVaTypedArg, (res_name), XmRString, (res_value), strlen(res_value) + 1
@@ -83,10 +84,10 @@ extern Widget coordinateText;
 static Widget cmdButtonForm;
 static Widget cmdButtonMgr;
 static Widget cmdForm;
-static Widget rotateMenu_pb1;
-static Widget rotateMenu_pb2;
-static Widget flipMenu_pb1;
-static Widget flipMenu_pb2;
+Widget rotateMenu_pb1;
+Widget rotateMenu_pb2;
+Widget flipMenu_pb1;
+Widget flipMenu_pb2;
 
 Widget staticColorsBox;
 Widget symbolicColorsBox;
@@ -152,6 +153,7 @@ Widget editMenu_undo_pb;
 Widget editMenu_cut_pb;
 Widget editMenu_copy_pb;
 Widget editMenu_paste_pb;
+Widget editMenu_selectAll_pb;
 Widget rotateMenu;
 Widget editMenu_rotate_pb;
 Widget flipMenu;
@@ -170,6 +172,8 @@ Widget formatMenu_xbm_tb;
 Widget formatMenu_xpm_tb;
 Widget optionsMenu_format;
 Widget magnificationMenu;
+Widget magMenu_zoomIn_pb;
+Widget magMenu_zoomOut_pb;
 Widget magMenu_2x_tb;
 Widget magMenu_3x_tb;
 Widget magMenu_4x_tb;
@@ -668,6 +672,16 @@ activateCB_editMenu_paste_pb(
 }
 
 static void
+activateCB_editMenu_selectAll_pb(
+        Widget w,
+        XtPointer clientData,
+        XtPointer callbackArg )
+{
+
+        Process_SelectAll();
+}
+
+static void
 activateCB_rotateMenu_pb1(
         Widget w,
         XtPointer clientData,
@@ -736,6 +750,7 @@ activateCB_editMenu_addHS_pb(
 
         Process_AddHotspot();
         XtSetSensitive( editMenu_deleteHS_pb, True );
+        DticonToolbarSync();
 }
 
 static void
@@ -747,6 +762,7 @@ activateCB_editMenu_deleteHS_pb(
 
         Process_DeleteHotspot();
         XtSetSensitive( editMenu_deleteHS_pb, False );
+        DticonToolbarSync();
 }
 
 static void
@@ -797,6 +813,26 @@ valueChangedCB_formatMenu_xpm_tb(
 {
 
         New_FileFormat(FORMAT_XPM);
+}
+
+static void
+activateCB_magMenu_zoomIn_pb(
+        Widget w,
+        XtPointer clientData,
+        XtPointer callbackArg )
+{
+
+        DticonStepMagnification(1);
+}
+
+static void
+activateCB_magMenu_zoomOut_pb(
+        Widget w,
+        XtPointer clientData,
+        XtPointer callbackArg )
+{
+
+        DticonStepMagnification(-1);
 }
 
 static void
@@ -1781,6 +1817,19 @@ build_dtIconShell( void )
         XtSetSensitive( editMenu_paste_pb, False);
 
 
+        /* Select All: the Select tool around the whole icon.  No
+         * accelerator: Ctrl+A is Save As in the Icon Editor. */
+        mnemonicStr = GETSTR(20,101, "l");
+        mnemonic = mnemonicStr[0];
+        tmpXmStr = GETXMSTR(20,100, "Select All");
+        editMenu_selectAll_pb = XtVaCreateManagedWidget( "selectAll",
+                        xmPushButtonGadgetClass, editMenu,
+                        XmNmnemonic, mnemonic,
+                        XmNlabelString, tmpXmStr,
+                        nullptr);
+        XmStringFree(tmpXmStr);
+
+
         XtVaCreateManagedWidget( "editMenu_separator",
                         xmSeparatorGadgetClass, editMenu, nullptr);
 
@@ -2047,6 +2096,34 @@ build_dtIconShell( void )
                         nullptr);
 
 
+        /* Zoom In and Zoom Out step through the list below; their
+         * accelerators are set from the keyboard map further down. */
+        mnemonicStr = GETSTR(20,103, "I");
+        mnemonic = mnemonicStr[0];
+        tmpXmStr = GETXMSTR(20,102, "Zoom In");
+        magMenu_zoomIn_pb = XtVaCreateManagedWidget( "zoomIn",
+                        xmPushButtonGadgetClass, magnificationMenu,
+                        XmNmnemonic, mnemonic,
+                        XmNlabelString, tmpXmStr,
+                        nullptr);
+        XmStringFree(tmpXmStr);
+
+        mnemonicStr = GETSTR(20,106, "O");
+        mnemonic = mnemonicStr[0];
+        tmpXmStr = GETXMSTR(20,105, "Zoom Out");
+        magMenu_zoomOut_pb = XtVaCreateManagedWidget( "zoomOut",
+                        xmPushButtonGadgetClass, magnificationMenu,
+                        XmNmnemonic, mnemonic,
+                        XmNlabelString, tmpXmStr,
+                        nullptr);
+        XmStringFree(tmpXmStr);
+
+        DticonSetZoomAccelerators(magMenu_zoomIn_pb, magMenu_zoomOut_pb);
+
+        XtVaCreateManagedWidget( "magMenu_separator",
+                        xmSeparatorGadgetClass, magnificationMenu, nullptr);
+
+
         tmpXmStr = GETXMSTR(12,144, "2x");
         magMenu_2x_tb = XtVaCreateManagedWidget( "magMenu_2x_tb",
                         xmToggleButtonGadgetClass, magnificationMenu,
@@ -2162,6 +2239,9 @@ build_dtIconShell( void )
                         XmNlabelString, tmpXmStr,
                         nullptr);
         XmStringFree(tmpXmStr);
+
+        /* Options is the Icon Editor's View menu. */
+        DticonPopulateOptionsMenuToolbar(optionsMenu);
 
 
         mnemonicStr = GETSTR(12,172, "O");
@@ -2381,6 +2461,9 @@ build_dtIconShell( void )
         XtAddCallback(editMenu_paste_pb, XmNactivateCallback,
                         activateCB_editMenu_paste_pb, nullptr);
 
+        XtAddCallback(editMenu_selectAll_pb, XmNactivateCallback,
+                        activateCB_editMenu_selectAll_pb, nullptr);
+
         XtAddCallback(rotateMenu_pb1, XmNactivateCallback,
                         activateCB_rotateMenu_pb1, nullptr);
         XtAddCallback(rotateMenu_pb2, XmNactivateCallback,
@@ -2418,6 +2501,11 @@ build_dtIconShell( void )
         XtAddCallback(formatMenu_xpm_tb, XmNvalueChangedCallback,
                         valueChangedCB_formatMenu_xpm_tb, nullptr);
 
+        XtAddCallback(magMenu_zoomIn_pb, XmNactivateCallback,
+                        activateCB_magMenu_zoomIn_pb, nullptr);
+        XtAddCallback(magMenu_zoomOut_pb, XmNactivateCallback,
+                        activateCB_magMenu_zoomOut_pb, nullptr);
+
         XtAddCallback(magMenu_2x_tb, XmNvalueChangedCallback,
                         valueChangedCB_magMenu_2x_tb, nullptr);
         XtAddCallback(magMenu_3x_tb, XmNvalueChangedCallback,
@@ -2444,8 +2532,12 @@ build_dtIconShell( void )
                         valueChangedCB_magMenu_20x_tb, nullptr);
 
 
-        XmMainWindowSetAreas( mainWindow, menu1, (Widget) nullptr,
+        /* The toolbar (shared DtToolbar) takes the free command-window
+         * slot, above the instruction line, palette and tablet. */
+        XmMainWindowSetAreas( mainWindow, menu1,
+                        DticonCreateToolbar(mainWindow),
                         (Widget) nullptr, (Widget) nullptr, mainForm );
+        DticonFitToolbarWidth(dtIconShell);
 
         return ( dtIconShell );
 }
@@ -2470,6 +2562,7 @@ static void NewGraphicsOp(void)
     XtSetSensitive(editMenu_rotate_pb, False);
     XtSetSensitive(editMenu_flip_pb,  False);
     XtSetSensitive(editMenu_scale_pb,  False);
+    DticonToolbarSync();
     XSync(dpy, 0);
     /* set the instruction text line to current drawing mode */
     switch (GraphicsOp) {

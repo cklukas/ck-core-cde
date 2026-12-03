@@ -98,6 +98,7 @@
 #include "fileIO.h"
 #include "graphics.h"
 #include "image.h"
+#include "toolbar.h"
 
 /* Copied from Xm/BaseClassI.h */
 extern XmWidgetExtData _XmGetWidgetExtData( 
@@ -477,6 +478,9 @@ Init_Editor(
   i = 0;
   XtSetArg(args[i], XmNset, True); i++;
   XtSetValues(pointButton, args, i);
+
+/*** the Zoom menu items and the toolbar follow MagFactor and the menus ***/
+  DticonToolbarSync();
 }
 
 
@@ -553,6 +557,7 @@ New_MagFactor(
   XtSetValues(tablet_wid, args, i);
   if (Selected)
     Set_HotBox_Coords();
+  DticonToolbarSync();
 /* This code does not seem to be needed and since it slows down
    the grid drawing I'll take it out */
   /*Repaint_Exposed_Tablet();*/
@@ -588,6 +593,7 @@ New_FileFormat(
 #endif
 
   fileFormat = new_value;
+  DticonToolbarSync();
 
 }
 
@@ -1855,6 +1861,7 @@ Backup_Icons( void )
         Mono_gc, 0, 0, icon_width, icon_height, 0, 0);
   UndoFlag = True;
   XtSetSensitive( editMenu_undo_pb, True);
+  DticonToolbarSync();
 }
 
 

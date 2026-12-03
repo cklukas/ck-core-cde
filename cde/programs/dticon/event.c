@@ -94,6 +94,36 @@ Clear_ClickCountTimeout(XtPointer client_data, XtIntervalId *id)
   Clear_ClickCount();
 }
 
+/***************************************************************************
+ *                                                                         *
+ * Routine:   Select_Whole_Icon                                            *
+ *                                                                         *
+ * Purpose:   Edit->Select All.  Select the whole icon exactly as if the   *
+ *            Select tool had been dragged over it: end a flashing         *
+ *            selection, set the corner coordinates and start the hot box  *
+ *            (which makes Cut, Copy, Rotate, Flip and Scale available).   *
+ *            The caller has made SELECT the current tool.                 *
+ *                                                                         *
+ ***************************************************************************/
+
+void
+Select_Whole_Icon( void )
+{
+  if (icon_width <= 0 || icon_height <= 0)
+    return;
+  if (DoingHotBox) {
+    DoingHotBox = False;
+    Selected = False;
+    Stop_HotBox();
+  }
+  ix = 0;
+  iy = 0;
+  last_ix = icon_width - 1;
+  last_iy = icon_height - 1;
+  DoingHotBox = True;
+  Start_HotBox(INITIAL);
+}
+
 /* Forward declarations */
 
 void iArc(

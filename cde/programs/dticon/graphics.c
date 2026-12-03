@@ -60,6 +60,7 @@
 #include "externals.h"
 #include "utils.h"
 #include "process.h"
+#include "toolbar.h"
 
 extern GC scratch_gc;
 
@@ -259,6 +260,7 @@ Start_HotBox(
   XtSetSensitive(editMenu_rotate_pb, True);
   XtSetSensitive(editMenu_flip_pb,  True);
   XtSetSensitive(editMenu_scale_pb,  True);
+  DticonToolbarSync();
   XSync(dpy, 0);
   if (flag == INITIAL)
     Set_HotBox_Coords();

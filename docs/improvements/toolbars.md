@@ -12,7 +12,8 @@ the same **View > Show Toolbar** toggle, the same Customize Toolbar dialog and
 the same per-user settings file. The application supplies only its commands
 and their state.
 
-Applications using it: [File Manager](file-manager.md#toolbar).
+Applications using it: [File Manager](file-manager.md#toolbar),
+[Icon Editor](icon-editor.md#toolbar).
 
 ## What users see
 

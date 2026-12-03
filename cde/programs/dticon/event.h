@@ -31,3 +31,4 @@ void iLine(int x1, int y1, int x2, int y2, Boolean backupFlag);
 void iRectangle(int x, int y, int width, int height, Boolean backupFlag);
 void iArc(int x, int y, int width, int height, Boolean backupFlag);
 void iPolygon(void);
+void Select_Whole_Icon(void);

@@ -82,6 +82,7 @@
 #include <Xm/Xm.h>
 #include <Xm/XmP.h>
 #include <Xm/TextF.h>
+#include <Xm/ToggleB.h>
 #include <stdlib.h>
 #include "externals.h"
 #include <string.h>
@@ -98,6 +99,8 @@
 #include "graphics.h"
 #include "image.h"
 #include "fileIO.h"
+#include "event.h"
+#include "toolbar.h"
 
 #ifdef __TOOLTALK
 #include <Tt/tttk.h>
@@ -439,6 +442,7 @@ Process_Undo( void )
     UndoFlag = False;
     Dirty = True;
     XtSetSensitive( editMenu_undo_pb, False);
+    DticonToolbarSync();
 
   if ( NewFlag == TRUE ){
     NewFlag = False;
@@ -469,6 +473,7 @@ Process_Cut( void )
    (select_box.x+select_box.width),
    (select_box.y+select_box.height), FILL);
  XtSetSensitive( editMenu_paste_pb, True);
+ DticonToolbarSync();
    }
 }
 
@@ -483,6 +488,7 @@ Process_Copy(
     *img_mono = XGetImage(dpy, mono_icon, select_box.x, select_box.y,
  select_box.width, select_box.height, AllPlanes, format);
  XtSetSensitive( editMenu_paste_pb, True);
+ DticonToolbarSync();
    }
   else
     DoErrorDialog( GETSTR(16,12, "No area has been selected") );
@@ -502,10 +508,38 @@ Process_Paste( void )
     XtSetSensitive(editMenu_rotate_pb, False);
     XtSetSensitive(editMenu_flip_pb,  False);
     XtSetSensitive(editMenu_scale_pb,  False);
+    DticonToolbarSync();
     XSync(dpy, 0);
    }
   else
     DoErrorDialog(GETSTR(16,14, "No area was previously\ncut or copied"));
+}
+
+/***************************************************************************
+ *                                                                         *
+ * Routine:   Process_SelectAll                                            *
+ *                                                                         *
+ * Purpose:   Process Edit->Select All (menu or toolbar).  Switch the      *
+ *            drawing-tool palette to the Select tool, through its toggle  *
+ *            so the instruction line follows, then select the whole icon. *
+ *                                                                         *
+ ***************************************************************************/
+
+void
+Process_SelectAll( void )
+{
+  if (GraphicsOp != SELECT) {
+    /* The palette toggles act on every value change: clear the others
+     * without notify, then set Select with notify (armCB_selectButton). */
+    for (int i = 0; i < NUM_GFX_OPS; i++)
+      if (GraphicOpsWid[i] != nullptr && i != SELECT)
+        XmToggleButtonSetState(GraphicOpsWid[i], False, False);
+    if (GraphicOpsWid[SELECT] != nullptr)
+      XmToggleButtonSetState(GraphicOpsWid[SELECT], True, True);
+    GraphicsOp = SELECT;
+  }
+  Select_Whole_Icon();
+  DticonToolbarSync();
 }
 
 void
@@ -647,6 +681,7 @@ Process_RotateLeft( void )
   Process_Copy(&color_img, &mono_img);
   /* Turn off Paste since no area is available to Paste */
   XtSetSensitive( editMenu_paste_pb, False);
+  DticonToolbarSync();
   if (Selected) {
     Backup_Icons();
     Rotate = XGetImage(dpy, root, 0, 0, color_img->height, color_img->width,
@@ -671,6 +706,7 @@ Process_RotateRight( void )
   Process_Copy(&color_img, &mono_img);
   /* Turn off Paste since no area is available to Paste */
   XtSetSensitive( editMenu_paste_pb, False);
+  DticonToolbarSync();
   if (Selected) {
     Backup_Icons();
     Rotate = XGetImage(dpy, root, 0, 0, color_img->height, color_img->width,
@@ -774,6 +810,7 @@ Process_GridState( void )
     GridEnabled = new_val;
     Repaint_Exposed_Tablet();
    }
+  DticonToolbarSync();
 }
 /***************************************************************************
  *                                                                         *

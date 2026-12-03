@@ -68,6 +68,7 @@
 #include "utils.h"
 #include "process.h"
 #include "fileIO.h"
+#include "toolbar.h"
 
 #ifdef __TOOLTALK
 #include <Tt/tttk.h>
@@ -162,6 +163,7 @@ Do_FileIO(
       */
       if ( X_Hot == -1 )
         XtSetSensitive((Widget) editMenu_deleteHS_pb, False );
+      DticonToolbarSync();
 
       if (unmanageFileIO)
          XtUnmanageChild(fileIODialog);

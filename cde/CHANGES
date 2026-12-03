@@ -1,4 +1,12 @@
 2026-12-03
+- dticon: The Icon Editor has the shared toolbar under its menu bar (New,
+  Open, Save, Undo, Cut, Copy, Paste, Grid, Zoom Out, magnification, Zoom In
+  and Grab Screen by default; more commands in Customize). Options gains Show
+  Toolbar and Customize Toolbar..., and settings are kept in
+  ~/.dt/toolbars/dticon.conf. New Edit > Select All selects the whole icon
+  with the Select tool. New Options > Magnification > Zoom In (Ctrl++ /
+  Ctrl+=) and Zoom Out (Ctrl+-). The window opens wide enough for its toolbar.
+  Documented in docs/improvements/icon-editor.md.
 - Icons: add the Icon Editor toolbar icons (grid, rotate left/right, flip
   horizontal/vertical, scale, resize icon, add/delete hot spot, grab screen,
   XPM/XBM format) to the shared CDE toolbar icon set at 16, 24, 32 and 48 px.

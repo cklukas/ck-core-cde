@@ -38,6 +38,7 @@ void Process_Undo(void);
 void Process_Cut(void);
 void Process_Copy(XImage **img, XImage **img_mono);
 void Process_Paste(void);
+void Process_SelectAll(void);
 void Process_Scale(void);
 void Process_Resize(void);
 void Process_Clear(void);

@@ -287,6 +287,87 @@ $ **
 $ *****************************************************************************
 2 Grabbed Image Size = %dx%d
 
+$set 20
+$ *****************************************************************************
+$ ** _DtMessage set for toolbar.c and the menu items added with the toolbar
+$ ** (shared DtToolbar).  Odd numbers 1-49 are toolbar button labels, the
+$ ** following even number is the button's tooltip.  Keep labels short.
+$ *****************************************************************************
+
+1 New
+2 Start a new, empty icon (Ctrl+N)
+3 Open
+4 Open an icon file (Ctrl+O)
+5 Save
+6 Save the icon (Ctrl+S)
+7 Save As
+8 Save the icon under a new name (Ctrl+A)
+9 Undo
+10 Undo the last change (Ctrl+Z)
+11 Cut
+12 Cut the selected area (Ctrl+X)
+13 Copy
+14 Copy the selected area (Ctrl+C)
+15 Paste
+16 Paste the cut or copied area (Ctrl+V)
+17 Select All
+18 Select the whole icon
+19 Clear
+20 Erase the whole icon
+21 Rotate Left
+22 Rotate the selected area to the left
+23 Rotate Right
+24 Rotate the selected area to the right
+25 Flip Horizontal
+26 Flip the selected area horizontally
+27 Flip Vertical
+28 Flip the selected area vertically
+29 Scale
+30 Scale the selected area to a new size
+31 Resize Icon
+32 Change the width and height of the icon
+33 Add Hot Spot
+34 Click a pixel to make it the hot spot of a cursor icon
+35 Delete Hot Spot
+36 Remove the hot spot of the icon
+37 Grab Screen
+38 Copy an area of the screen into the icon
+39 Grid
+40 Show or hide the grid of the editing area
+41 Zoom Out
+42 Show the icon at a smaller magnification (Ctrl+-)
+43 Zoom In
+44 Show the icon at a larger magnification (Ctrl++)
+45 Magnification
+46 Choose the magnification of the editing area
+47 XPM
+48 Save the icon as a color XPM pixmap
+49 XBM
+50 Save the icon as a two-color XBM bitmap
+
+$ ** Headings of the Customize Toolbar dialog's Available Items.
+80 File
+81 Edit
+82 Area
+83 Icon
+84 View
+85 Output Format
+
+$ ** Owner of the toolbar in the Customize Toolbar dialog title.
+90 Icon Editor
+
+$ ** Edit menu: Select All and its mnemonic.
+100 Select All
+101 l
+$ ** Options > Magnification: Zoom In, its mnemonic and accelerator text;
+$ ** Zoom Out, its mnemonic and accelerator text.
+102 Zoom In
+103 I
+104 Ctrl++
+105 Zoom Out
+106 O
+107 Ctrl+-
+
 $ *****************************************************************************
 $ ** End of _DtMessage Catalog File
 $ ** (Comments only below this line)

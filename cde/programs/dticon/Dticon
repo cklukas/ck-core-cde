@@ -48,4 +48,20 @@ Dticon*useMessaging:                           True
 Dticon*useFileFilter:                          False
 !#Dticon*secondaryColorSetId:                    1
 
+!######################################################################
+!#
+!# Toolbar (shared DtToolbar, see docs/improvements/toolbars.md).
+!# The per-user file ~/.dt/toolbars/dticon.conf, written by Options >
+!# Show Toolbar and Customize Toolbar..., takes precedence over these.
+!# Options > Magnification > Zoom In and Zoom Out get Ctrl++/Ctrl+= and
+!# Ctrl+- from the keyboard map unless magnificationMenu.zoomIn.accelerator
+!# or magnificationMenu.zoomOut.accelerator is set here.
+!#
+!######################################################################
+
+!Dticon.toolbar.editor.showToolbar:	True
+!Dticon.toolbar.editor.showLabels:	False
+!Dticon.toolbar.editor.iconSize:	24
+!Dticon.toolbar.editor.defaultItems:	newIcon, openIcon, saveIcon, separator, undo, separator, cut, copy, paste, separator, visibleGrid, separator, zoomOut, magnification, zoomIn, space, grabScreen
+
 !###########################   eof   ###########################
