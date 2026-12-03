@@ -85,6 +85,7 @@ static  char sccsid[] = "@(#)monthglance.c 1.82 95/07/27 Copyr 1994 Sun Microsys
 #include <Xm/ToggleBG.h>
 #include <Dt/HourGlass.h>
 #include "calendar.h"
+#include "toolbar.h"
 #include "util.h"
 #include "timeops.h"
 #include "datefield.h"
@@ -1012,7 +1013,7 @@ repaint_damaged_month(
 		XFontSetExtents 	boldfontextents;
 
 		allocator(c);
-		XmToggleButtonGadgetSetState(c->month_scope, True, False);
+		dtcm_toolbar_sync_view(c, "viewMonth");
 		CalFontExtents(c->fonts->boldfont, &boldfontextents);
 		((Month *) c->view->month_info)->dayname_height =  
 				boldfontextents.max_logical_extent.height + 6;
@@ -1033,7 +1034,7 @@ prepare_to_paint_monthview(Calendar *c, XRectangle *rect)
         Dimension 		w, h;
         c = calendar;
 
-	XmToggleButtonGadgetSetState(c->month_scope, True, False);
+	dtcm_toolbar_sync_view(c, "viewMonth");
         XtVaGetValues(c->canvas, XmNwidth, &w, XmNheight, &h, nullptr);
         cache_dims(c, w, h);
 
@@ -1692,8 +1693,6 @@ cleanup_after_monthview(Calendar *c)
 
 	XtUnmapWidget(c->canvas);
 	unmanage_children(c);
-
-	XmToggleButtonGadgetSetState(c->month_scope, False, False);
 
 	/*
 	 * Deallocating everything causes all this view's memory to be

@@ -57,6 +57,7 @@
 #include <iso8601.h>
 #include <Dt/MsgCatP.h>
 #include <Xm/Xm.h>
+#include <Dt/Toolbar.h>
 #include "util.h"
 #include "timeops.h"
 #include "props.h"
@@ -251,24 +252,15 @@ typedef struct {
 	Items		*items;
 	General		*general;	/* stuff general to the calendar */
 	Widget		form;		/* main container */
-	Widget		toolbar;	/* frame for toolbar */
+	Widget		toolbar;	/* area under the menu bar holding the
+					   toolbar; the views attach below it */
+	DtToolbar	main_toolbar;	/* shared DtToolbar (toolbar.c) */
 	Widget		canvas;		/* main canvas for graphics*/
 	Widget		menu_bar;	/* top of menu hierarchy */
 	Widget		browse_menu;	/* cached for quick access */
 	Widget		browse_button;	/* for updating browse menu */
 	Widget		message_text;	/* status at foot of main window */
 	Widget		status_badge;	/* right-aligned connection/sync status badge */
-	Widget		previous;	/* arrow to step back in time */
-	Widget		today;		/* button to jump to "now" */
-	Widget		next;		/* arrow to step forward in time */
-	Widget		radio;		/* container for toolbar scope btns */
-	Widget		day_scope;	/* scope buttns in tool bar */
-	Widget		week_scope;
-	Widget		month_scope;
-	Widget		year_scope;
-	Widget		agenda_scope;
-	Widget		appt_btn;	/* Quick access to appt editor */
-	Widget		todo_btn;	/* Quick access to todo editor */
 	Widget		todo_edit_menu;	/* Menu access to todo editor */
 	Widget		todo_view_menu;	/* Menu access to todo list */
 	Widget		month1;		/* month panels in day view */
@@ -397,6 +389,13 @@ extern void 		CalDrawString	(Display *, Drawable,
 extern void 		CalFontExtents	(Cal_Font *, 
 						   XFontSetExtents *);
 extern void		today_button(Widget, XtPointer, XtPointer);
+extern void		prev_button(Widget, XtPointer, XtPointer);
+extern void		next_button(Widget, XtPointer, XtPointer);
+extern void		appt_cb(Widget, XtPointer, XtPointer);
+extern void		find_cb(Widget, XtPointer, XtPointer);
+extern void		goto_cb(Widget, XtPointer, XtPointer);
+extern void		timezone_cb(Widget, XtPointer, XtPointer);
+extern void		print_current(Widget, XtPointer, XtPointer);
 extern void		dtcm_set_status_badge(Calendar *, const char *);
 extern void		dtcm_update_access_badge(Calendar *);
 extern void		dtcm_perform_undo(Calendar *);

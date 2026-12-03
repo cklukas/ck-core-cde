@@ -85,6 +85,7 @@ static char sccsid[] = "@(#)yearglance.c 1.37 95/07/27 Copyr 1991 Sun Microsyste
 #include "agenda_ui.h"
 #include "yearglance.h"
 #include "calendar.h"
+#include "toolbar.h"
 #include "overlay_ui.h"
 #include "inspector_drawer.h"
 #include "help.h"
@@ -192,7 +193,7 @@ paint_year(Calendar *c)
 	if (!c->cal_handle)
 		return(CSA_E_INVALID_PARAMETER);
 
-	XmToggleButtonGadgetSetState(c->year_scope, True, False);
+	dtcm_toolbar_sync_view(c, "viewYear");
 	
 /*
  * Do memory allocation if necessary
@@ -568,9 +569,8 @@ cleanup_after_yearview(Calendar *c)
 
 	XtUnmanageChild(y->form);
 	XtUnmanageChild(y->label_form);
-       	XmProcessTraversal(c->appt_btn, XmTRAVERSE_CURRENT); 
-
-	XmToggleButtonGadgetSetState(c->year_scope, False, False);
+	/* Keep keyboard focus in the calendar view the next view shows. */
+	XmProcessTraversal(c->canvas, XmTRAVERSE_CURRENT);
 
 	/*
 	 * Reclaim year view memory.  You should comment this out

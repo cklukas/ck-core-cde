@@ -1,4 +1,14 @@
 2026-12-03
+- dtcm: the Calendar toolbar is now the shared CDE toolbar. It shows DPI-aware
+  icons with tooltips: New Appointment, New To Do | Previous, Today, Next,
+  then the Day/Week/Month/Year/Agenda view switcher in the middle, then Find
+  and Print. View > Show Toolbar hides it. The right-click menu offers Show
+  Labels and Customize Toolbar..., and the Customize dialog can add Quick Add,
+  Go to Date, Appointment List, To Do List, Filter, Calendars, Undo, Delete
+  and Time Zone. Settings are kept in ~/.dt/toolbars/dtcm.conf. Buttons follow
+  write access, to-do support, the undo history and the selection. View >
+  Previous/Today/Next and Page Up/Page Down in the view step through time
+  without the toolbar. The old "Tasks" button is now "New To Do".
 - icons: Add 88 toolbar icons in the CDE icon palette for the shared
   application toolbar (navigation, file, edit, view, calendar, mail, help,
   terminal and print commands, plus the overflow button). Each is at 16, 24,

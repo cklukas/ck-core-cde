@@ -7,7 +7,8 @@ EXTRA_DIST = tests/check-temp-file-create.py tests/check-temp-file-create.c \
              tests/check-ics-io.py tests/ics-io-test.c \
              tests/check-caldav.py tests/check-notify-desktop.py \
              tests/check-ux-helpers.py tests/check-undo-stack.py \
-             tests/check-overlay-store.py
+             tests/check-overlay-store.py \
+             tests/check-toolbar-catalogue.py
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-temp-file-create.py
@@ -19,6 +20,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-undo-stack.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-overlay-store.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-quick-add.py
+	python3 $(srcdir)/tests/check-toolbar-catalogue.py
 
 AM_CFLAGS = $(DT_INCDIR) $(CSA_INCDIR) -I$(top_srcdir)/lib/csa	\
 -I$(top_srcdir)/programs/dtcm/libDtCmP $(LIBCURL_CFLAGS) \
@@ -56,6 +58,7 @@ dtcm_SOURCES = MonthPanel.c    RFCMIME.c       about.c \
                reminders.c \
                rfp.c           select.c        server_status.c \
                server_status.h session.c \
+               toolbar.c       toolbar.h \
 	       submit.c        tempbr.c        timezone.c \
                todo.c          undo_stack.c    undo_stack.h \
                ux_helpers.c    ux_helpers.h \

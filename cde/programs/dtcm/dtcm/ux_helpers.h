@@ -63,6 +63,9 @@ void dtcm_selected_appt_clear(void);
 int dtcm_selected_appt_is_set(void);
 int dtcm_selected_appt_matches(time_t start_time, const char *summary);
 int dtcm_selected_appt_get(int *out_cache_idx, time_t *out_start, time_t *out_end, int *out_show_time, char *out_summary, size_t sum_len);
+/* Called whenever the selection is set or cleared (e.g. to update a Delete
+ * button); NULL removes it. */
+void dtcm_selected_appt_set_change_notify(void (*fn)(void));
 
 /* Appointment clipboard for Copy / Paste across days and hours */
 void dtcm_clipboard_copy(time_t start_time, time_t end_time, int show_time, const char *summary);

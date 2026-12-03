@@ -97,12 +97,6 @@ typedef struct {
 	/*
 	 * These are temporary - until problem with resource file is worked out
 	 */
-	Pixmap		appt_button_xbm;
-	Pixmap		todo_button_xbm;
-	Pixmap		year_button_xbm;
-	Pixmap		month_button_xbm;
-	Pixmap		week_button_xbm;
-	Pixmap		day_button_xbm;
 	Pixmap		drag_icon_xbm;
 
 	/***********************************************************************

@@ -39,6 +39,9 @@ C_TEST = r"""
 #include <string.h>
 #include "undo_stack.h"
 
+static int g_notified = 0;
+static void on_change(void) { g_notified++; }
+
 int main(void)
 {
     dtcm_undo_clear();
@@ -79,6 +82,23 @@ int main(void)
     assert(strcmp(e.summary, "Item 5") == 0);
     assert(dtcm_undo_count() == 0);
     printf("ok    undo-ring-wraparound\n");
+
+    /* The change notification drives the toolbar's Undo button. */
+    dtcm_undo_set_change_notify(on_change);
+    g_notified = 0;
+    dtcm_undo_push_delete(1, 2, 1, "x");
+    assert(g_notified == 1);
+    assert(dtcm_undo_pop(&e) == 1);
+    assert(g_notified == 2);
+    assert(dtcm_undo_pop(&e) == 0);   /* nothing popped: no notification */
+    assert(g_notified == 2);
+    dtcm_undo_clear();
+    assert(g_notified == 3);
+    dtcm_undo_set_change_notify(NULL);
+    dtcm_undo_push_delete(1, 2, 1, "x");
+    assert(g_notified == 3);
+    dtcm_undo_clear();
+    printf("ok    undo-change-notify\n");
 
     return 0;
 }

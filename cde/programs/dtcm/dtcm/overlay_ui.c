@@ -36,6 +36,7 @@
 #include "overlay_store.h"
 #include "overlay_ui.h"
 #include "timeops.h"
+#include "toolbar.h"
 #include "ux_helpers.h"
 #include "weekglance.h"
 #include "yearglance.h"
@@ -799,6 +800,7 @@ dtcm_overlay_sidebar_toggle(Calendar *c, Boolean show)
         g_sidebar_visible = False;
         repaint_active_view(c);
     }
+    dtcm_toolbar_update(c);	/* the Calendars toggle */
 }
 
 /* --- Management Dialog --- */

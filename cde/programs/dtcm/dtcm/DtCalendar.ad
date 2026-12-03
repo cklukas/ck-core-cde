@@ -110,20 +110,13 @@ DtCalendar.iconFont:  %|nls-62-#-dt-application-bold-r-normal-sans-*-180-*-*-p-*
 DtCalendar.applicationFontFamily:  %|nls-64-#application#|
 
 !------------------------------------
-! Images for toolbar buttons
+! Toolbar (the shared CDE toolbar)
 !------------------------------------
-! Removed for time being until problem with HP and IBM not reading these
-! is fixed
-! DtCalendar*XmForm.appt.labelType: pixmap
-! DtCalendar*XmForm.todo.labelType: pixmap
-! DtCalendar*XmForm.day.labelType: pixmap
-! DtCalendar*XmForm.month.labelType: pixmap
-! DtCalendar*XmForm.week.labelType: pixmap
-! DtCalendar*XmForm.year.labelType: pixmap
-! DtCalendar*XmForm.appt.labelPixmap: %|nls-54-#...C/DtCMapt.m.pm#|
-! DtCalendar*XmForm.todo.labelPixmap: %|nls-55-#...C/DtCMtdo.m.pm#|
-! DtCalendar*XmForm.day.labelPixmap: %|nls-56-#...C/DtCMday.m.pm#|
-! DtCalendar*XmForm.week.labelPixmap: %|nls-57-#...C/DtCMwk.m.pm#|
-! DtCalendar*XmForm.month.labelPixmap: %|nls-58-#...C/DtCMmth.m.pm#|
-! DtCalendar*XmForm.year.labelPixmap: %|nls-59-#...C/DtCMyr.m.pm#|
+! The buttons, labels and visibility are per-user settings kept in
+! ~/.dt/toolbars/dtcm.conf (View > Show Toolbar, right-click >
+! Customize Toolbar...).  These resources set the defaults, e.g.:
+! DtCalendar.toolbar.main.defaultItems: newAppointment, newTodo, separator, goPrevious, goToday, goNext, space, viewDay, viewWeek, viewMonth, viewYear, viewAgenda, space, find, print
+! DtCalendar.toolbar.main.showToolbar: True
+! DtCalendar.toolbar.main.showLabels: False
+! DtCalendar.toolbar.main.iconSize: 24
 

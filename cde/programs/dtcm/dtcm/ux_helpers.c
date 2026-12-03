@@ -316,6 +316,13 @@ typedef struct {
 
 static DtcmApptRef g_selected_appt = { 0 };
 static DtcmApptRef g_clipboard_appt = { 0 };
+static void (*g_selected_notify)(void) = NULL;
+
+void
+dtcm_selected_appt_set_change_notify(void (*fn)(void))
+{
+    g_selected_notify = fn;
+}
 
 void
 dtcm_selected_appt_set(int cache_idx, time_t start_time, time_t end_time, int show_time, const char *summary)
@@ -326,6 +333,8 @@ dtcm_selected_appt_set(int cache_idx, time_t start_time, time_t end_time, int sh
     g_selected_appt.end_time = end_time;
     g_selected_appt.show_time = show_time;
     snprintf(g_selected_appt.summary, sizeof(g_selected_appt.summary), "%s", summary ? summary : "");
+    if (g_selected_notify)
+        g_selected_notify();
 }
 
 void
@@ -334,6 +343,8 @@ dtcm_selected_appt_clear(void)
     g_selected_appt.valid = 0;
     g_selected_appt.cache_idx = -1;
     g_selected_appt.summary[0] = '\0';
+    if (g_selected_notify)
+        g_selected_notify();
 }
 
 int

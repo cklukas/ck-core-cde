@@ -26,6 +26,7 @@
 
 #include "agenda_ui.h"
 #include "calendar.h"
+#include "toolbar.h"
 #include "dayglance.h"
 #include "editor.h"
 #include "ics_io.h"
@@ -607,8 +608,6 @@ cleanup_after_agenda(Calendar *c)
 {
     if (g_agenda_form && XtIsManaged(g_agenda_form))
         XtUnmanageChild(g_agenda_form);
-    if (c && c->agenda_scope)
-        XmToggleButtonGadgetSetState(c->agenda_scope, False, False);
     if (c && c->canvas)
         XtMapWidget(c->canvas);
 }
@@ -634,8 +633,7 @@ agenda_button(Widget w, XtPointer client_data, XtPointer call_data)
     default: break;
     }
     c->view->glance = agendaGlance;
-    if (c->agenda_scope)
-        XmToggleButtonGadgetSetState(c->agenda_scope, True, False);
+    dtcm_toolbar_sync_view(c, "viewAgenda");
 
     ensure_agenda_widgets(c);
     XtManageChild(g_agenda_form);

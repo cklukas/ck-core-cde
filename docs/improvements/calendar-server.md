@@ -272,18 +272,18 @@ while preserving the classic Motif look and 100% CSA storage compatibility:
   Dragging an empty time range creates a pre-filled appointment in 15-minute
   increments; dragging a card moves it; dragging its bottom edge resizes its
   duration.
-- **Unified 7-column Week View, labeled toolbar, persistent sidebar, and
+- **Unified 7-column Week View, toolbar, persistent sidebar, and
   Event Inspector drawer**: Week view uses a unified 7-column proportional
   Mon–Sun time grid (`1060x760` default window) with an All-Day band,
   category-colored cards, subtle weekend shading, live red **Now** line, muted
   gridlines (`gr_draw_muted_line()`), drag-to-move/resize across both days and
-  hours, and drag-to-create on empty time slots. The toolbar provides a labeled
-  view switcher (**Day | Week | Month | Year | Agenda**) alongside **+ New**,
-  **Filter**, and **Tasks** buttons; the left **Calendars** sidebar (with an
-  embedded mini-calendar using clean accent busy underlines instead of `*`)
-  persists across all views; and a collapsible right-hand **Event Inspector**
-  drawer (`inspector_drawer.c`) docks beside the schedule canvas so events can
-  be created and edited without covering the grid.
+  hours, and drag-to-create on empty time slots. The toolbar (see
+  [Toolbar](#toolbar) below) carries the view switcher (**Day | Week | Month |
+  Year | Agenda**) and the most used commands; the left **Calendars** sidebar
+  (with an embedded mini-calendar using clean accent busy underlines instead
+  of `*`) persists across all views; and a collapsible right-hand **Event
+  Inspector** drawer (`inspector_drawer.c`) docks beside the schedule canvas so
+  events can be created and edited without covering the grid.
 - **Agenda view & inline Quick Filter**: a 5th **Agenda** view displays upcoming
   events chronologically (14 / 30 / 90 days) with double-click to edit, and a
   collapsible inline filter bar (`/` or `Ctrl+F`) filters live by text and
@@ -316,6 +316,64 @@ while preserving the classic Motif look and 100% CSA storage compatibility:
 - Pure calendar/category/hit-test helpers (`ux_helpers.c`), including the
   ellipsis fitting, calendar title and event tooltip helpers, are verified
   under ASan/UBSan by `programs/dtcm/dtcm/tests/check-ux-helpers.py`.
+
+### Toolbar
+
+The row under the Calendar menu bar is the shared CDE toolbar described in
+[Toolbars](toolbars.md): icons scaled for the display (48 px at 192 DPI) with
+tooltips, **New Appointment** and **Today** labelled beside their icons, the
+same right-click menu (**Show Labels**, **Remove from Toolbar**, **Customize
+Toolbar...**, **Hide Toolbar**) and the same Customize Toolbar dialog as every
+other application. **View > Show Toolbar** hides and shows it; the window
+keeps its size and the calendar view grows or shrinks. Settings are kept per
+user in `~/.dt/toolbars/dtcm.conf`, section `[main]`.
+
+The default toolbar is:
+
+**New Appointment**, **New To Do** | **Previous**, **Today**, **Next** ...
+**Day**, **Week**, **Month**, **Year**, **Agenda** ... **Find**, **Print**
+
+The two flexible spaces (...) keep the view switcher in the middle of the
+row. The current view's button is shown pressed and follows every way of
+changing the view, from the menu, the keys or the views themselves.
+
+All buttons that **Customize Toolbar...** offers:
+
+| Button | Does | Also available as |
+| --- | --- | --- |
+| New Appointment | opens the Event Inspector for a new appointment at 9:00 on the selected day | Edit > Appointment... (`Ctrl+A`) for the full editor |
+| New To Do | opens the To Do editor | Edit > To Do... (`Ctrl+T`) |
+| Quick Add | opens the one-line Quick Add bar | `Ctrl+N` in the view |
+| Previous, Next | show the previous or next day, week, month or year | View > Previous, View > Next; `Page Up`, `Page Down` in the view |
+| Today | goes to today | View > Today; `Home` or `T` in the view |
+| Go to Date | asks for a date to show | View > Go to Date... |
+| Day, Week, Month, Year, Agenda | switch the view (one is always pressed) | View menu; `Ctrl+D`, `Ctrl+W`, `Ctrl+M`, `Ctrl+Y`; `D`, `W`, `M`, `A` in the view |
+| Appointment List | lists the appointments of the current view | View > Appointment List... |
+| To Do List | lists pending to-do items | View > To Do List... |
+| Find | finds appointments by text | View > Find... |
+| Filter | opens the Quick Filter bar | View > Quick Filter (`Ctrl+/`) |
+| Calendars | shows or hides the Calendars sidebar (pressed while shown) | View > Calendars Sidebar (`Ctrl+B`) |
+| Print | prints the current view | File > Print Current View |
+| Undo | undoes the last delete or move | Edit > Undo (`Ctrl+Z`) |
+| Delete | deletes the selected appointment | Edit > Delete Appointment (`Del`) |
+| Time Zone | shows the calendar in another time zone | View > Time Zone... |
+
+Buttons are dimmed when they cannot act: **New Appointment**, **Quick Add**
+and **Delete** while browsing a calendar you cannot add to, **New To Do** and
+**To Do List** for calendars whose data version has no to-do items, **Undo**
+when there is nothing to undo, and **Delete** when no appointment is
+selected. Toolbar buttons do not take keyboard focus; every command above
+stays reachable from the menus or keys. **Help > On Item** on a button opens
+the Calendar help on the toolbar.
+
+The earlier toolbar was a fixed row of text buttons with a tinted **+ New**
+and a centred **Today**; it could not be hidden or changed and kept no
+settings, so there is nothing to import. Its **Tasks** button is now **New To
+Do**, the action it always performed. Resources for the defaults
+(`Dtcm.toolbar.main.defaultItems`, `.showToolbar`, `.showLabels`,
+`.iconSize`) are listed in [Toolbars](toolbars.md);
+`programs/dtcm/dtcm/tests/check-toolbar-catalogue.py` checks the catalogue,
+its icons, its messages and the default layout.
 
 ## Limits
 

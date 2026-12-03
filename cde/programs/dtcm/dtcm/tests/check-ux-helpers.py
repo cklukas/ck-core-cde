@@ -72,6 +72,9 @@ static int measure_bytes(const char *s, int nbytes, void *ctx)
     return nbytes * 10;
 }
 
+static int g_sel_notified = 0;
+static void on_sel_change(void) { g_sel_notified++; }
+
 static int valid_utf8(const char *s)
 {
     mbstate_t st;
@@ -199,6 +202,18 @@ int main(void)
     dtcm_selected_appt_clear();
     assert(!dtcm_selected_appt_is_set());
     printf("ok    selection-and-clipboard\n");
+
+    /* The selection change notification drives the toolbar's Delete button. */
+    dtcm_selected_appt_set_change_notify(on_sel_change);
+    dtcm_selected_appt_set(1, 10, 20, 1, "A");
+    assert(g_sel_notified == 1);
+    dtcm_selected_appt_clear();
+    assert(g_sel_notified == 2);
+    dtcm_selected_appt_set_change_notify(NULL);
+    dtcm_selected_appt_set(1, 10, 20, 1, "A");
+    dtcm_selected_appt_clear();
+    assert(g_sel_notified == 2);
+    printf("ok    selection-change-notify\n");
 
     /* 7. Ellipsis truncation at character boundaries (Month cells, cards) */
     if (!setlocale(LC_ALL, "C.UTF-8") && !setlocale(LC_ALL, "en_US.UTF-8")) {

@@ -56,6 +56,7 @@
 #include <Xm/ToggleBG.h>
 #include <Dt/HourGlass.h>
 #include "calendar.h"
+#include "toolbar.h"
 #include "util.h"
 #include "timeops.h"
 #include "format.h"
@@ -434,8 +435,6 @@ cleanup_after_weekview(Calendar *c)
 
 	XtUnmanageChildren(w->hot_button, 7);
 
-	XmToggleButtonGadgetSetState(c->week_scope, False, False);
-
 	/*
 	 * Deallocating everything causes all this view's memory to be
 	 * freed (at least all we have allocated in this application)
@@ -701,7 +700,7 @@ paint_weekview(
 {
 	Boundary 	 boundary;
 
-	XmToggleButtonGadgetSetState(c->week_scope, True, False);
+	dtcm_toolbar_sync_view(c, "viewWeek");
         c->view->glance = weekGlance;
 
 	/* allocate weekview storage if it's never been used before */

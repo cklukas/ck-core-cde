@@ -64,6 +64,7 @@ static char sccsid[] = "@(#)dayglance.c 1.76 95/04/24 Copyr 1991 Sun Microsystem
 #include "util.h"
 #include "stdlib.h"
 #include "calendar.h"
+#include "toolbar.h"
 #include "timeops.h"
 #include "datefield.h"
 #include "props.h"
@@ -1081,7 +1082,7 @@ paint_day(Calendar *c)
 	Day *day_info = (Day *) c->view->day_info;
 
         c->view->glance = dayGlance;
-	XmToggleButtonGadgetSetState(c->day_scope, True, False);
+	dtcm_toolbar_sync_view(c, "viewDay");
 	gr_clear_area(c->xcontext, 0, 0, c->view->winw, c->view->winh);
 	if (day_info->month_panels == (Widget *) nullptr)
 		(void)init_dayview(c);
@@ -1827,8 +1828,6 @@ cleanup_after_dayview(Calendar *c)
 	invalidate_cache(c);
 
 	XtUnmanageChild(d->panel_form);
-
-	XmToggleButtonGadgetSetState(c->day_scope, False, False);
 
 	/* make canvas attach to form, and ignore its XmNleftPosition */
 /* DITTO ABOVE: THIS ISN'T NEEDED TILL WE ACTUALLY DO RESIZE THE

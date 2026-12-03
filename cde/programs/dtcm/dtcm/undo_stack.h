@@ -30,4 +30,8 @@ void dtcm_undo_push_reschedule(time_t old_start, time_t old_end,
                                int show_time, const char *summary);
 int dtcm_undo_pop(DtcmUndoEntry *out);
 
+/* Called after every push, pop or clear (e.g. to update an Undo button);
+ * NULL removes it. */
+void dtcm_undo_set_change_notify(void (*fn)(void));
+
 #endif /* DTCM_UNDO_STACK_H */

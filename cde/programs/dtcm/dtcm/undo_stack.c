@@ -13,6 +13,20 @@
 static DtcmUndoEntry g_ring[DTCM_UNDO_MAX];
 static int g_head = 0;  /* next write slot */
 static int g_count = 0; /* valid entries in ring [0..DTCM_UNDO_MAX] */
+static void (*g_notify)(void) = NULL;
+
+void
+dtcm_undo_set_change_notify(void (*fn)(void))
+{
+    g_notify = fn;
+}
+
+static void
+notify_changed(void)
+{
+    if (g_notify)
+        g_notify();
+}
 
 void
 dtcm_undo_clear(void)
@@ -20,6 +34,7 @@ dtcm_undo_clear(void)
     g_head = 0;
     g_count = 0;
     memset(g_ring, 0, sizeof(g_ring));
+    notify_changed();
 }
 
 int
@@ -41,6 +56,7 @@ push_entry(const DtcmUndoEntry *e)
     g_head = (g_head + 1) % DTCM_UNDO_MAX;
     if (g_count < DTCM_UNDO_MAX)
         g_count++;
+    notify_changed();
 }
 
 void
@@ -84,5 +100,6 @@ dtcm_undo_pop(DtcmUndoEntry *out)
     g_count--;
     if (out)
         *out = g_ring[g_head];
+    notify_changed();
     return 1;
 }

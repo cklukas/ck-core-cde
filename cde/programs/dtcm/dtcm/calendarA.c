@@ -133,6 +133,7 @@ static  char sccsid[] = "@(#)calendarA.c 1.196 95/04/12 Copyr 1991 Sun Microsyst
 #include "inspector_drawer.h"
 #include "ics_csa.h"
 #include "caldav_ui.h"
+#include "toolbar.h"
 #include "server_status.h"
 #include "yearglance.h"
 #include "monthglance.h"
@@ -1124,6 +1125,9 @@ make_view_menu(Calendar *c)
                 XmStringFree(sb_str);
                 XmStringFree(sb_acc);
 
+                /* Show Toolbar, Customize Toolbar... */
+                dtcm_toolbar_add_menu_entries(c, view_menu);
+
                 XmString ovl_str = XmStringCreateLocalized("Overlaid Calendars...");
                 ac = 0;
                 XtSetArg(al[ac], XmNlabelString, ovl_str); ac++;
@@ -1160,6 +1164,32 @@ make_view_menu(Calendar *c)
 	XtSetArg(al[ac], XmNlabelString, gotodate); ac++;
 	go_to = XmCreatePushButtonGadget(view_menu, "goTo", al, ac);
         XtAddCallback(go_to, XmNactivateCallback, goto_cb, nullptr);
+
+        /* Step through time without the toolbar (Page Up, Home, Page Down
+         * in the calendar view). */
+        {
+                static const struct {
+                        const char *name; int set, msg; const char *text;
+                        const char *acc; XtCallbackProc proc;
+                } go[] = {
+                        { "goPrevious", 3, 7, "Previous", "Page Up", prev_button },
+                        { "goToday", 1, 88, "Today", "Home", today_button },
+                        { "goNext", 3, 11, "Next", "Page Down", next_button },
+                };
+                for (size_t i = 0; i < XtNumber(go); i++) {
+                        XmString l = XmStringCreateLocalized(
+                                CATGETS(c->DT_catd, go[i].set, go[i].msg, go[i].text));
+                        XmString a = XmStringCreateLocalized((char *)go[i].acc);
+                        ac = 0;
+                        XtSetArg(al[ac], XmNlabelString, l); ac++;
+                        XtSetArg(al[ac], XmNacceleratorText, a); ac++;
+                        Widget mi = XmCreatePushButtonGadget(view_menu,
+                                (char *)go[i].name, al, ac);
+                        XtAddCallback(mi, XmNactivateCallback, go[i].proc, nullptr);
+                        XmStringFree(l);
+                        XmStringFree(a);
+                }
+        }
 
         ac = 0;
         XtSetArg(al[ac], XmNlabelString, tz_str); ac++;
@@ -1812,296 +1842,6 @@ make_menus(Calendar *c)
 }
 
 /*
- * Create the toolbar in the main window
- */
-static void
-new_event_toolbar_cb(Widget w, XtPointer client_data, XtPointer call_data)
-{
-        (void)w; (void)call_data;
-        Calendar *c = (Calendar *)client_data;
-        if (!c) c = calendar;
-        if (!c) return;
-        Tick base = lowerbound(c->view ? c->view->date : now());
-        Tick st = next_nhours(base, 9);
-        dtcm_inspector_open_new(c, st, st + 3600);
-}
-
-static void
-filter_toolbar_cb(Widget w, XtPointer client_data, XtPointer call_data)
-{
-        (void)w; (void)call_data;
-        Calendar *c = (Calendar *)client_data;
-        if (!c) c = calendar;
-        if (!c) return;
-        dtcm_filter_bar_toggle(c, True);
-}
-
-static void
-make_buttons(Calendar *c)
-{
-	XmString	today_str;
-	Arg		al[16];
-	int		ac = 0;
-	Dimension	today_width;
-	Widget		toolform;
-	Props_pu	*pu = (Props_pu *)c->properties_pu;
-	Pixel           fg, bg;
-	Screen          *s;
-
-        today_str = XmStringCreateLocalized(
-			CATGETS(c->DT_catd, 1, 88, "Today"));
-        ac=0;
-	XtSetArg(al[ac], XmNleftAttachment, XmATTACH_FORM); ac++;
-	XtSetArg(al[ac], XmNrightAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNtopAttachment, XmATTACH_WIDGET); ac++;
-        XtSetArg(al[ac], XmNtopWidget, c->menu_bar); ac++;
-	calendar->toolbar = XmCreateFrame(c->form, "toolbar", al, ac);
-
-	s = XtScreen(calendar->toolbar);
-	XtVaGetValues(calendar->toolbar, 
-			XmNforeground, 	&fg, 
-			XmNbackground, 	&bg,
-			nullptr);
-
-	pu->appt_button_xbm = XmGetPixmap(s, "DtCMapt.s.pm", fg, bg);
-	pu->todo_button_xbm = XmGetPixmap(s, "DtCMtdo.s.pm", fg, bg);
-	pu->year_button_xbm = XmGetPixmap(s, "DtCMyr.s.pm", fg, bg);
-	pu->month_button_xbm = XmGetPixmap(s, "DtCMmth.s.pm", fg, bg);
-	pu->week_button_xbm = XmGetPixmap(s, "DtCMwk.s.pm", fg, bg);
-	pu->day_button_xbm = XmGetPixmap(s, "DtCMday.s.pm", fg, bg);
-
-        ac=0;
-	XtSetArg(al[ac], XmNfractionBase, 100); ac++;
-	XtSetArg(al[ac], XmNmarginWidth, 6); ac++;
-	XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
-	toolform = XmCreateForm(c->toolbar, "toolform", al, ac);
-
-	ac=0;
-	XtSetArg(al[ac], XmNlabelString, today_str); ac++;
-        XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNtopOffset, 4); ac++;
-        XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
-        XtSetArg(al[ac], XmNleftAttachment, XmATTACH_POSITION); ac++;
-        XtSetArg(al[ac], XmNleftPosition, 50); ac++;
-        XtSetArg(al[ac], XmNmarginWidth, 10); ac++;
-        XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-	c->today = XmCreatePushButton(toolform, "today", al, ac);
-	XmStringFree(today_str);
-        XtAddCallback(calendar->today, XmNactivateCallback, today_button, nullptr);
-        XtAddCallback(c->today, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_TODAY_BUTTON);
-
-	/*
-	 * Need to centre the today button, as it shrink-wraps its
-	 * label, and will now be out of position.  Unpleasant, but
-	 * necessary because XmForm doesn't provide direct means of centring.
-	 */
-	XtVaGetValues(c->today, XmNwidth, &today_width, nullptr);
-	XtVaSetValues(c->today, XmNleftOffset, (int) today_width/-2, nullptr);
-
-        ac=0;
-        XtSetArg(al[ac], XmNarrowDirection, XmARROW_LEFT); ac++;
-        XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNtopOffset, 4); ac++;
-        XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
-        XtSetArg(al[ac], XmNrightAttachment, XmATTACH_WIDGET); ac++;
-        XtSetArg(al[ac], XmNrightWidget, c->today); ac++;
-        XtSetArg(al[ac], XmNrightOffset, 4); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-        c->previous = XmCreateArrowButtonGadget(toolform, "previous", al, ac);
-        XtAddCallback(c->previous, XmNactivateCallback, prev_button, nullptr);
-        XtAddCallback(c->previous, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_PREV_BUTTON);
-
-        ac=0;
-        XtSetArg(al[ac], XmNarrowDirection, XmARROW_RIGHT); ac++;
-        XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNtopOffset, 4); ac++;
-        XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
-        XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
-        XtSetArg(al[ac], XmNleftWidget, c->today); ac++;
-        XtSetArg(al[ac], XmNleftOffset, 4); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-        c->next = XmCreateArrowButtonGadget(toolform, "next", al, ac);
-        XtAddCallback(c->next, XmNactivateCallback, next_button, nullptr);
-        XtAddCallback(c->next, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_NEXT_BUTTON);
-
-	/* toolbar primary action buttons: + New, Filter, To Do */
-        {
-                XmString new_s = XmStringCreateLocalized("+ New");
-                ac = 0;
-                XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNtopOffset, 4); ac++;
-                XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
-                XtSetArg(al[ac], XmNleftAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNleftOffset, 6); ac++;
-                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
-                XtSetArg(al[ac], XmNlabelString, new_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 12); ac++;
-                XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
-                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-                c->appt_btn = XmCreatePushButton(toolform, "appt", al, ac);
-                XmStringFree(new_s);
-                XtAddCallback(c->appt_btn, XmNactivateCallback, new_event_toolbar_cb, (XtPointer)c);
-                XtAddCallback(c->appt_btn, XmNhelpCallback, help_cb,
-                                (XtPointer) CALENDAR_HELP_APPT_BUTTON);
-                /* Subtle primary blue accent tint on + New */
-                {
-                        XColor bc;
-                        memset(&bc, 0, sizeof(bc));
-                        bc.pixel = bg;
-                        if (XQueryColor(DisplayOfScreen(s), DefaultColormapOfScreen(s), &bc)) {
-                                bc.red   = (unsigned short)(bc.red   * 0.78 + 0x2b2b * 0.22);
-                                bc.green = (unsigned short)(bc.green * 0.78 + 0x6c6c * 0.22);
-                                bc.blue  = (unsigned short)(bc.blue  * 0.78 + 0xb0b0 * 0.22);
-                                bc.flags = DoRed | DoGreen | DoBlue;
-                                if (XAllocColor(DisplayOfScreen(s), DefaultColormapOfScreen(s), &bc))
-                                        XtVaSetValues(c->appt_btn, XmNbackground, bc.pixel, nullptr);
-                        }
-                }
-        }
-
-        {
-                XmString flt_s = XmStringCreateLocalized("Filter");
-                ac = 0;
-                XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNtopOffset, 4); ac++;
-                XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
-                XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
-                XtSetArg(al[ac], XmNleftWidget, c->appt_btn); ac++;
-                XtSetArg(al[ac], XmNleftOffset, 8); ac++;
-                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
-                XtSetArg(al[ac], XmNlabelString, flt_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 10); ac++;
-                XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
-                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-                Widget flt_btn = XmCreatePushButton(toolform, "filterBtn", al, ac);
-                XmStringFree(flt_s);
-                XtAddCallback(flt_btn, XmNactivateCallback, filter_toolbar_cb, (XtPointer)c);
-
-                XmString todo_s = XmStringCreateLocalized("Tasks");
-                ac = 0;
-                XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNtopOffset, 4); ac++;
-                XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
-                XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
-                XtSetArg(al[ac], XmNleftWidget, flt_btn); ac++;
-                XtSetArg(al[ac], XmNleftOffset, 8); ac++;
-                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
-                XtSetArg(al[ac], XmNlabelString, todo_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 10); ac++;
-                XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
-                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-                c->todo_btn = XmCreatePushButton(toolform, "todo", al, ac);
-                XmStringFree(todo_s);
-                XtAddCallback(c->todo_btn, XmNactivateCallback, appt_cb, (XtPointer) 2);
-                XtAddCallback(c->todo_btn, XmNhelpCallback, help_cb,
-                                (XtPointer) CALENDAR_HELP_TODO_BUTTON);
-        }
-
-	ac=0;
-        XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNtopOffset, 4); ac++;
-        XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
-        XtSetArg(al[ac], XmNrightAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNrightOffset, 6); ac++;
-        XtSetArg(al[ac], XmNorientation, XmHORIZONTAL); ac++;
-        XtSetArg(al[ac], XmNpacking, XmPACK_TIGHT); ac++;
-        XtSetArg(al[ac], XmNspacing, 4); ac++;
-	c->radio = XmCreateRadioBox(toolform, "radio", al, ac);
-
-	/* Labeled segmented view switcher: Day | Week | Month | Year | Agenda */
-        {
-                XmString day_s = XmStringCreateLocalized("Day");
-                ac = 0;
-                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
-                XtSetArg(al[ac], XmNlabelString, day_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
-                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
-                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-                c->day_scope = XmCreateToggleButtonGadget(c->radio, "day", al, ac);
-                XmStringFree(day_s);
-                XtAddCallback(c->day_scope, XmNvalueChangedCallback, day_button, nullptr);
-                XtAddCallback(c->day_scope, XmNhelpCallback, help_cb,
-                                (XtPointer) CALENDAR_HELP_DAY_BUTTON);
-
-                XmString wk_s = XmStringCreateLocalized("Week");
-                ac = 0;
-                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
-                XtSetArg(al[ac], XmNlabelString, wk_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
-                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
-                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-                c->week_scope = XmCreateToggleButtonGadget(c->radio, "week", al, ac);
-                XmStringFree(wk_s);
-                XtAddCallback(c->week_scope, XmNvalueChangedCallback, week_button, nullptr);
-                XtAddCallback(c->week_scope, XmNhelpCallback, help_cb,
-                                (XtPointer) CALENDAR_HELP_WEEK_BUTTON);
-
-                XmString mo_s = XmStringCreateLocalized("Month");
-                ac = 0;
-                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
-                XtSetArg(al[ac], XmNlabelString, mo_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
-                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
-                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-                c->month_scope = XmCreateToggleButtonGadget(c->radio, "month", al, ac);
-                XmStringFree(mo_s);
-                XtAddCallback(c->month_scope, XmNvalueChangedCallback, month_button, nullptr);
-                XtAddCallback(c->month_scope, XmNhelpCallback, help_cb,
-                                (XtPointer) CALENDAR_HELP_MONTH_BUTTON);
-
-                XmString yr_s = XmStringCreateLocalized("Year");
-                ac = 0;
-                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
-                XtSetArg(al[ac], XmNlabelString, yr_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
-                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
-                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-                c->year_scope = XmCreateToggleButtonGadget(c->radio, "year", al, ac);
-                XmStringFree(yr_s);
-                XtAddCallback(c->year_scope, XmNvalueChangedCallback, year_button, nullptr);
-                XtAddCallback(c->year_scope, XmNhelpCallback, help_cb,
-                                (XtPointer) CALENDAR_HELP_YEAR_BUTTON);
-
-                XmString ag_s = XmStringCreateLocalized("Agenda");
-                ac = 0;
-                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
-                XtSetArg(al[ac], XmNlabelString, ag_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
-                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
-                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-                c->agenda_scope = XmCreateToggleButtonGadget(c->radio, "agenda", al, ac);
-                XmStringFree(ag_s);
-                XtAddCallback(c->agenda_scope, XmNvalueChangedCallback, agenda_button, nullptr);
-        }
-
-	ManageChildren(c->radio);
-	ManageChildren(toolform);
-	XtManageChild(toolform);
-
-}
-
-/*
  * Ask the server for the list of reminders
  */
 static CSA_return_code
@@ -2174,22 +1914,6 @@ reset_timer(Calendar *c) {
 	}
 
 	return stat;
-}
-
-void
-center_today_button(Calendar *c)
-{
-	char buf[BUFSIZ];
-	XmString today_buf;
-	Dimension width;
-
-	/*
-	 * Need to re-centre the today button, as it shrink-wraps its
-	 * label, and will now be out of position.  Unpleasant, but
-	 * necessary because XmForm doesn't provide direct means of centring.
-	 */
-	XtVaGetValues(c->today, XmNwidth, &width, nullptr);
-	XtVaSetValues(c->today, XmNleftOffset, (int) width/-2, nullptr);
 }
 
 void
@@ -2710,6 +2434,8 @@ dtcm_update_access_badge(Calendar *c)
         else if (g_badge_readonly)
                 dtcm_set_status_badge(c, "");
         g_badge_readonly = ro;
+        /* New Appointment, Quick Add and Delete follow write access. */
+        dtcm_toolbar_update(c);
 }
 
 /*
@@ -2926,6 +2652,14 @@ canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont
         }
         if (ks == XK_Home || (!ctrl && (ks == XK_t || ks == XK_T))) {
                 today_button(c->canvas, nullptr, nullptr);
+                return;
+        }
+        if (ks == XK_Prior || ks == XK_KP_Prior) {
+                prev_button(c->canvas, nullptr, nullptr);
+                return;
+        }
+        if (ks == XK_Next || ks == XK_KP_Next) {
+                next_button(c->canvas, nullptr, nullptr);
                 return;
         }
         if (!ctrl && !(event->xkey.state & Mod1Mask)) {
@@ -3644,7 +3378,7 @@ init_calendar(int argc, char **argv)
 	make_menus(calendar);
 	create_all_pixmaps((Props_pu *)calendar->properties_pu,
 			   calendar->menu_bar);
-	make_buttons(calendar);
+	dtcm_toolbar_create(calendar);
 
 	ac=0;
 	XtSetArg(al[ac], XmNtranslations, 
@@ -3840,7 +3574,6 @@ init_calendar(int argc, char **argv)
 	_DtTurnOffHourGlass(calendar->frame);
 
 	setup_new_day_handler(calendar);
-	center_today_button(calendar);
 	dtcm_ics_publish_state(calendar);
 	dtcm_overlay_sync_minical(calendar);
 
@@ -3850,15 +3583,14 @@ init_calendar(int argc, char **argv)
 	{
 		if (todo_showing((ToDo *)calendar->todo))
 			XtPopdown(((ToDo *)calendar->todo)->frame);
-		XtUnmanageChild(calendar->todo_btn);
 		XtSetSensitive(calendar->todo_edit_menu, False);
 		XtSetSensitive(calendar->todo_view_menu, False);
 	}
 	else {
-		XtManageChild(calendar->todo_btn);
 		XtSetSensitive(calendar->todo_edit_menu, True);
 		XtSetSensitive(calendar->todo_view_menu, True);
 	}
+	dtcm_toolbar_update(calendar);	/* New To Do, To Do List */
 }
 
 static int
@@ -4269,15 +4001,14 @@ switch_it(Calendar *c, char *new_calendar, WindowType win)
 	if (c->general->version < DATAVER2) {
 		if (todo_showing((ToDo *)calendar->todo))
 			XtPopdown(((ToDo *)calendar->todo)->frame);
-		XtUnmanageChild(c->todo_btn);
 		XtSetSensitive(c->todo_edit_menu, False);
 		XtSetSensitive(c->todo_view_menu, False);
 	}
 	else {
-		XtManageChild(c->todo_btn);
 		XtSetSensitive(c->todo_edit_menu, True);
 		XtSetSensitive(c->todo_view_menu, True);
 	}
+	dtcm_toolbar_update(c);	/* New To Do, To Do List */
 
 	if (tb && tb->show_message) {
 		char	buf[128];

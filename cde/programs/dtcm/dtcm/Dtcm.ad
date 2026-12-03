@@ -127,22 +127,15 @@ Dtcm.iconFont:  %|nls-62-#-dt-application-bold-r-normal-sans-*-180-*-*-p-*-*-*:#
 Dtcm.applicationFontFamily:  %|nls-64-#application#|
 
 !------------------------------------
-! Images for toolbar buttons
+! Toolbar (the shared CDE toolbar)
 !------------------------------------
-! Removed for time being until problem with HP and IBM not reading these
-! is fixed
-! Dtcm*XmForm.appt.labelType: pixmap
-! Dtcm*XmForm.todo.labelType: pixmap
-! Dtcm*XmForm.day.labelType: pixmap
-! Dtcm*XmForm.month.labelType: pixmap
-! Dtcm*XmForm.week.labelType: pixmap
-! Dtcm*XmForm.year.labelType: pixmap
-! Dtcm*XmForm.appt.labelPixmap: %|nls-54-#...C/DtCMapt.m.pm#|
-! Dtcm*XmForm.todo.labelPixmap: %|nls-55-#...C/DtCMtdo.m.pm#|
-! Dtcm*XmForm.day.labelPixmap: %|nls-56-#...C/DtCMday.m.pm#|
-! Dtcm*XmForm.week.labelPixmap: %|nls-57-#...C/DtCMwk.m.pm#|
-! Dtcm*XmForm.month.labelPixmap: %|nls-58-#...C/DtCMmth.m.pm#|
-! Dtcm*XmForm.year.labelPixmap: %|nls-59-#...C/DtCMyr.m.pm#|
+! The buttons, labels and visibility are per-user settings kept in
+! ~/.dt/toolbars/dtcm.conf (View > Show Toolbar, right-click >
+! Customize Toolbar...).  These resources set the defaults, e.g.:
+! Dtcm.toolbar.main.defaultItems: newAppointment, newTodo, separator, goPrevious, goToday, goNext, space, viewDay, viewWeek, viewMonth, viewYear, viewAgenda, space, find, print
+! Dtcm.toolbar.main.showToolbar: True
+! Dtcm.toolbar.main.showLabels: False
+! Dtcm.toolbar.main.iconSize: 24
 !
 ! The followings are added by IBM
 Dtcm.frame.outerPane.innerPane.upperForm.text_field_form.dataText.columns: %|nls-90-#IBM#|

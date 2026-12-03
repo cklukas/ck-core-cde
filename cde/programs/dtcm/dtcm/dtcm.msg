@@ -969,3 +969,63 @@ $ "-NEW"
 3 OK
 $ "-NEW"
 4 "Calendar : Appointment Editor - Warning"
+
+$set 3
+$ *****************************************************************************
+$ **
+$ ** Message set for the main-window toolbar (toolbar.c)
+$ **
+$ *****************************************************************************
+$ Odd numbers are button labels (short, Title Case), even numbers the
+$ tooltips of the button before them.  100 names the toolbar in the title
+$ of the Customize Toolbar dialog, 101-106 are the headings of its list of
+$ available buttons.  Keep key names in parentheses as they are.
+1	"New Appointment"
+2	"Create an appointment on the selected day"
+3	"New To Do"
+4	"Create a to-do item (Ctrl+T)"
+5	"Quick Add"
+6	"Type an appointment in one line, for example: Lunch tomorrow 12:00-13:00 (Ctrl+N)"
+7	"Previous"
+8	"Show the previous day, week, month or year (Page Up)"
+9	"Today"
+10	"Go to today (Home)"
+11	"Next"
+12	"Show the next day, week, month or year (Page Down)"
+13	"Go to Date"
+14	"Type a date to show"
+15	"Day"
+16	"Show one day (Ctrl+D)"
+17	"Week"
+18	"Show one week (Ctrl+W)"
+19	"Month"
+20	"Show one month (Ctrl+M)"
+21	"Year"
+22	"Show the whole year (Ctrl+Y)"
+23	"Agenda"
+24	"Show upcoming appointments as a list (A)"
+25	"Appointment List"
+26	"List the appointments of the current view"
+27	"To Do List"
+28	"List your to-do items"
+29	"Find"
+30	"Find appointments by text"
+31	"Filter"
+32	"Filter the view as you type (Ctrl+/)"
+33	"Calendars"
+34	"Show or hide the calendars sidebar (Ctrl+B)"
+35	"Print"
+36	"Print the current view"
+37	"Undo"
+38	"Undo the last change (Ctrl+Z)"
+39	"Delete"
+40	"Delete the selected appointment (Del)"
+41	"Time Zone"
+42	"Show the calendar in another time zone"
+100	"Calendar"
+101	"New"
+102	"Go"
+103	"View"
+104	"Lists and Search"
+105	"Edit"
+106	"Other"
