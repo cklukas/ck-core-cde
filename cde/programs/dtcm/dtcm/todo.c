@@ -2380,7 +2380,8 @@ set_todo_title(ToDo *t, char *name) {
 	char		buf[MAXNAMELEN];
 
 	if (t->frame) {
-		sprintf(buf, "%s - %s", CATGETS(c->DT_catd, 1, 591, "Calendar : To Do Editor"), name);
+		dtcm_format_title(c, CATGETS(c->DT_catd, 1, 591,
+			"Calendar : To Do Editor"), name, buf, sizeof(buf));
 		XtVaSetValues(t->frame, XmNtitle, buf,
 			nullptr);
 	}

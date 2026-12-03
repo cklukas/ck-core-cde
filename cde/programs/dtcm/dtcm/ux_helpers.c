@@ -7,11 +7,13 @@
  * and drag-to-reschedule.
  */
 
+#include <langinfo.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <wchar.h>
 
 #include "ux_helpers.h"
 
@@ -260,10 +262,13 @@ static DtcmHitBox *g_hitboxes = NULL;
 static int g_hitbox_count = 0;
 static int g_hitbox_cap = 0;
 
+static void dtcm_tiptest_clear(void);
+
 void
 dtcm_hittest_clear(void)
 {
     g_hitbox_count = 0;
+    dtcm_tiptest_clear();
 }
 
 void
@@ -388,4 +393,318 @@ dtcm_clipboard_get(time_t *out_start, time_t *out_end, int *out_show_time, char 
     if (out_summary && sum_len > 0)
         snprintf(out_summary, sum_len, "%s", g_clipboard_appt.summary);
     return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Locale, text fitting, calendar naming and event tooltip helpers     */
+/* ------------------------------------------------------------------ */
+
+int
+dtcm_locale_is_utf8(void)
+{
+    const char *cs = nl_langinfo(CODESET);
+    if (!cs)
+        return 0;
+    return (strcasecmp(cs, "UTF-8") == 0 || strcasecmp(cs, "utf8") == 0) ? 1 : 0;
+}
+
+/* Byte length of the (multibyte) character at s; never 0 for a non-empty
+ * string, so invalid sequences still advance one byte at a time. */
+static size_t
+mb_char_len(const char *s, size_t remain, mbstate_t *st)
+{
+    size_t n = mbrlen(s, remain, st);
+    if (n == (size_t)-1 || n == (size_t)-2 || n == 0) {
+        memset(st, 0, sizeof(*st));
+        return 1;
+    }
+    return n;
+}
+
+int
+dtcm_fit_text_ellipsis(char *buf, size_t cap, int area,
+                       DtcmMeasureFn measure, void *ctx,
+                       const char *ellipsis)
+{
+    if (!buf || cap == 0 || !measure)
+        return 0;
+    size_t len = strlen(buf);
+    if (len == 0)
+        return 0;
+    if (len < cap && measure(buf, (int)len, ctx) <= area)
+        return 0;
+    if (!ellipsis)
+        ellipsis = "...";
+    size_t elen = strlen(ellipsis);
+
+    /* bounds[k] is the byte offset after the first k characters. */
+    size_t *bounds = (size_t *)malloc((len + 1) * sizeof(size_t));
+    char *tmp = (char *)malloc(len + elen + 1);
+    if (!bounds || !tmp) {
+        free(bounds);
+        free(tmp);
+        buf[0] = '\0';
+        return 1;
+    }
+    size_t nb = 0;
+    mbstate_t st;
+    memset(&st, 0, sizeof(st));
+    bounds[nb++] = 0;
+    for (size_t off = 0; off < len;) {
+        off += mb_char_len(buf + off, len - off, &st);
+        if (off > len)
+            off = len;
+        bounds[nb++] = off;
+    }
+
+    /* Largest k (fewer than all characters) whose prefix plus the ellipsis
+     * fits both the pixel area and the buffer. Widths grow monotonically
+     * with the prefix, so a binary search over the boundaries suffices. */
+    long lo = 0, hi = (long)nb - 2, best = -1;
+    while (lo <= hi) {
+        long mid = (lo + hi) / 2;
+        size_t pl = bounds[mid];
+        int fits = 0;
+        if (pl + elen + 1 <= cap) {
+            memcpy(tmp, buf, pl);
+            memcpy(tmp + pl, ellipsis, elen);
+            tmp[pl + elen] = '\0';
+            fits = measure(tmp, (int)(pl + elen), ctx) <= area;
+        }
+        if (fits) {
+            best = mid;
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+
+    if (best < 0) {
+        /* Not even the ellipsis fits: show nothing rather than a torn glyph. */
+        buf[0] = '\0';
+    } else {
+        size_t pl = bounds[best];
+        /* Do not leave a dangling blank or separator in front of the
+         * ellipsis, including a free-standing dash ("Team - ..."). */
+        for (;;) {
+            while (pl > 0 && (buf[pl - 1] == ' ' || buf[pl - 1] == '\t' ||
+                              buf[pl - 1] == ',' || buf[pl - 1] == ';' ||
+                              buf[pl - 1] == ':'))
+                pl--;
+            size_t dl = 0;
+            if (pl >= 1 && buf[pl - 1] == '-')
+                dl = 1;
+            else if (pl >= 3 && (unsigned char)buf[pl - 3] == 0xe2 &&
+                     (unsigned char)buf[pl - 2] == 0x80 &&
+                     ((unsigned char)buf[pl - 1] == 0x93 ||
+                      (unsigned char)buf[pl - 1] == 0x94))
+                dl = 3;                       /* U+2013 / U+2014 */
+            if (dl && pl > dl && buf[pl - dl - 1] == ' ')
+                pl -= dl;
+            else
+                break;
+        }
+        memcpy(buf + pl, ellipsis, elen);
+        buf[pl + elen] = '\0';
+    }
+    free(bounds);
+    free(tmp);
+    return 1;
+}
+
+/* Split "user@host[.domain]" into the user and the first host label. */
+static void
+split_target(const char *target, char *user, size_t ulen, char *host, size_t hlen)
+{
+    user[0] = '\0';
+    host[0] = '\0';
+    if (!target)
+        return;
+    const char *at = strchr(target, '@');
+    size_t un = at ? (size_t)(at - target) : strlen(target);
+    if (un >= ulen)
+        un = ulen - 1;
+    memcpy(user, target, un);
+    user[un] = '\0';
+    if (at) {
+        const char *h = at + 1;
+        size_t hn = strcspn(h, ".");
+        if (hn >= hlen)
+            hn = hlen - 1;
+        memcpy(host, h, hn);
+        host[hn] = '\0';
+    }
+}
+
+int
+dtcm_calendar_is_own(const char *target, const char *own_target)
+{
+    char u1[256], h1[256], u2[256], h2[256];
+    if (!target || !own_target)
+        return 0;
+    split_target(target, u1, sizeof(u1), h1, sizeof(h1));
+    split_target(own_target, u2, sizeof(u2), h2, sizeof(h2));
+    if (strcmp(u1, u2) != 0)
+        return 0;
+    /* A target without a host names the local host. */
+    if (h1[0] == '\0' || h2[0] == '\0')
+        return 1;
+    return strcasecmp(h1, h2) == 0;
+}
+
+void
+dtcm_calendar_display_name(const char *target, const char *own_target,
+                           char *out, size_t cap)
+{
+    char u1[256], h1[256], u2[256], h2[256];
+    if (!out || cap == 0)
+        return;
+    out[0] = '\0';
+    if (!target || !target[0])
+        return;
+    split_target(target, u1, sizeof(u1), h1, sizeof(h1));
+    split_target(own_target ? own_target : "", u2, sizeof(u2), h2, sizeof(h2));
+    if (h1[0] == '\0' || (h2[0] != '\0' && strcasecmp(h1, h2) == 0))
+        snprintf(out, cap, "%s", u1);        /* same machine: the user is enough */
+    else
+        snprintf(out, cap, "%s", target);    /* other machine: stay unambiguous */
+}
+
+void
+dtcm_calendar_title(const char *base, const char *target, const char *own_target,
+                    const char *sep, char *out, size_t cap)
+{
+    if (!out || cap == 0)
+        return;
+    if (!base)
+        base = "";
+    if (!target || !target[0] || !own_target ||
+        dtcm_calendar_is_own(target, own_target)) {
+        snprintf(out, cap, "%s", base);
+        return;
+    }
+    char name[512];
+    dtcm_calendar_display_name(target, own_target, name, sizeof(name));
+    snprintf(out, cap, "%s%s%s", base, sep ? sep : " - ", name);
+}
+
+static void
+fmt_clock(char *out, size_t cap, const struct tm *tm, int hour12)
+{
+    if (hour12) {
+        int h = tm->tm_hour % 12;
+        if (h == 0)
+            h = 12;
+        snprintf(out, cap, "%d:%02d %s", h, tm->tm_min, tm->tm_hour < 12 ? "AM" : "PM");
+    } else {
+        snprintf(out, cap, "%02d:%02d", tm->tm_hour, tm->tm_min);
+    }
+}
+
+void
+dtcm_format_event_tip(char *out, size_t cap, time_t start, time_t end,
+                      int show_time, int hour12, const char *range_sep,
+                      const char *summary, const char *location,
+                      const char *source)
+{
+    if (!out || cap == 0)
+        return;
+    out[0] = '\0';
+    char title[512];
+    size_t ti = 0;
+    const char *s = (summary && summary[0]) ? summary : "(No title)";
+    /* Only the first line of a multi-line summary is the title. */
+    for (; s[ti] && s[ti] != '\n' && s[ti] != '\r' && ti < sizeof(title) - 1; ti++)
+        title[ti] = s[ti];
+    title[ti] = '\0';
+
+    char when[96];
+    if (!show_time) {
+        snprintf(when, sizeof(when), "All day");
+    } else {
+        struct tm tms, tme;
+        char a[32], b[32];
+        localtime_r(&start, &tms);
+        fmt_clock(a, sizeof(a), &tms, hour12);
+        if (end > start) {
+            localtime_r(&end, &tme);
+            fmt_clock(b, sizeof(b), &tme, hour12);
+            snprintf(when, sizeof(when), "%s%s%s", a, range_sep ? range_sep : " - ", b);
+        } else {
+            snprintf(when, sizeof(when), "%s", a);
+        }
+    }
+
+    int n = snprintf(out, cap, "%s\n%s", title, when);
+    if (n < 0 || (size_t)n >= cap)
+        return;
+    if (location && location[0]) {
+        int m = snprintf(out + n, cap - (size_t)n, "\nLocation: %s", location);
+        if (m < 0 || (size_t)(n + m) >= cap)
+            return;
+        n += m;
+    }
+    if (source && source[0])
+        (void)snprintf(out + n, cap - (size_t)n, "\nCalendar: %s", source);
+}
+
+typedef struct {
+    int x, y, w, h;
+    char *text;
+} DtcmTipBox;
+
+static DtcmTipBox *g_tipboxes = NULL;
+static int g_tip_count = 0;
+static int g_tip_cap = 0;
+static unsigned int g_tip_generation = 0;
+
+static void
+dtcm_tiptest_clear(void)
+{
+    for (int i = 0; i < g_tip_count; i++)
+        free(g_tipboxes[i].text);
+    g_tip_count = 0;
+    g_tip_generation++;
+}
+
+void
+dtcm_tiptest_add(int x, int y, int w, int h, const char *text)
+{
+    if (w <= 0 || h <= 0 || !text || !text[0])
+        return;
+    if (g_tip_count == g_tip_cap) {
+        int ncap = g_tip_cap ? g_tip_cap * 2 : 64;
+        DtcmTipBox *nb = (DtcmTipBox *)realloc(g_tipboxes, (size_t)ncap * sizeof(DtcmTipBox));
+        if (!nb)
+            return;
+        g_tipboxes = nb;
+        g_tip_cap = ncap;
+    }
+    char *copy = strdup(text);
+    if (!copy)
+        return;
+    DtcmTipBox *tb = &g_tipboxes[g_tip_count++];
+    tb->x = x;
+    tb->y = y;
+    tb->w = w;
+    tb->h = h;
+    tb->text = copy;
+}
+
+const char *
+dtcm_tiptest_find(int x, int y, int *out_key)
+{
+    /* The last region added wins, matching dtcm_hittest_find(). */
+    for (int i = g_tip_count - 1; i >= 0; i--) {
+        const DtcmTipBox *tb = &g_tipboxes[i];
+        if (x >= tb->x && x < tb->x + tb->w &&
+            y >= tb->y && y < tb->y + tb->h) {
+            if (out_key)
+                *out_key = (int)(((g_tip_generation & 0xffffu) << 15) | ((unsigned)i & 0x7fffu));
+            return tb->text;
+        }
+    }
+    if (out_key)
+        *out_key = -1;
+    return NULL;
 }

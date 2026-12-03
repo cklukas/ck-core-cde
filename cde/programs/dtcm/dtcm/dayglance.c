@@ -284,20 +284,25 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 
 				start_tick = cache[i].start_time;
 				end_tick = cache[i].end_time;
-				if (lines != nullptr && lines->s != nullptr) { 
-					appt_str = ckalloc(cm_strlen(lines->s)+18);
-					format_line(start_tick, lines->s, 
-						appt_str, end_tick, 
+				/* Width of the no-time band right of the hour labels. */
+				int text_avail = (MOBOX_AREA_WIDTH + 2 + w) - x - 4;
+				size_t appt_cap;
+				if (lines != nullptr && lines->s != nullptr) {
+					appt_cap = cm_strlen(lines->s) + 18;
+					appt_str = ckalloc(appt_cap);
+					format_line(start_tick, lines->s,
+						appt_str, end_tick,
 						cache[i].show_time, disp_t);
 					lines = lines->next;
 				}
 				else {
-					appt_str = ckalloc(15);
-					format_line(start_tick, (char*)nullptr, 
-						appt_str, end_tick, 
+					appt_cap = 15;
+					appt_str = ckalloc(appt_cap);
+					format_line(start_tick, (char*)nullptr,
+						appt_str, end_tick,
 						cache[i].show_time, disp_t);
 				}
-				appt_str[cm_strlen(appt_str)] = '\0';
+				(void)gr_fit_text(appt_str, appt_cap, text_avail, pf2);
 
 /* REVISIT: unclear why we're still distinguishing between gr_text[_rgb]
 				if (c->xcontext->screen_depth >= 8) 
@@ -313,15 +318,25 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 				free(appt_str); appt_str = nullptr;
 				curr_line++;
 				if (curr_line < maxlines && lines != nullptr) {
-				 	appt_str = ckalloc(324);
-					cm_strcpy(appt_str, "    ");
-					while (lines != nullptr) { 
-						if (lines->s != nullptr) 
-							cm_strcat(appt_str, lines->s);
+					appt_cap = 324;
+				 	appt_str = ckalloc(appt_cap);
+					size_t used = (size_t)snprintf(appt_str,
+						appt_cap, "%s", "    ");
+					while (lines != nullptr && used < appt_cap) {
+						if (lines->s != nullptr)
+							used += (size_t)snprintf(
+							    appt_str + used,
+							    appt_cap - used, "%s",
+							    lines->s);
 						lines = lines->next;
-						if (lines != nullptr && lines->s != nullptr)
-							cm_strcat(appt_str, " - ");
+						if (lines != nullptr && lines->s != nullptr &&
+						    used < appt_cap)
+							used += (size_t)snprintf(
+							    appt_str + used,
+							    appt_cap - used, " - ");
 					}
+					(void)gr_fit_text(appt_str, appt_cap,
+						text_avail, pf2);
 					y += pfy;
 
 /* REVISIT: unclear why we're still distinguishing between gr_text[_rgb]
@@ -342,6 +357,10 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 				dtcm_hittest_add(MOBOX_AREA_WIDTH + 3, entry_top,
 					w > 6 ? w - 6 : w, entry_lines * pfy + 4,
 					i, c->view->date);
+				dtcm_add_event_tip(c, MOBOX_AREA_WIDTH + 3, entry_top,
+					w > 6 ? w - 6 : w, entry_lines * pfy + 4,
+					start_tick, end_tick, 0, cache[i].summary,
+					nullptr, nullptr);
 				destroy_lines(headlines); lines=nullptr;
 			}
 		}
@@ -415,9 +434,12 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 					XSetForeground(xc2->display, xc2->gc, xc2->foreground);
 					char olbl[256];
 					snprintf(olbl, sizeof(olbl), "%s (%s)", ovl[oi].summary, ovl[oi].source_name);
-					int mc = gr_nchars(aw - 10, olbl, pf2);
-					if ((int)strlen(olbl) > mc && mc >= 0) olbl[mc] = '\0';
+					(void)gr_fit_text(olbl, sizeof(olbl), aw - 10, pf2);
 					gr_text(xc2, ax + 7, ay + pfy - 1, pf2, olbl, nullptr);
+					dtcm_add_event_tip(c, ax, ay, aw, pfy + 1,
+						(Tick)ovl[oi].start_utc, (Tick)ovl[oi].end_utc,
+						0, ovl[oi].summary, ovl[oi].location,
+						ovl[oi].source_name);
 				}
 				continue;
 			}
@@ -544,21 +566,30 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 			int text_x = blk_x + 7;
 			int text_w = blk_w - 10;
 			if (text_w > 10) {
-				int mc = gr_nchars(text_w, line1, pf2);
-				if ((int)strlen(line1) > mc && mc >= 0) line1[mc] = '\0';
+				(void)gr_fit_text(line1, sizeof(line1), text_w, pf2);
 				gr_text(xc, text_x, top_y + pfy + 1, pf2, line1, &clip_r);
 
 				if (loc_buf[0] && blk_h >= pfy * 2 + 6) {
 					char line2[160];
 					snprintf(line2, sizeof(line2), "@ %s", loc_buf);
-					int mc2 = gr_nchars(text_w, line2, pf2);
-					if ((int)strlen(line2) > mc2 && mc2 >= 0) line2[mc2] = '\0';
+					(void)gr_fit_text(line2, sizeof(line2), text_w, pf2);
 					gr_text(xc, text_x, top_y + pfy * 2 + 2, pf2, line2, &clip_r);
 				}
 			}
 
-			if (idx >= 0)
+			if (idx >= 0) {
 				dtcm_hittest_add(blk_x, top_y, blk_w, blk_h, idx, c->view->date);
+				dtcm_add_event_tip(c, blk_x, top_y, blk_w, blk_h,
+					cache[idx].start_time, cache[idx].end_time,
+					cache[idx].show_time, cache[idx].summary,
+					nullptr, nullptr);
+			} else {
+				int oi = -idx - 1;
+				dtcm_add_event_tip(c, blk_x, top_y, blk_w, blk_h,
+					(Tick)ovl[oi].start_utc, (Tick)ovl[oi].end_utc,
+					1, ovl[oi].summary, ovl[oi].location,
+					ovl[oi].source_name);
+			}
 		}
 		free(blocks);
 	}

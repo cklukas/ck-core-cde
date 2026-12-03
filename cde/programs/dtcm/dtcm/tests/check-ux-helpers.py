@@ -41,8 +41,50 @@ C_TEST = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <locale.h>
+#include <wchar.h>
 #include "ux_helpers.h"
 #include "ics_io.h"
+
+/* 10 px per character (multibyte aware), like a monospace font. */
+static int measure_chars(const char *s, int nbytes, void *ctx)
+{
+    (void)ctx;
+    int n = 0;
+    mbstate_t st;
+    memset(&st, 0, sizeof(st));
+    for (int off = 0; off < nbytes;) {
+        size_t l = mbrlen(s + off, (size_t)(nbytes - off), &st);
+        if (l == (size_t)-1 || l == (size_t)-2 || l == 0) {
+            memset(&st, 0, sizeof(st));
+            l = 1;
+        }
+        off += (int)l;
+        n++;
+    }
+    return n * 10;
+}
+
+/* 10 px per byte: makes a mid-character cut visible as a width win. */
+static int measure_bytes(const char *s, int nbytes, void *ctx)
+{
+    (void)s; (void)ctx;
+    return nbytes * 10;
+}
+
+static int valid_utf8(const char *s)
+{
+    mbstate_t st;
+    memset(&st, 0, sizeof(st));
+    size_t len = strlen(s);
+    for (size_t off = 0; off < len;) {
+        size_t l = mbrlen(s + off, len - off, &st);
+        if (l == (size_t)-1 || l == (size_t)-2 || l == 0)
+            return 0;
+        off += l;
+    }
+    return 1;
+}
 
 int main(void)
 {
@@ -157,6 +199,121 @@ int main(void)
     dtcm_selected_appt_clear();
     assert(!dtcm_selected_appt_is_set());
     printf("ok    selection-and-clipboard\n");
+
+    /* 7. Ellipsis truncation at character boundaries (Month cells, cards) */
+    if (!setlocale(LC_ALL, "C.UTF-8") && !setlocale(LC_ALL, "en_US.UTF-8")) {
+        fprintf(stderr, "no UTF-8 locale available\n");
+        return 1;
+    }
+    assert(dtcm_locale_is_utf8() == 1);
+    const char *ell = "\xe2\x80\xa6";   /* U+2026 */
+    char fb[128];
+
+    snprintf(fb, sizeof(fb), "11:00a Standup");
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 200, measure_chars, NULL, ell) == 0);
+    assert(strcmp(fb, "11:00a Standup") == 0);
+
+    /* The review case: "11:00a Architecture Sync, W" was cut without a hint. */
+    snprintf(fb, sizeof(fb), "11:00a Architecture Sync, Weekly");
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 200, measure_chars, NULL, ell) == 1);
+    assert(strcmp(fb, "11:00a Architecture\xe2\x80\xa6") == 0);   /* 19 chars + ellipsis */
+    assert(measure_chars(fb, (int)strlen(fb), NULL) <= 200);
+
+    /* Separators in front of the ellipsis are dropped. */
+    snprintf(fb, sizeof(fb), "Sync, Weekly");
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 60, measure_chars, NULL, ell) == 1);
+    assert(strcmp(fb, "Sync\xe2\x80\xa6") == 0);
+    snprintf(fb, sizeof(fb), "Team \xe2\x80\x93 Review");             /* en dash */
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 80, measure_chars, NULL, ell) == 1);
+    assert(strcmp(fb, "Team\xe2\x80\xa6") == 0);
+    snprintf(fb, sizeof(fb), "Mon - Fri planning");
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 70, measure_chars, NULL, "...") == 1);
+    assert(strcmp(fb, "Mon...") == 0);
+    snprintf(fb, sizeof(fb), "Follow-up call");                        /* word hyphen stays */
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 80, measure_chars, NULL, ell) == 1);
+    assert(strcmp(fb, "Follow-\xe2\x80\xa6") == 0);
+
+    /* Multibyte titles are cut between characters, never inside one. */
+    snprintf(fb, sizeof(fb), "Gr\xc3\xb6\xc3\x9f" "e \xc3\x9c" "berpr\xc3\xbc" "fung");
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 50, measure_chars, NULL, ell) == 1);
+    assert(strcmp(fb, "Gr\xc3\xb6\xc3\x9f\xe2\x80\xa6") == 0);
+    assert(valid_utf8(fb));
+
+    snprintf(fb, sizeof(fb), "\xc3\xb6\xc3\xb6\xc3\xb6");          /* 3 chars, 6 bytes */
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 50, measure_bytes, NULL, "...") == 1);
+    assert(strcmp(fb, "\xc3\xb6...") == 0);
+    snprintf(fb, sizeof(fb), "\xc3\xb6\xc3\xb6\xc3\xb6");
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 40, measure_bytes, NULL, "...") == 1);
+    assert(strcmp(fb, "...") == 0);                               /* no half "ö" */
+    assert(valid_utf8(fb));
+
+    /* Not even the ellipsis fits: draw nothing. */
+    snprintf(fb, sizeof(fb), "Planning");
+    assert(dtcm_fit_text_ellipsis(fb, sizeof(fb), 5, measure_chars, NULL, ell) == 1);
+    assert(fb[0] == '\0');
+
+    /* The destination buffer bounds the result (ellipsis is 3 bytes). */
+    char small[8];
+    snprintf(small, sizeof(small), "abcdefg");
+    assert(dtcm_fit_text_ellipsis(small, sizeof(small), 65, measure_chars, NULL, ell) == 1);
+    assert(strcmp(small, "abcd\xe2\x80\xa6") == 0);              /* 4 + 3 bytes + NUL */
+    printf("ok    ellipsis-fit\n");
+
+    /* 8. User-facing calendar names and window titles */
+    const char *own = "klukas@lima-cde-ubuntu2604";
+    const char *dash = " \xe2\x80\x93 ";
+    char tb[256];
+    assert(dtcm_calendar_is_own(own, own));
+    assert(dtcm_calendar_is_own("klukas@lima-cde-ubuntu2604.local", own));
+    assert(dtcm_calendar_is_own("klukas", own));
+    assert(!dtcm_calendar_is_own("bob@lima-cde-ubuntu2604", own));
+    assert(!dtcm_calendar_is_own("klukas@server", own));
+    dtcm_calendar_title("Calendar", own, own, dash, tb, sizeof(tb));
+    assert(strcmp(tb, "Calendar") == 0);
+    assert(strchr(tb, '@') == NULL);
+    dtcm_calendar_title("Calendar", "bob@lima-cde-ubuntu2604", own, dash, tb, sizeof(tb));
+    assert(strcmp(tb, "Calendar \xe2\x80\x93 bob") == 0);
+    dtcm_calendar_title("Calendar", "bob@server.example.org", own, dash, tb, sizeof(tb));
+    assert(strcmp(tb, "Calendar \xe2\x80\x93 bob@server.example.org") == 0);
+    dtcm_calendar_title("Calendar : To Do Editor", own, own, dash, tb, sizeof(tb));
+    assert(strcmp(tb, "Calendar : To Do Editor") == 0);
+    dtcm_calendar_display_name(own, own, tb, sizeof(tb));
+    assert(strcmp(tb, "klukas") == 0);
+    printf("ok    calendar-titles\n");
+
+    /* 9. Event tooltip text and tooltip regions */
+    setenv("TZ", "UTC", 1);
+    tzset();
+    struct tm evt = { 0 };
+    evt.tm_year = 126; evt.tm_mon = 11; evt.tm_mday = 3; evt.tm_hour = 11; evt.tm_min = 0;
+    time_t ev_s = timegm(&evt);
+    time_t ev_e = ev_s + 3600;
+    char tip[512];
+    dtcm_format_event_tip(tip, sizeof(tip), ev_s, ev_e, 1, 0, "\xe2\x80\x93",
+                          "Architecture Sync, Weekly", "Room B", NULL);
+    assert(strcmp(tip, "Architecture Sync, Weekly\n11:00\xe2\x80\x93" "12:00\nLocation: Room B") == 0);
+    dtcm_format_event_tip(tip, sizeof(tip), ev_s, ev_e, 1, 1, " - ",
+                          "Review\nsecond line", NULL, "Team");
+    assert(strcmp(tip, "Review\n11:00 AM - 12:00 PM\nCalendar: Team") == 0);
+    dtcm_format_event_tip(tip, sizeof(tip), ev_s, ev_s, 0, 0, " - ", "", NULL, NULL);
+    assert(strcmp(tip, "(No title)\nAll day") == 0);
+    char tiny[12];
+    dtcm_format_event_tip(tiny, sizeof(tiny), ev_s, ev_e, 1, 0, " - ",
+                          "A very long title", "Somewhere", "Src");
+    assert(strlen(tiny) < sizeof(tiny));
+
+    int key1 = 0, key2 = 0;
+    dtcm_hittest_clear();
+    dtcm_tiptest_add(10, 10, 100, 20, "first");
+    dtcm_tiptest_add(50, 15, 100, 20, "second");
+    dtcm_tiptest_add(0, 0, 0, 10, "empty-area");
+    assert(dtcm_tiptest_find(5, 5, &key1) == NULL && key1 == -1);
+    assert(strcmp(dtcm_tiptest_find(20, 12, &key1), "first") == 0);
+    assert(strcmp(dtcm_tiptest_find(60, 20, &key2), "second") == 0);   /* last wins */
+    assert(key1 != key2);
+    dtcm_hittest_clear();                                              /* clears tips too */
+    assert(dtcm_tiptest_find(20, 12, NULL) == NULL);
+    printf("ok    event-tooltips\n");
 
     return 0;
 }

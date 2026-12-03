@@ -75,6 +75,7 @@
 #include "find.h"
 #include "goto.h"
 #include "tempbr.h"
+#include "ics_io.h"
 #include "ux_helpers.h"
 #include "undo_stack.h"
 #include "context_menu.h"
@@ -999,19 +1000,23 @@ week_draw_event_card(Calendar *c, Week *w, int cx, int cy, int cw, int ch,
                 if (time_str && time_str[0] && ch >= fh * 2 + 4) {
                         char tbuf[64];
                         snprintf(tbuf, sizeof(tbuf), "%s", time_str);
-                        int mc = gr_nchars(tw, tbuf, c->fonts->boldfont);
-                        if (mc < (int)strlen(tbuf)) tbuf[mc] = '\0';
+                        (void)gr_fit_text(tbuf, sizeof(tbuf), tw, c->fonts->boldfont);
                         CalDrawString(xc->display, xc->xid, c->fonts->boldfont,
                                       xc->gc, tx, ty, tbuf, (int)strlen(tbuf));
                         ty += fh;
                 }
                 if (summary && summary[0]) {
                         char sbuf[256];
-                        snprintf(sbuf, sizeof(sbuf), "%s", summary);
+                        /* Show the title only; location and category
+                         * encoded in the CSA "what" text go to the tooltip. */
+                        dtcm_ics_decompose_what_ex(summary, sbuf, sizeof(sbuf),
+                                                   nullptr, 0, nullptr, 0,
+                                                   nullptr, 0);
+                        if (!sbuf[0])
+                                snprintf(sbuf, sizeof(sbuf), "%s", summary);
                         for (char *p = sbuf; *p; p++)
                                 if (*p == '\n' || *p == '\r') *p = ' ';
-                        int mc = gr_nchars(tw, sbuf, w->small_font);
-                        if (mc < (int)strlen(sbuf)) sbuf[mc] = '\0';
+                        (void)gr_fit_text(sbuf, sizeof(sbuf), tw, w->small_font);
                         CalDrawString(xc->display, xc->xid, w->small_font,
                                       xc->gc, tx, ty, sbuf, (int)strlen(sbuf));
                 }
@@ -1224,6 +1229,9 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
                                         week_draw_event_card(c, w, px, py, pw, ph, cat, sel, "",
                                                              pc->summary ? pc->summary : "", rect);
                                         dtcm_hittest_add(px, py, pw, ph, i, day_lo);
+                                        dtcm_add_event_tip(c, px, py, pw, ph,
+                                                pc->start_time, pc->end_time,
+                                                0, pc->summary, nullptr, nullptr);
                                 }
                                 allday_drawn++;
                                 continue;
@@ -1283,6 +1291,10 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
                                 week_draw_event_card(c, w, cx, cy, cw, ch, cat, sel, tstr,
                                                      pc->summary ? pc->summary : "", rect);
                                 dtcm_hittest_add(cx, cy, cw, ch, blocks[b].cache_idx, day_lo);
+                                dtcm_add_event_tip(c, cx, cy, cw, ch,
+                                        pc->start_time, pc->end_time,
+                                        pc->show_time, pc->summary,
+                                        nullptr, nullptr);
                         }
                 }
 
@@ -1309,6 +1321,10 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
                                 int ch = max(16, cy2 - cy);
                                 week_draw_event_card(c, w, col_x + 4, cy, w->day_width - 8, ch,
                                                      src->color, False, "", ev->summary, rect);
+                                dtcm_add_event_tip(c, col_x + 4, cy, w->day_width - 8, ch,
+                                        (Tick)ev->start_utc, (Tick)ev->end_utc,
+                                        ev->all_day ? 0 : 1, ev->summary,
+                                        ev->location, src->name);
                         }
                 }
         }
@@ -1432,17 +1448,16 @@ paint_entry(Calendar *c, int x, int y, int maxchars, Paint_cache *cache_entry, X
 	tick = cache_entry->start_time;
  
         if (cache_entry->show_time && !magic_time(tick) && (buf1[0] != '\0')) {
-                maxchars = gr_nchars(w->day_width - 5, buf1,c->fonts->boldfont); 
-                buf1[min(cm_strlen(buf1), maxchars)] = '\0';
+                (void)gr_fit_text(buf1, sizeof(buf1), w->day_width - 7,
+                                  c->fonts->boldfont);
                 gr_text(xc, x, y, c->fonts->boldfont, buf1, rect);
                 nlines++;
 		CalFontExtents(c->fonts->boldfont, &fontextents);
 		y += fontextents.max_logical_extent.height;;
         }
         if (buf2[0] != '\0') {
-                maxchars = gr_nchars(w->day_width - 5, buf2, 
-						c->fonts->viewfont);
-		buf2[min(cm_strlen(buf2), maxchars)] = '\0';
+                (void)gr_fit_text(buf2, sizeof(buf2), w->day_width - 7,
+                                  c->fonts->viewfont);
                 gr_text(xc, x, y, c->fonts->viewfont, buf2, rect);
                 nlines++;
         }
@@ -1500,6 +1515,12 @@ fill_day(Calendar *c, Week *w, int x, int y, int day,
 	                                         w->day_width > 6 ? w->day_width - 6 : w->day_width,
 	                                         (n > 0 ? n : 1) * char_height,
 	                                         i, day);
+	                        dtcm_add_event_tip(c, x, y - char_height,
+	                                         w->day_width > 6 ? w->day_width - 6 : w->day_width,
+	                                         (n > 0 ? n : 1) * char_height,
+	                                         cache[i].start_time, cache[i].end_time,
+	                                         cache[i].show_time, cache[i].summary,
+	                                         nullptr, nullptr);
 	                        y += n * char_height;
 	                        nlines += n;
 	                }

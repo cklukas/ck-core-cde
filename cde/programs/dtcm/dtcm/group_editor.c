@@ -1977,8 +1977,9 @@ set_geditor_title(GEditor *ge, char *name) {
 	Calendar	*c = ge->cal;
 
 	if (ge->frame) {
-		sprintf(buf, "%s - %s", CATGETS(c->DT_catd, 1, 349,
-			"Calendar : Group Appointment Editor"), name);
+		dtcm_format_title(c, CATGETS(c->DT_catd, 1, 349,
+			"Calendar : Group Appointment Editor"), name, buf,
+			sizeof(buf));
 		XtVaSetValues(ge->frame, XmNtitle, buf,
 			nullptr);
 	}

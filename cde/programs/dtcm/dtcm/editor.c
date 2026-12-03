@@ -1873,8 +1873,9 @@ set_editor_title(Editor *e, char *name) {
 	Calendar	*c = e->cal;
 
 	if (e->frame) {
-		sprintf(buf, "%s - %s", CATGETS(c->DT_catd, 1, 279,
-			"Calendar : Appointment Editor"), name);
+		dtcm_format_title(c, CATGETS(c->DT_catd, 1, 279,
+			"Calendar : Appointment Editor"), name, buf,
+			sizeof(buf));
 		XtVaSetValues(e->frame, XmNtitle, buf,
 			nullptr);
 	}

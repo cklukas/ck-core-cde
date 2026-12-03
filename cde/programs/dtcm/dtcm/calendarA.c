@@ -84,6 +84,8 @@ static  char sccsid[] = "@(#)calendarA.c 1.196 95/04/12 Copyr 1991 Sun Microsyst
 #include <Xm/Form.h>
 #include <Xm/Frame.h>
 #include <Xm/LabelG.h>
+#include <Xm/Label.h>
+#include <X11/Shell.h>
 #include <Xm/List.h>
 #include <Xm/PushB.h>
 #include <Xm/PushBG.h>
@@ -2446,6 +2448,28 @@ error_noloc(Calendar *c, char *name)
 }
 
 /*
+ * Main window title: just "Calendar" for the user's own calendar, and
+ * "Calendar - bob" (or "Calendar - bob@otherhost") while browsing someone
+ * else's. The raw user@host target is not shown for the own calendar.
+ */
+static void
+set_main_title(Calendar *c, const char *target)
+{
+	char	buf[MAXNAMELEN];
+
+	/* NL_COMMENT
+
+	   Message 113 : ``Calendar'' is used in the main titlebar
+	   of the tool, followed by the owner when browsing another
+	   user's calendar: Calendar - user.
+	 */
+	dtcm_format_title(c, CATGETS(c->DT_catd, 1, 113, "Calendar"), target,
+			  buf, sizeof(buf));
+	XtVaSetValues(c->frame, XmNtitle, buf, nullptr);
+	dtcm_update_access_badge(c);
+}
+
+/*
  * this routine is used to logon to user's own calendar.
  * If the calendar does not exist, it will create it and logon to it.
  * It then registers callback for updates.
@@ -2553,16 +2577,8 @@ open_user_calendar(Calendar *c, Boolean retry)
 		set_message(c->message_text, CATGETS(c->DT_catd, 1, 186,
 		       "Calendar (dtcm) and rpc.cmsd versions are different."));
 
-	if (!viewother) {
-		/* NL_COMMENT
-
-		   Message 113 : ``Calendar'' is used in the main titlebar 
-		   of the tool: Calendar : user@host.
-		 */
-		sprintf(buf, "%s : %s", CATGETS(c->DT_catd, 1, 113, "Calendar"),
-					c->calname);
-        	XtVaSetValues(c->frame, XmNtitle, buf, nullptr);
-	}
+	if (!viewother)
+		set_main_title(c, c->calname);
 
 	return True;
 }
@@ -2627,9 +2643,7 @@ open_initial_calendar(
 	csa_register_callback(c->cal_handle, flags,
 			update_handler, nullptr, &cb_ext);
 
-	sprintf(buf, "%s : %s", CATGETS(c->DT_catd, 1, 113, "Calendar"),
-					c->view->current_calendar);
-        XtVaSetValues(c->frame, XmNtitle, buf, nullptr);
+	set_main_title(c, c->view->current_calendar);
 
 	return True;
 }
@@ -2665,6 +2679,94 @@ dtcm_set_status_badge(Calendar *c, const char *text)
         XmString s = XmStringCreateLocalized((char *)text);
         XtVaSetValues(c->status_badge, XmNlabelString, s, nullptr);
         XmStringFree(s);
+}
+
+/*
+ * The badge only says something when it matters to the user: it reports
+ * CalDAV sync results (caldav_ui.c) and that a calendar being browsed is
+ * read-only. Transport details stay in Server & Network Status.
+ */
+static Boolean	g_badge_readonly = False;
+
+extern void
+dtcm_update_access_badge(Calendar *c)
+{
+        if (!c || !c->status_badge)
+                return;
+        Boolean ro = False;
+        if (c->view && c->view->current_calendar && c->calname &&
+            !dtcm_calendar_is_own(c->view->current_calendar, c->calname)) {
+                if (c->general && c->general->version < DATAVER4)
+                        ro = (c->user_access & (CSA_X_DT_INSERT_ACCESS |
+                                CSA_OWNER_RIGHTS)) ? False : True;
+                else
+                        ro = (c->user_access & (CSA_INSERT_PUBLIC_ENTRIES |
+                                CSA_INSERT_CONFIDENTIAL_ENTRIES |
+                                CSA_INSERT_PRIVATE_ENTRIES |
+                                CSA_OWNER_RIGHTS)) ? False : True;
+        }
+        if (ro)
+                dtcm_set_status_badge(c, "Read-only");
+        else if (g_badge_readonly)
+                dtcm_set_status_badge(c, "");
+        g_badge_readonly = ro;
+}
+
+/*
+ * Typographic punctuation (en dash, ellipsis) only where the configured
+ * fonts can draw it; the stock ISO 8859-1 font sets fall back to ASCII.
+ */
+static Boolean
+ui_text_is_unicode(void)
+{
+        return (calendar && calendar->fonts &&
+                gr_font_is_unicode(calendar->fonts->viewfont)) ? True : False;
+}
+
+extern const char *
+dtcm_title_sep(void)
+{
+        return ui_text_is_unicode() ? " \xe2\x80\x93 " : " - ";
+}
+
+extern void
+dtcm_calendar_name(Calendar *c, const char *target, char *out, size_t cap)
+{
+        dtcm_calendar_display_name(target, c ? c->calname : nullptr, out, cap);
+}
+
+extern void
+dtcm_format_title(Calendar *c, const char *base, const char *target,
+                  char *out, size_t cap)
+{
+        dtcm_calendar_title(base, target, c ? c->calname : nullptr,
+                            dtcm_title_sep(), out, cap);
+}
+
+extern void
+dtcm_add_event_tip(Calendar *c, int x, int y, int w, int h, Tick start,
+                   Tick end, int show_time, const char *raw_what,
+                   const char *location, const char *source)
+{
+        char sum[512], loc[256], cat[64], tip[1024];
+
+        if (!c || w <= 0 || h <= 0)
+                return;
+        sum[0] = loc[0] = '\0';
+        if (raw_what)
+                dtcm_ics_decompose_what_ex(raw_what, sum, sizeof(sum),
+                                           loc, sizeof(loc), cat, sizeof(cat),
+                                           nullptr, 0);
+        if (location && location[0])
+                snprintf(loc, sizeof(loc), "%s", location);
+        int hour12 = (get_int_prop((Props *)c->properties, CP_DEFAULTDISP)
+                      == HOUR12) ? 1 : 0;
+        int timed = (show_time && !magic_time(start)) ? 1 : 0;
+        dtcm_format_event_tip(tip, sizeof(tip), (time_t)start, (time_t)end,
+                              timed, hour12,
+                              ui_text_is_unicode() ? "\xe2\x80\x93" : " - ",
+                              sum[0] ? sum : raw_what, loc, source);
+        dtcm_tiptest_add(x, y, w, h, tip);
 }
 
 extern void
@@ -2893,6 +2995,177 @@ canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont
         }
 }
 
+/*
+ * Hover tooltips for events drawn on the main canvas (Month, Week and Day
+ * views). Views register the full text of every event they draw with
+ * dtcm_add_event_tip(), so text that had to be shortened with an ellipsis
+ * in a cell or card remains readable. Styled like the sidebar mini-calendar
+ * day tooltips (MonthPanel.c).
+ */
+typedef struct {
+        Widget          shell;
+        Widget          label;
+        XtIntervalId    timer;
+        char            *text;          /* text pending or shown */
+        int             x_root, y_root; /* pointer position for placement */
+        Boolean         shown;
+} CanvasTip;
+
+static CanvasTip g_canvas_tip = { nullptr, nullptr, 0, nullptr, 0, 0, False };
+
+static void
+canvas_tip_hide(void)
+{
+        CanvasTip *t = &g_canvas_tip;
+        if (t->timer) {
+                XtRemoveTimeOut(t->timer);
+                t->timer = 0;
+        }
+        if (t->shown && t->shell)
+                XtPopdown(t->shell);
+        t->shown = False;
+        free(t->text);
+        t->text = nullptr;
+}
+
+static void
+canvas_tip_show_cb(XtPointer client_data, XtIntervalId *id)
+{
+        (void)id;
+        Calendar *c = (Calendar *)client_data;
+        CanvasTip *t = &g_canvas_tip;
+        t->timer = 0;
+        if (!c || !t->text || !c->canvas || !XtIsRealized(c->canvas))
+                return;
+
+        if (!t->shell) {
+                Display *dpy = XtDisplay(c->canvas);
+                Screen *scr = XtScreen(c->canvas);
+                Colormap cmap = DefaultColormapOfScreen(scr);
+                XColor tip_bg;
+                tip_bg.red = 0xffff; tip_bg.green = 0xfb00; tip_bg.blue = 0xe600;
+                tip_bg.flags = DoRed | DoGreen | DoBlue;
+                Pixel bg_px = XAllocColor(dpy, cmap, &tip_bg)
+                              ? tip_bg.pixel : WhitePixelOfScreen(scr);
+                Pixel fg_px = BlackPixelOfScreen(scr);
+
+                t->shell = XtVaCreatePopupShell("eventTooltip",
+                        overrideShellWidgetClass, c->frame,
+                        XmNallowShellResize, True,
+                        XmNsaveUnder, True,
+                        XmNborderWidth, 1,
+                        XmNborderColor, fg_px,
+                        nullptr);
+                t->label = XtVaCreateManagedWidget("eventTooltipLabel",
+                        xmLabelWidgetClass, t->shell,
+                        XmNbackground, bg_px,
+                        XmNforeground, fg_px,
+                        XmNalignment, XmALIGNMENT_BEGINNING,
+                        XmNmarginWidth, 8,
+                        XmNmarginHeight, 6,
+                        nullptr);
+                /*
+                 * Event titles are user text in the locale encoding: draw
+                 * them with the same locale-aware view font set as the
+                 * canvas, not the label default (a single ISO 8859-1 font
+                 * that would show UTF-8 umlauts as mojibake).
+                 */
+                Cal_Font *vf = c->fonts ? c->fonts->viewfont : nullptr;
+                if (vf && vf->cf_type == XmFONT_IS_FONTSET) {
+                        XmFontListEntry fe = XmFontListEntryCreate(
+                                (char *)XmFONTLIST_DEFAULT_TAG,
+                                XmFONT_IS_FONTSET,
+                                (XtPointer)vf->f.cf_fontset);
+                        if (fe) {
+                                XmFontList tfl = XmFontListAppendEntry(
+                                        nullptr, fe);
+                                XmFontListEntryFree(&fe);
+                                if (tfl) {
+                                        XtVaSetValues(t->label,
+                                                XmNfontList, tfl, nullptr);
+                                        /* The label keeps its own copy. */
+                                        XmFontListFree(tfl);
+                                }
+                        }
+                }
+        }
+
+        XmString xs = XmStringCreateLtoR(t->text, XmFONTLIST_DEFAULT_TAG);
+        XtVaSetValues(t->label, XmNlabelString, xs, XmNrecomputeSize, True,
+                      nullptr);
+        XmFontList fl = nullptr;
+        Dimension sw = 0, sh = 0;
+        XtVaGetValues(t->label, XmNfontList, &fl, nullptr);
+        if (fl)
+                XmStringExtent(fl, xs, &sw, &sh);
+        XmStringFree(xs);
+
+        XtRealizeWidget(t->shell);
+        Dimension tw = 0, th = 0;
+        if (sw > 0 && sh > 0) {
+                tw = (Dimension)(sw + 20);
+                th = (Dimension)(sh + 16);
+                XtVaSetValues(t->shell, XmNwidth, tw, XmNheight, th, nullptr);
+        } else {
+                XtVaGetValues(t->shell, XmNwidth, &tw, XmNheight, &th, nullptr);
+        }
+
+        /* Below and right of the pointer, kept on screen. */
+        int off = 16;
+        int rx = t->x_root + off / 2;
+        int ry = t->y_root + off + 4;
+        int scr_w = WidthOfScreen(XtScreen(c->canvas));
+        int scr_h = HeightOfScreen(XtScreen(c->canvas));
+        if (rx + (int)tw > scr_w - 8) rx = scr_w - (int)tw - 8;
+        if (rx < 4) rx = 4;
+        if (ry + (int)th > scr_h - 8) ry = t->y_root - (int)th - off / 2;
+        if (ry < 4) ry = 4;
+        XtVaSetValues(t->shell, XmNx, (Position)rx, XmNy, (Position)ry, nullptr);
+        XtPopup(t->shell, XtGrabNone);
+        t->shown = True;
+}
+
+static void
+canvas_tip_track(Calendar *c, XMotionEvent *ev)
+{
+        CanvasTip *t = &g_canvas_tip;
+        const char *text = dtcm_tiptest_find(ev->x, ev->y, nullptr);
+
+        if (!text) {
+                if (t->text)
+                        canvas_tip_hide();
+                return;
+        }
+        if (t->text && strcmp(t->text, text) == 0) {
+                if (!t->shown) {
+                        /* Still waiting: follow the pointer. */
+                        t->x_root = ev->x_root;
+                        t->y_root = ev->y_root;
+                }
+                return;
+        }
+        canvas_tip_hide();
+        t->text = strdup(text);
+        if (!t->text)
+                return;
+        t->x_root = ev->x_root;
+        t->y_root = ev->y_root;
+        t->timer = XtAppAddTimeOut(XtWidgetToApplicationContext(c->canvas),
+                                   450, canvas_tip_show_cb, (XtPointer)c);
+}
+
+static void
+canvas_tip_dismiss_handler(Widget w, XtPointer client_data, XEvent *event,
+                           Boolean *cont)
+{
+        (void)w; (void)client_data; (void)cont;
+        if (!event)
+                return;
+        if (event->type == LeaveNotify || event->type == ButtonPress ||
+            event->type == KeyPress)
+                canvas_tip_hide();
+}
+
 static void
 canvas_hover_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont)
 {
@@ -2903,8 +3176,15 @@ canvas_hover_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *co
 
         if (!c || !event || event->type != MotionNotify)
                 return;
-        if (event->xmotion.state & (Button1Mask | Button2Mask | Button3Mask))
+        if (event->xmotion.state & (Button1Mask | Button2Mask | Button3Mask)) {
+                canvas_tip_hide();
                 return;
+        }
+        if (c->view->glance == monthGlance || c->view->glance == weekGlance ||
+            c->view->glance == dayGlance)
+                canvas_tip_track(c, &event->xmotion);
+        else
+                canvas_tip_hide();
         if (c->view->glance == dayGlance) {
                 static int day_cursor_mode = 0; /* 0=default, 1=hdiv, 2=vresize */
                 static Cursor div_cursor = None;
@@ -3387,7 +3667,7 @@ init_calendar(int argc, char **argv)
 	XtSetArg(al[ac], XmNmarginHeight, 0); ac++;
 	calendar->status_badge = XmCreateLabelGadget(calendar->form, "statusBadge",
 						     al, ac);
-	dtcm_set_status_badge(calendar, "Local AF_UNIX");
+	dtcm_set_status_badge(calendar, "");
 
 	ac=0;
 	XtSetArg(al[ac], XmNalignment, XmALIGNMENT_BEGINNING); ac++;
@@ -3463,6 +3743,9 @@ init_calendar(int argc, char **argv)
                           canvas_key_handler, (XtPointer)calendar);
         XtAddEventHandler(calendar->canvas, PointerMotionMask, False,
                           canvas_hover_handler, (XtPointer)calendar);
+        XtAddEventHandler(calendar->canvas,
+                          LeaveWindowMask | ButtonPressMask | KeyPressMask,
+                          False, canvas_tip_dismiss_handler, nullptr);
         XtAppAddTimeOut(app, 60000, now_line_timer_cb, (XtPointer)calendar);
 
 	cm_register_drop_site(calendar, calendar->form);
@@ -3529,18 +3812,11 @@ init_calendar(int argc, char **argv)
 				cm_strdup(calendar->calname);
 
 			if (calendar->my_cal_handle) {
-				char	buf[MAXNAMELEN];
-
 				calendar->cal_handle = calendar->my_cal_handle;
 				calendar->user_access = calendar->my_access;
 				calendar->general->version =
 					calendar->my_cal_version;
-				sprintf(buf, "%s : %s", 
-					CATGETS(calendar->DT_catd, 1, 113,
-								"Calendar"),
-					calendar->calname);
-        			XtVaSetValues(calendar->frame, XmNtitle, buf,
-					nullptr);
+				set_main_title(calendar, calendar->calname);
 			}
 			backend_err_msg(calendar->frame, 
 				calendar->view->current_calendar, status,
@@ -3970,10 +4246,8 @@ switch_it(Calendar *c, char *new_calendar, WindowType win)
 	/*
 	 * Set the title bars on all the windows!
 	 */
-	sprintf(buf, "%s : %s", CATGETS(c->DT_catd, 1, 113, "Calendar"),
-				new_calendar);
-	XtVaSetValues(c->frame, XmNtitle, buf, nullptr);
- 
+	set_main_title(c, new_calendar);
+
 	set_editor_title((Editor *)c->editor, new_calendar);
 	add_all_appt((Editor *)c->editor);
 	set_geditor_title((GEditor *)c->geditor, new_calendar);

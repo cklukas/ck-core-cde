@@ -1384,11 +1384,15 @@ static char *build_dtcm_pdf_text(Calendar *c, int report_type, Tick start_date, 
   char sbuf[128] = {0}, ebuf[128] = {0}, hdr[512];
   format_date(start_date, ot, sbuf, 1, 0, 0);
   format_date(end_date, ot, ebuf, 1, 0, 0);
+  char owner[256] = "";
+  dtcm_calendar_name(c, c->view->current_calendar ? c->view->current_calendar
+                                                  : c->calname,
+                     owner, sizeof(owner));
   snprintf(hdr, sizeof(hdr),
            "CDE Calendar (%s)\nCalendar: %s\nRange:    %s  --  %s\n"
            "========================================================================\n\n",
            rlabel,
-           (c->calname && c->calname[0]) ? c->calname : "Default",
+           owner[0] ? owner : "Default",
            sbuf, ebuf);
   cm_buf_append(&out, &len, &cap, hdr);
 
@@ -1561,7 +1565,11 @@ print_report(Calendar *c)
     DtPrintJobOptions jopts;
     DtPrintInitJobOptions(&jopts);
     DtPrintReadWidgetJobOptions(pd->pdb, &jopts);
-    jopts.header_left = (c->calname && c->calname[0]) ? c->calname : "CDE Calendar";
+    char owner_hdr[256] = "";
+    dtcm_calendar_name(c, c->view->current_calendar ? c->view->current_calendar
+                                                    : c->calname,
+                       owner_hdr, sizeof(owner_hdr));
+    jopts.header_left = owner_hdr[0] ? owner_hdr : "CDE Calendar";
     jopts.footer_right = "Page %d of %d";
     jopts.job_title = "CDE Calendar Printout";
 

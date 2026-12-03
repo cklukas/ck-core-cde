@@ -2628,7 +2628,11 @@ x_print_header(void *gInfoP, char *buf, int pageNum, int numPages)
 
   /* Get header/footer strings ready. */
   timeStamp = gInfo->timestamp;
-  userId = c->view->current_calendar;
+  {
+    static char owner[BUFFERSIZE];
+    dtcm_calendar_name(c, c->view->current_calendar, owner, sizeof(owner));
+    userId = owner[0] ? owner : c->view->current_calendar;
+  }
   reportTypeStr = get_report_type_string(gInfo);
 
   if (numPages == 0)

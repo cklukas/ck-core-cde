@@ -373,12 +373,17 @@ paint_day_entries(
 					}
 
 					dtcm_hittest_add(x, y - pfy + 2, w, pfy, i, day);
+					dtcm_add_event_tip(c, x, y - pfy + 2, w, pfy,
+						start_tick, cache[i].end_time,
+						cache[i].show_time, cache[i].summary,
+						nullptr, nullptr);
 
-	                                lines = 
+					size_t buf_cap;
+	                                lines =
 					     text_to_lines(clean_sum[0] ? clean_sum : cache[i].summary, 1);
 	                                if (lines != nullptr) {
-	                                        buf = ckalloc(
-						      cm_strlen(lines->s) + 18);
+						buf_cap = cm_strlen(lines->s) + 18;
+	                                        buf = ckalloc(buf_cap);
 	                                        pad = format_line(start_tick, 
 							    lines->s, buf, 
 							    start_tick, 
@@ -386,7 +391,8 @@ paint_day_entries(
 							    dt);
 	                                }
 	                                else {
-	                                        buf = ckalloc(15);
+						buf_cap = 15;
+	                                        buf = ckalloc(buf_cap);
 	                                        pad = format_line(start_tick, 
 							    (char*)nullptr, buf, 
 							    start_tick, 
@@ -399,20 +405,18 @@ paint_day_entries(
 						pad_width = 
 							compute_pad_width(pf);
 					}
+					/* Leave a small right margin so the
+					 * ellipsis does not touch the grid. */
 					if (pad) {
-	                                	maxchars = gr_nchars(
-								w - pad_width - bar_indent, 
-								buf, pf);
-	                                	if (cm_strlen(buf) > maxchars)
-							buf[maxchars] = '\0';
+						(void)gr_fit_text(buf, buf_cap,
+							w - pad_width - bar_indent - 2,
+							pf);
 	                                	(void)gr_text(xc, x + pad_width + bar_indent,
 							      y, pf, buf, rect);
 					} else {
-	                                	maxchars = gr_nchars(w - bar_indent, buf, 
-								     pf);
-	                                	if (cm_strlen(buf) > maxchars)
-							buf[maxchars] = '\0';
-	                                	(void)gr_text(xc, x + bar_indent, y, pf, 
+						(void)gr_fit_text(buf, buf_cap,
+							w - bar_indent - 2, pf);
+	                                	(void)gr_text(xc, x + bar_indent, y, pf,
 							      buf, rect);
 					}
 	                                free(buf); buf=nullptr;
@@ -456,10 +460,12 @@ paint_day_entries(
 
 		char obuf[256];
 		snprintf(obuf, sizeof(obuf), "%s", ovl[i].summary);
-		maxchars = gr_nchars(w - 6, obuf, pf);
-		if ((int)cm_strlen(obuf) > maxchars && maxchars >= 0)
-			obuf[maxchars] = '\0';
+		(void)gr_fit_text(obuf, sizeof(obuf), w - 8, pf);
 		(void)gr_text(xc, x + 5, y, pf, obuf, rect);
+		dtcm_add_event_tip(c, x, y - pfy + 2, w, pfy,
+			(Tick)ovl[i].start_utc, (Tick)ovl[i].end_utc,
+			ovl[i].all_day ? 0 : 1, ovl[i].summary,
+			ovl[i].location, ovl[i].source_name);
 		y += pfy;
 		nlines++;
 	}
@@ -713,10 +719,24 @@ paint_month(Calendar *c, Tick key, XRectangle *rect)
 				if (rect)
 					XSetClipMask(xc->display, xc->gc, None);
 
-				int mc = gr_nchars(bw - 10, label, c->fonts->viewfont);
-				if ((int)cm_strlen(label) > mc && mc >= 0)
-					label[mc] = '\0';
+				(void)gr_fit_text(label, sizeof(label), bw - 10,
+						  c->fonts->viewfont);
 				(void)gr_text(xc, bx + 7, by + default_height - 1, c->fonts->viewfont, label, rect);
+				if (spans[si].cache_idx >= 0) {
+					Paint_cache *pc = &c->paint_cache[spans[si].cache_idx];
+					dtcm_add_event_tip(c, bx, by, bw, bar_h,
+						pc->start_time, pc->end_time,
+						pc->show_time, pc->summary,
+						nullptr, nullptr);
+				} else {
+					int oi = -spans[si].cache_idx - 1;
+					dtcm_add_event_tip(c, bx, by, bw, bar_h,
+						(Tick)ovl[oi].start_utc,
+						(Tick)ovl[oi].end_utc,
+						ovl[oi].all_day ? 0 : 1,
+						ovl[oi].summary, ovl[oi].location,
+						ovl[oi].source_name);
+				}
 			}
 		}
 	}

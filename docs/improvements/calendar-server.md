@@ -239,8 +239,20 @@ while preserving the classic Motif look and 100% CSA storage compatibility:
   Saturday) and ISO 8601 week numbers (`W01`–`W53`) in Month view; color-coded
   category bars (`Work`, `Personal`, `Important`, `Travel`); hover preview of
   the full appointment summary, location, and category in the bottom status bar;
-  and a right-aligned connection/sync status badge (`Local AF_UNIX` or
-  `CalDAV: synced HH:MM`).
+  and a right-aligned status badge that stays empty unless it has something to
+  report (`CalDAV: synced HH:MM`, or `Read-only` while browsing a calendar you
+  cannot add to).
+- **Readable titles and truncated text**: the main window is titled just
+  *Calendar* for your own calendar and *Calendar - bob* (or `bob@otherhost`
+  for another machine) while browsing someone else's; editor titles, the
+  Options dialog and print headers use the same user-facing name instead of
+  the raw `user@host` target. Event text that does not fit a Month cell,
+  Week/Day card, all-day pill or multi-day bar is shortened at a character
+  boundary (multibyte-safe) and ends in an ellipsis. Hovering any event in
+  Month, Week or Day view shows a tooltip with the full title, time range,
+  location and, for overlaid calendars, the source calendar. U+2026 and
+  U+2013 are used only when the view font set's primary font is ISO 10646;
+  the stock ISO 8859-1 font sets get `...` and `-`, which they can draw.
 - **Navigation & context menu**: mouse-wheel (`Button4`/`Button5`) paging,
   keyboard navigation (`Left`/`Right`/`Up`/`Down`, `Home`/`T` for Today,
   `Enter` and `Ctrl+N` for New Appointment), and a right-click (`Button3`)
@@ -301,8 +313,9 @@ while preserving the classic Motif look and 100% CSA storage compatibility:
   tentative meetings to the primary calendar and deliver a `METHOD:REPLY` via
   either **Send Reply via Mail** (`submit_mail`) or **Save Reply `.ics`...**
   (`itip_ui.c`, `ics_io.c`, `tests/ics-io-test.c`).
-- Pure calendar/category/hit-test helpers (`ux_helpers.c`) are verified under
-  ASan/UBSan by `programs/dtcm/dtcm/tests/check-ux-helpers.py`.
+- Pure calendar/category/hit-test helpers (`ux_helpers.c`), including the
+  ellipsis fitting, calendar title and event tooltip helpers, are verified
+  under ASan/UBSan by `programs/dtcm/dtcm/tests/check-ux-helpers.py`.
 
 ## Limits
 

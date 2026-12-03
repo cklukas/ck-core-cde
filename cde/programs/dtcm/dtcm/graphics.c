@@ -66,6 +66,7 @@ static  char sccsid[] = "@(#)graphics.c 1.23 94/11/29 Copyr 1994 Sun Microsystem
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/time.h>
 #include <rpc/rpc.h>
 #include <sys/resource.h>
@@ -92,6 +93,7 @@ static  char sccsid[] = "@(#)graphics.c 1.23 94/11/29 Copyr 1994 Sun Microsystem
 */
 #include "browser.h"
 #include "blist.h"
+#include "ux_helpers.h"
 /*
 #include "alarm.h"
 #include "dayglance.h"
@@ -293,6 +295,68 @@ gr_nchars(int area, char *str, Cal_Font *font) {
                 else break;
         }
         return(n);
+}
+
+static int
+gr_measure_cb(const char *s, int nbytes, void *ctx)
+{
+	int nop, width = 0;
+	CalTextExtents((Cal_Font *)ctx, (char *)s, nbytes, &nop, &nop,
+		       &width, &nop);
+	return width;
+}
+
+/*
+ * True when text in this font can carry non-Latin-1 punctuation such as
+ * U+2026 or U+2013: the locale is UTF-8 and the font set's primary font is
+ * an ISO 10646 font. With an ISO 8859-1 primary font (the stock
+ * -dt-application-... font sets) XmbDrawString renders such characters as
+ * unrelated glyphs although they still measure plausibly, so callers fall
+ * back to ASCII.
+ */
+extern Boolean
+gr_font_is_unicode(Cal_Font *font)
+{
+	static Cal_Font	*cached_font = nullptr;
+	static Boolean	cached = False;
+
+	if (!font)
+		return False;
+	if (font == cached_font)
+		return cached;
+	cached_font = font;
+	cached = False;
+	if (font->cf_type != XmFONT_IS_FONT && dtcm_locale_is_utf8()) {
+		XFontStruct	**fonts = nullptr;
+		char		**names = nullptr;
+		int		n = XFontsOfFontSet(font->f.cf_fontset, &fonts,
+						    &names);
+		if (n > 0 && names && names[0]) {
+			size_t l = strlen(names[0]);
+			if (l >= 10 &&
+			    strcasecmp(names[0] + l - 10, "iso10646-1") == 0)
+				cached = True;
+		}
+	}
+	return cached;
+}
+
+/* Ellipsis for truncated view text: U+2026 where the font can draw it. */
+static const char *
+gr_ellipsis_for(Cal_Font *font)
+{
+	return gr_font_is_unicode(font) ? "\xe2\x80\xa6" : "...";
+}
+
+extern int
+gr_fit_text(char *buf, size_t cap, int width, Cal_Font *font)
+{
+	if (!buf || !font)
+		return 0;
+	if (width < 0)
+		width = 0;
+	return dtcm_fit_text_ellipsis(buf, cap, width, gr_measure_cb,
+				      (void *)font, gr_ellipsis_for(font));
 }
 
 void

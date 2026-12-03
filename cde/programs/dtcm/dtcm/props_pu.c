@@ -2354,9 +2354,9 @@ p_make_props_pu(Calendar *c) {
 	/*
         **  Create the base frame and form manager
 	*/
-        buf = (char *)ckalloc(cm_strlen(popuplabel)
-			      + cm_strlen(c->calname) + 4);
-        sprintf(buf, "%s - %s", popuplabel, c->calname);
+	/* Options always belong to the user's own calendar, so the title
+	 * does not repeat the user@host target. */
+        buf = cm_strdup(popuplabel);
 
 	p->frame = XtVaCreatePopupShell("frame",
 		xmDialogShellWidgetClass, c->frame,

@@ -348,6 +348,11 @@ extern void		gr_make_rgbcolor(new_XContext*, Colormap, int,
 						   int, int, int, int, int,
 						   int);
 extern int		gr_nchars(int, char*, Cal_Font *);
+/* Shorten text in buf (size cap) to fit width with a trailing ellipsis
+ * at a character boundary; returns 1 if it was shortened. */
+extern int		gr_fit_text(char *buf, size_t cap, int width, Cal_Font *);
+/* UTF-8 locale and an ISO 10646 primary font: U+2026/U+2013 render. */
+extern Boolean		gr_font_is_unicode(Cal_Font *);
 extern void		gr_draw_rgb_box	(new_XContext*, int, int, int,
 						   int, int, int, Colormap);
 extern void		gr_dissolve_box	(new_XContext*, int, int, int,
@@ -393,5 +398,25 @@ extern void 		CalFontExtents	(Cal_Font *,
 						   XFontSetExtents *);
 extern void		today_button(Widget, XtPointer, XtPointer);
 extern void		dtcm_set_status_badge(Calendar *, const char *);
+extern void		dtcm_update_access_badge(Calendar *);
 extern void		dtcm_perform_undo(Calendar *);
+/* " – " in UTF-8 locales, " - " otherwise. */
+extern const char	*dtcm_title_sep(void);
+/* Window title: base for the user's own calendar, "base – bob" when the
+ * window shows someone else's calendar target. */
+extern void		dtcm_format_title(Calendar *, const char *base,
+					  const char *target, char *out,
+					  size_t cap);
+/* User-facing name of a calendar target ("bob" or "bob@otherhost"). */
+extern void		dtcm_calendar_name(Calendar *, const char *target,
+					   char *out, size_t cap);
+/* Register a hover tooltip (full title, time, location) for an event
+ * drawn at x, y, w, h on the main canvas. raw_what is the CSA summary
+ * (location and category are decoded from it unless location is given);
+ * source names an overlaid calendar, or is nullptr. */
+extern void		dtcm_add_event_tip(Calendar *, int x, int y, int w,
+					   int h, Tick start, Tick end,
+					   int show_time, const char *raw_what,
+					   const char *location,
+					   const char *source);
 #endif
