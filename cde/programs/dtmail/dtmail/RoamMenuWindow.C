@@ -418,6 +418,7 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
     _quick_filter = NULL;
     _itip_banner = NULL;
     _header_card = NULL;
+    _focus_timer_id = 0;
     _hdr_subject_lbl = NULL;
     _hdr_from_lbl = NULL;
     _hdr_to_lbl = NULL;
@@ -496,6 +497,10 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
 
 RoamMenuWindow::~RoamMenuWindow() 
 {
+    if (_focus_timer_id != 0) {
+        XtRemoveTimeOut(_focus_timer_id);
+        _focus_timer_id = 0;
+    }
     DtMailEnv	error;
 
     error.clear();
@@ -6629,7 +6634,11 @@ RoamMenuWindow::invokeSync()
 static void
 dtmail_focus_list_timeout_cb(XtPointer ud, XtIntervalId *)
 {
-    Widget lw = (Widget)ud;
+    RoamMenuWindow *rmw = (RoamMenuWindow *)ud;
+    if (!rmw) return;
+    rmw->clearFocusTimerId();
+    MsgScrollingList *list = rmw->list();
+    Widget lw = list ? list->get_scrolling_list() : NULL;
     if (lw && XtIsWidget(lw) && XtIsRealized(lw)) {
         XmProcessTraversal(lw, XmTRAVERSE_CURRENT);
     }
@@ -6642,8 +6651,12 @@ RoamMenuWindow::focusMessageList()
     Widget lw = _list->get_scrolling_list();
     if (lw) {
         XmProcessTraversal(lw, XmTRAVERSE_CURRENT);
-        XtAppAddTimeOut(XtWidgetToApplicationContext(lw), 120,
-                        dtmail_focus_list_timeout_cb, (XtPointer)lw);
+        if (_focus_timer_id != 0) {
+            XtRemoveTimeOut(_focus_timer_id);
+            _focus_timer_id = 0;
+        }
+        _focus_timer_id = XtAppAddTimeOut(XtWidgetToApplicationContext(lw), 120,
+                                          dtmail_focus_list_timeout_cb, (XtPointer)this);
     }
 }
 

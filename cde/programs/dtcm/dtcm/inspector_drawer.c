@@ -30,11 +30,13 @@
 #include "editor.h"
 #include "misc.h"
 #include "monthglance.h"
+#include "overlay_ui.h"
 #include "timeops.h"
 #include "undo_stack.h"
 #include "util.h"
 #include "ux_helpers.h"
 #include "weekglance.h"
+#include "yearglance.h"
 
 static Calendar *g_insp_cal = nullptr;
 static Widget g_insp_form = nullptr;
@@ -349,6 +351,7 @@ insp_save_cb(Widget w, XtPointer cd, XtPointer call_data)
     if (stat == CSA_SUCCESS) {
         invalidate_cache(c);
         insp_repaint_active(c);
+        dtcm_overlay_sync_minical(c);
         insp_set_status("Saved.");
         if (c->message_text)
             set_message(c->message_text, "Event saved.");
@@ -377,6 +380,7 @@ insp_delete_cb(Widget w, XtPointer cd, XtPointer call_data)
         dtcm_selected_appt_clear();
         invalidate_cache(c);
         insp_repaint_active(c);
+        dtcm_overlay_sync_minical(c);
         if (c->message_text)
             set_message(c->message_text, "Event deleted.");
         dtcm_inspector_close(c);
@@ -653,6 +657,8 @@ insp_show_drawer(Calendar *c)
             XmNrightWidget, g_insp_form,
             XmNrightOffset, 2,
             nullptr);
+        dtcm_agenda_set_right_widget(g_insp_form);
+        dtcm_year_set_right_widget(c, g_insp_form);
         g_insp_visible = True;
         insp_repaint_active(c);
     }
@@ -664,7 +670,8 @@ insp_populate_fields(Tick start_t, Tick end_t, const char *summary, Boolean edit
     g_insp_edit_mode = edit_mode;
     g_orig_start = start_t;
     g_orig_end = (end_t > start_t) ? end_t : start_t + 3600;
-    snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", summary ? summary : "");
+    if (summary != g_orig_summary)
+        snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", summary ? summary : "");
 
     char clean_sum[1024];
     DtcmCategory cat = DTCM_CAT_NONE;
@@ -728,6 +735,20 @@ dtcm_inspector_open_event(Calendar *c, int cache_idx)
 }
 
 void
+dtcm_inspector_notify_rescheduled(Calendar *c, Tick old_start,
+                                  Tick new_start, Tick new_end,
+                                  const char *summary)
+{
+    (void)c;
+    if (!g_insp_visible || !g_insp_edit_mode)
+        return;
+    if (g_orig_start == old_start &&
+        strcmp(g_orig_summary, summary ? summary : "") == 0) {
+        insp_populate_fields(new_start, new_end, summary ? summary : "", True);
+    }
+}
+
+void
 dtcm_inspector_close(Calendar *c)
 {
     if (!g_insp_visible || !g_insp_form)
@@ -739,6 +760,8 @@ dtcm_inspector_close(Calendar *c)
             XmNrightOffset, 0,
             nullptr);
     }
+    dtcm_agenda_set_right_widget(nullptr);
+    if (c) dtcm_year_set_right_widget(c, nullptr);
     XtUnmanageChild(g_insp_form);
     g_insp_visible = False;
     if (c) insp_repaint_active(c);

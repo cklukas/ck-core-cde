@@ -120,6 +120,7 @@ static void DayCallback(Widget, XtPointer, XtPointer);
 static void MonthCallback(Widget, XtPointer, XtPointer);
 static void set_header_string(XmMonthPanelWidget);
 static void update_today_highlights(XmMonthPanelWidget);
+static void day_btn_expose_cb(Widget, XtPointer, XEvent *, Boolean *);
 static Boolean clipped(Widget);
 /********    End Static Function Declarations    ********/
 
@@ -402,6 +403,8 @@ Initialize( Widget rw, Widget nw, ArgList args, Cardinal *num_args )
 		btn = XmCreatePushButton((Widget)new_w, buf, wargs, 3);
 		XtAddCallback(btn, XmNactivateCallback, DayCallback,
 			(XtPointer) (intptr_t) (i+1));
+		XtAddEventHandler(btn, ExposureMask, False, day_btn_expose_cb,
+			(XtPointer)new_w);
 	   }
 	   else {
 		btn = XmCreateLabelGadget((Widget) new_w, buf, wargs, 1);
@@ -419,6 +422,65 @@ Initialize( Widget rw, Widget nw, ArgList args, Cardinal *num_args )
 
 	DoLayout(new_w);
 	update_today_highlights(new_w);
+}
+
+static void
+day_btn_expose_cb(Widget btn, XtPointer client_data, XEvent *ev, Boolean *cont)
+{
+	(void)ev;
+	(void)cont;
+	XmMonthPanelWidget mw = (XmMonthPanelWidget)client_data;
+	if (!mw || !btn || !XtIsRealized(btn) || mw->month_panel.busy_days_mask == 0)
+		return;
+
+	int day_idx = -1;
+	for (int i = 0; i < 31; i++) {
+		if (mw->month_panel.days[i] == btn) {
+			day_idx = i;
+			break;
+		}
+	}
+	if (day_idx < 0 || !(mw->month_panel.busy_days_mask & (1u << (day_idx + 1))))
+		return;
+
+	Dimension bw = 0, bh = 0;
+	Pixel bg = 0;
+	XtVaGetValues(btn, XmNwidth, &bw, XmNheight, &bh, XmNbackground, &bg, nullptr);
+	if (bw < 8 || bh < 8)
+		return;
+
+	Display *dpy = XtDisplay(btn);
+	Window win = XtWindow(btn);
+	Colormap cmap = DefaultColormapOfScreen(XtScreen(btn));
+
+	/* Pick high-contrast underline: bright white/sky on dark or crimson bg, cobalt on light bg */
+	XColor bgc;
+	memset(&bgc, 0, sizeof(bgc));
+	bgc.pixel = bg;
+	int luma = 45000;
+	if (XQueryColor(dpy, cmap, &bgc))
+		luma = (int)((bgc.red * 299UL + bgc.green * 587UL + bgc.blue * 114UL) / 1000UL);
+
+	XColor dot_c;
+	memset(&dot_c, 0, sizeof(dot_c));
+	if (luma < 32768) {
+		dot_c.red = 0xffff; dot_c.green = 0xffff; dot_c.blue = 0xffff;
+	} else {
+		dot_c.red = 0x1e1e; dot_c.green = 0x5c5c; dot_c.blue = 0xb0b0;
+	}
+	dot_c.flags = DoRed | DoGreen | DoBlue;
+	Pixel dot_px = XAllocColor(dpy, cmap, &dot_c)
+		? dot_c.pixel : BlackPixelOfScreen(XtScreen(btn));
+
+	XGCValues gcv;
+	gcv.foreground = dot_px;
+	GC gc = XtGetGC(btn, GCForeground, &gcv);
+	int uw = (bw > 16) ? 12 : (bw - 6);
+	if (uw < 4) uw = 4;
+	int ux = ((int)bw - uw) / 2;
+	int uy = (int)bh - 4;
+	XFillRectangle(dpy, win, gc, ux, uy, (unsigned int)uw, 2);
+	XtReleaseGC(btn, gc);
 }
 
 static void
@@ -519,7 +581,6 @@ update_today_highlights(XmMonthPanelWidget mw)
 			if (!btn) continue;
 			Boolean is_today = (is_cur_month && (i + 1) == today_d);
 			Boolean is_sel = (mw->month_panel.selected_day == (i + 1));
-			Boolean is_busy = ((mw->month_panel.busy_days_mask & (1u << (i + 1))) != 0);
 
 			{
 				char dlbl[16];
@@ -589,6 +650,17 @@ XmMonthPanelSetBusyMask(Widget panel, unsigned int busy_mask)
 		return;
 	mw->month_panel.busy_days_mask = busy_mask;
 	update_today_highlights(mw);
+	if (XtIsRealized(panel)) {
+		if (mw->month_panel.active_days && mw->month_panel.days) {
+			for (int i = 0; i < 31; i++) {
+				Widget btn = mw->month_panel.days[i];
+				if (btn && XtIsManaged(btn) && XtIsRealized(btn))
+					XClearArea(XtDisplay(btn), XtWindow(btn), 0, 0, 0, 0, True);
+			}
+		} else {
+			XClearArea(XtDisplay(panel), XtWindow(panel), 0, 0, 0, 0, True);
+		}
+	}
 }
 
 static void
@@ -598,8 +670,10 @@ Redisplay(Widget w, XEvent *ev, Region region)
 
 	XmeRedisplayGadgets( w, ev, region) ;
 
-	/* Draw clean accent busy-day dot/underline indicators on days with events */
-	if (panel->month_panel.busy_days_mask != 0 && XtIsRealized(w)) {
+	/* Draw clean accent busy-day underline indicators on non-active gadget days
+	 * (active XmPushButton days draw their own underlines in day_btn_expose_cb). */
+	if (!panel->month_panel.active_days &&
+	    panel->month_panel.busy_days_mask != 0 && XtIsRealized(w)) {
 		Display *dpy = XtDisplay(w);
 		Window win = XtWindow(w);
 		Colormap cmap = DefaultColormapOfScreen(XtScreen(w));

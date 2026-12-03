@@ -81,6 +81,7 @@
 #include "agenda_ui.h"
 #include "inspector_drawer.h"
 #include "overlay_store.h"
+#include "overlay_ui.h"
 #include <X11/cursorfont.h>
 
 #define XOS_USE_XT_LOCKING
@@ -90,7 +91,7 @@
 #endif
 #include <X11/Xos_r.h>
 
-static int week_xytoclock(Week *w, int x, int y);
+static Tick week_xytoclock(Week *w, int x, int y);
 static int week_xytohour(Week *w, int x, int y);
 static void fill_day(Calendar *, Week *, int, int, int, Paint_cache *, int,
 		     XRectangle *);
@@ -109,7 +110,7 @@ static Boolean print_week (Calendar *c,
 			   Boolean first);
 
 
-#define WEEK_GUTTER_W 64
+#define WEEK_GUTTER_W 74
 #define WEEK_ALLDAY_H 22
 
 #define inchart(w, x, y) \
@@ -1028,8 +1029,14 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
         /* Muted horizontal hour & half-hour gridlines + time gutter labels */
         int num_hrs = w->end_hour - w->begin_hour;
         if (num_hrs < 1) num_hrs = 1;
-        gr_text(xc, w->x + 2, w->y + w->label_height + WEEK_ALLDAY_H - 6,
-                w->small_font, (char *)"All day", rect);
+        {
+                char ad_lbl[16] = "All day";
+                int ad_max = gr_nchars(WEEK_GUTTER_W - 8, ad_lbl, w->small_font);
+                if (ad_max < (int)strlen(ad_lbl))
+                        snprintf(ad_lbl, sizeof(ad_lbl), "All");
+                gr_text(xc, w->x + 2, w->y + w->label_height + WEEK_ALLDAY_H - 6,
+                        w->small_font, ad_lbl, rect);
+        }
         gr_draw_muted_line(xc, w->chart_x, w->y + w->label_height,
                            w->chart_x + w->chart_width, w->y + w->label_height,
                            gr_solid, rect);
@@ -1623,6 +1630,7 @@ week_event(XEvent *event)
         static int drag_cache_idx = -1;
         static int drag_start_x = 0, drag_start_y = 0;
         static int drag_start_min = 0;
+        static int drag_grab_offset_min = 0;
         static Tick drag_source_day = 0;
         static Cursor move_cursor = None;
         static Cursor resize_cursor = None;
@@ -1661,9 +1669,12 @@ week_event(XEvent *event)
                                 } else if (drag_mode == WEEK_DRAG_MOVE) {
                                         Tick tday = week_xytoclock(w, x, y);
                                         int dcol = (tday > 0) ? ((dow(tday) == 0) ? 6 : dow(tday) - 1) : 0;
+                                        int tgt_min = dtcm_snap_minutes(cur_min - drag_grab_offset_min, 15);
+                                        if (tgt_min < w->begin_hour * 60) tgt_min = w->begin_hour * 60;
+                                        if (tgt_min > w->end_hour * 60 - 15) tgt_min = w->end_hour * 60 - 15;
                                         snprintf(msg, sizeof(msg), "Move -> %s %02d:%02d",
                                                  days[dcol == 6 ? 0 : dcol + 1],
-                                                 cur_min / 60, cur_min % 60);
+                                                 tgt_min / 60, tgt_min % 60);
                                 } else {
                                         int s = drag_start_min < cur_min ? drag_start_min : cur_min;
                                         int en = drag_start_min < cur_min ? cur_min : drag_start_min;
@@ -1708,8 +1719,16 @@ week_event(XEvent *event)
                                 dtcm_selected_appt_set(hb1->cache_idx, pc->start_time, pc->end_time,
                                                        pc->show_time, pc->summary);
                                 drag_cache_idx = hb1->cache_idx;
-                                drag_mode = (y >= hb1->y + hb1->h - 7 && hb1->h >= 16)
-                                            ? WEEK_DRAG_RESIZE : WEEK_DRAG_MOVE;
+                                if (!pc->show_time || magic_time(pc->start_time)) {
+                                        drag_grab_offset_min = 0;
+                                        drag_mode = WEEK_DRAG_MOVE;
+                                } else {
+                                        int ev_start_min = hour(pc->start_time) * 60 + minute(pc->start_time);
+                                        drag_grab_offset_min = drag_start_min - ev_start_min;
+                                        if (drag_grab_offset_min < 0) drag_grab_offset_min = 0;
+                                        drag_mode = (y >= hb1->y + hb1->h - 7 && hb1->h >= 16)
+                                                    ? WEEK_DRAG_RESIZE : WEEK_DRAG_MOVE;
+                                }
                         } else if (inchart(w, x, y)) {
                                 drag_mode = WEEK_DRAG_CREATE;
                         }
@@ -1750,18 +1769,37 @@ week_event(XEvent *event)
                         if (drag_active && drag_mode == WEEK_DRAG_MOVE && drag_cache_idx >= 0 &&
                             c->paint_cache && drag_cache_idx < c->paint_cache_size) {
                                 Paint_cache *pc = &c->paint_cache[drag_cache_idx];
-                                Tick dur = (pc->end_time > pc->start_time) ? (pc->end_time - pc->start_time) : 3600;
-                                Tick new_start = drop_base + (Tick)cur_min * 60;
-                                Tick new_end = new_start + dur;
+                                Tick old_start = pc->start_time;
+                                char sum_copy[1024];
+                                snprintf(sum_copy, sizeof(sum_copy), "%s", pc->summary ? pc->summary : "");
+                                Tick new_start, new_end;
+                                if (!pc->show_time || magic_time(pc->start_time)) {
+                                        Tick day_delta = drop_base - lowerbound(pc->start_time);
+                                        new_start = pc->start_time + day_delta;
+                                        new_end = (pc->end_time > pc->start_time)
+                                                  ? (pc->end_time + day_delta) : (new_start + 3600);
+                                } else {
+                                        Tick dur = (pc->end_time > pc->start_time) ? (pc->end_time - pc->start_time) : 3600;
+                                        int tgt_min = dtcm_snap_minutes(cur_min - drag_grab_offset_min, 15);
+                                        if (tgt_min < w->begin_hour * 60) tgt_min = w->begin_hour * 60;
+                                        if (tgt_min > w->end_hour * 60 - 15) tgt_min = w->end_hour * 60 - 15;
+                                        new_start = drop_base + (Tick)tgt_min * 60;
+                                        new_end = new_start + dur;
+                                }
                                 if (reschedule_week_appt_times(c, drag_cache_idx, new_start, new_end)) {
                                         invalidate_cache(c);
                                         paint_weekview(c, nullptr);
+                                        dtcm_inspector_notify_rescheduled(c, old_start, new_start, new_end, sum_copy);
+                                        dtcm_overlay_sync_minical(c);
                                         if (c->message_text)
                                                 set_message(c->message_text, "Appointment moved (Ctrl+Z to undo).");
                                 }
                         } else if (drag_active && drag_mode == WEEK_DRAG_RESIZE && drag_cache_idx >= 0 &&
                                    c->paint_cache && drag_cache_idx < c->paint_cache_size) {
                                 Paint_cache *pc = &c->paint_cache[drag_cache_idx];
+                                Tick old_start = pc->start_time;
+                                char sum_copy[1024];
+                                snprintf(sum_copy, sizeof(sum_copy), "%s", pc->summary ? pc->summary : "");
                                 Tick src_base = lowerbound(pc->start_time);
                                 Tick new_end = src_base + (Tick)cur_min * 60;
                                 if (new_end < pc->start_time + 15 * 60)
@@ -1769,6 +1807,8 @@ week_event(XEvent *event)
                                 if (reschedule_week_appt_times(c, drag_cache_idx, pc->start_time, new_end)) {
                                         invalidate_cache(c);
                                         paint_weekview(c, nullptr);
+                                        dtcm_inspector_notify_rescheduled(c, old_start, old_start, new_end, sum_copy);
+                                        dtcm_overlay_sync_minical(c);
                                         if (c->message_text)
                                                 set_message(c->message_text, "Appointment duration updated (Ctrl+Z to undo).");
                                 }
@@ -1805,7 +1845,7 @@ week_xytohour(Week *w, int x, int y)
         return w->begin_hour + (y - w->chart_y) / w->chart_hour_height;
 }
 
-static int
+static Tick
 week_xytoclock(Week *w, int x, int y)
 {
         int col;
@@ -1814,7 +1854,7 @@ week_xytoclock(Week *w, int x, int y)
         col = (x - w->chart_x) / w->day_width;
         if (col < 0) col = 0;
         if (col > 6) col = 6;
-        return (int)(w->start_date + (Tick)col * daysec);
+        return w->start_date + (Tick)col * daysec;
 }
 
 

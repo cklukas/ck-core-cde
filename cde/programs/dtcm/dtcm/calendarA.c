@@ -796,6 +796,7 @@ prev_button(Widget w, XtPointer client_data, XtPointer cbs)
 		default:
 			break;
 	}
+	dtcm_overlay_sync_minical(c);
 }
 
 void
@@ -877,6 +878,7 @@ next_button(Widget w, XtPointer client_data, XtPointer cbs)
 		default:
 			break;
 	}
+	dtcm_overlay_sync_minical(c);
 }
 
 void
@@ -950,6 +952,7 @@ today_button(Widget w, XtPointer client_data, XtPointer cbs)
 	default:
 		break;
 	}
+	dtcm_overlay_sync_minical(c);
 }
 
 /*
@@ -3519,6 +3522,7 @@ init_calendar(int argc, char **argv)
 	setup_new_day_handler(calendar);
 	center_today_button(calendar);
 	dtcm_ics_publish_state(calendar);
+	dtcm_overlay_sync_minical(calendar);
 
 	/* Twiddle controls for old versions */
 

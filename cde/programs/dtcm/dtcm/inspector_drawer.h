@@ -13,6 +13,9 @@
 
 void dtcm_inspector_open_new(Calendar *c, Tick start_tick, Tick end_tick);
 void dtcm_inspector_open_event(Calendar *c, int cache_idx);
+void dtcm_inspector_notify_rescheduled(Calendar *c, Tick old_start,
+                                       Tick new_start, Tick new_end,
+                                       const char *summary);
 void dtcm_inspector_close(Calendar *c);
 Boolean dtcm_inspector_is_visible(void);
 Widget dtcm_inspector_widget(void);

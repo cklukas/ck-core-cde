@@ -1448,23 +1448,31 @@ day_event(XEvent *event)
                         if (day_drag_mode == DAY_DRAG_RESIZE && day_drag_idx >= 0 &&
                             c->paint_cache && day_drag_idx < c->paint_cache_size) {
                                 Paint_cache *pc = &c->paint_cache[day_drag_idx];
+                                Tick old_start = pc->start_time;
+                                char sum_copy[1024];
+                                snprintf(sum_copy, sizeof(sum_copy), "%s", pc->summary ? pc->summary : "");
                                 Tick new_end = day_base + (Tick)cur_min * 60;
                                 if (new_end < pc->start_time + 15 * 60)
                                         new_end = pc->start_time + 15 * 60;
                                 if (day_update_appt_times(c, day_drag_idx, pc->start_time, new_end)) {
                                         invalidate_cache(c);
                                         paint_dayview(c, True, nullptr, False);
+                                        dtcm_inspector_notify_rescheduled(c, old_start, old_start, new_end, sum_copy);
                                         set_message(c->message_text, "Appointment duration updated (Ctrl+Z to undo).");
                                 }
                         } else if (day_drag_mode == DAY_DRAG_MOVE && day_drag_idx >= 0 &&
                                    c->paint_cache && day_drag_idx < c->paint_cache_size) {
                                 Paint_cache *pc = &c->paint_cache[day_drag_idx];
+                                Tick old_start = pc->start_time;
+                                char sum_copy[1024];
+                                snprintf(sum_copy, sizeof(sum_copy), "%s", pc->summary ? pc->summary : "");
                                 Tick dur = (pc->end_time > pc->start_time) ? (pc->end_time - pc->start_time) : 3600;
                                 Tick new_start = day_base + (Tick)cur_min * 60;
                                 Tick new_end = new_start + dur;
                                 if (day_update_appt_times(c, day_drag_idx, new_start, new_end)) {
                                         invalidate_cache(c);
                                         paint_dayview(c, True, nullptr, False);
+                                        dtcm_inspector_notify_rescheduled(c, old_start, new_start, new_end, sum_copy);
                                         set_message(c->message_text, "Appointment moved (Ctrl+Z to undo).");
                                 }
                         } else if (day_drag_mode == DAY_DRAG_CREATE) {

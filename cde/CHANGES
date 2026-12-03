@@ -1,4 +1,21 @@
 2026-12-03
+- dtcm, dtmail: Hardened the UX redesign implementation (`MonthPanel.c`,
+  `overlay_ui.c`, `agenda_ui.c`, `yearglance.c`, `inspector_drawer.c`,
+  `weekglance.c`, `dayglance.c`, `calendarA.c`, `RoamMenuWindow.C`):
+  - `dtcm` (`MonthPanel.c`, `overlay_ui.c`, `calendarA.c`): Rendered busy-day
+    accent underlines directly on active `XmPushButton` day windows via an
+    `ExposureMask` handler (fixing occlusion by child button windows), enabled
+    `XmNactiveDays` on the persistent sidebar mini-calendar, and added
+    `dtcm_overlay_sync_minical()` to keep month, selected day, and busy
+    underlines synchronized across navigation and CSA edits.
+  - `dtcm` (`inspector_drawer.c`, `agenda_ui.c`, `yearglance.c`,
+    `weekglance.c`, `dayglance.c`): Docked the right-hand Inspector Drawer
+    cleanly beside Agenda and Year views, synced open Inspector fields on
+    Week/Day drag-move/resize (avoiding overlapping `snprintf`), preserved grab
+    offsets and all-day semantics during Week View drag-move, and kept the
+    Week View all-day gutter label clipped inside the time gutter.
+  - `dtmail` (`RoamMenuWindow.h`, `RoamMenuWindow.C`): Tracked and cancelled
+    the deferred `focusMessageList()` timer in `~RoamMenuWindow()`.
 - dtlogin, dtgreet, dtwm-wayland: Fixed pure-Wayland (`--no-xwayland`) login
   greeter resource loading, HiDPI layout, and fullscreen positioning:
   - `dtlogin` (`session.c`): Preprocessed and merged `Xresources` (including

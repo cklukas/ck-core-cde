@@ -341,16 +341,17 @@ ensure_sidebar_widget(Calendar *c)
     /* Compact Mini-Calendar at top of Persistent Left Sidebar */
     {
         Tick dt = (c->view && c->view->date) ? c->view->date : now();
-        Arg mal[12];
+        Arg mal[16];
         int mac = 0;
         XtSetArg(mal[mac], XmNmonth, month(dt)); mac++;
         XtSetArg(mal[mac], XmNyear, year(dt)); mac++;
+        XtSetArg(mal[mac], XmNactiveDays, True); mac++;
         XtSetArg(mal[mac], XmNshowPanelHeader, True); mac++;
         XtSetArg(mal[mac], XmNshowSeparator, True); mac++;
         XtSetArg(mal[mac], XmNtopAttachment, XmATTACH_FORM); mac++;
         XtSetArg(mal[mac], XmNleftAttachment, XmATTACH_FORM); mac++;
         XtSetArg(mal[mac], XmNrightAttachment, XmATTACH_FORM); mac++;
-        XtSetArg(mal[mac], XmNheight, 165); mac++;
+        XtSetArg(mal[mac], XmNheight, 185); mac++;
         g_sidebar_mini_cal = XmCreateMonthPanel(g_sidebar_form, "sidebarMiniCal", mal, mac);
         XtManageChild(g_sidebar_mini_cal);
         XmMonthPanelSetSelectedDay(g_sidebar_mini_cal, dom(dt));
@@ -421,6 +422,81 @@ ensure_sidebar_widget(Calendar *c)
     rebuild_sidebar_items();
 }
 
+void
+dtcm_overlay_sync_minical(Calendar *c)
+{
+    if (!g_sidebar_mini_cal || !c || !c->view)
+        return;
+    Tick dt = c->view->date ? c->view->date : now();
+    int mo = month(dt);
+    int yr = year(dt);
+    int dy = dom(dt);
+
+    int cur_mo = 0, cur_yr = 0;
+    XtVaGetValues(g_sidebar_mini_cal, XmNmonth, &cur_mo, XmNyear, &cur_yr, nullptr);
+    if (cur_mo != mo || cur_yr != yr) {
+        XtVaSetValues(g_sidebar_mini_cal, XmNmonth, mo, XmNyear, yr, nullptr);
+    }
+    XmMonthPanelSetSelectedDay(g_sidebar_mini_cal, dy);
+
+    unsigned int busy_mask = 0;
+    Tick m_start = lowerbound(monthdayyear(mo, 1, yr));
+    int ndays = monthlength(dt);
+    if (ndays < 28 || ndays > 31) ndays = 31;
+    Tick m_end = next_ndays(m_start, ndays) - 1;
+
+    if (c->cal_handle != 0) {
+        CSA_attribute *range_attrs = nullptr;
+        CSA_enum *ops = nullptr;
+        int rcount = 0;
+        CSA_uint32 n_entries = 0;
+        CSA_entry_handle *list = nullptr;
+        setup_range(&range_attrs, &ops, &rcount, m_start, m_end, CSA_TYPE_EVENT,
+                    0, B_FALSE, c->general->version);
+        CSA_return_code stat = csa_list_entries(c->cal_handle, rcount,
+                                                range_attrs, ops,
+                                                &n_entries, &list, nullptr);
+        free_range(&range_attrs, &ops, rcount);
+        if (stat == CSA_SUCCESS && list && n_entries > 0) {
+            Dtcm_appointment *appt = allocate_appt_struct(appt_read,
+                                                          c->general->version,
+                                                          CSA_ENTRY_ATTR_START_DATE_I,
+                                                          nullptr);
+            for (CSA_uint32 i = 0; i < n_entries; i++) {
+                if (query_appt_struct(c->cal_handle, list[i], appt) == CSA_SUCCESS &&
+                    appt->time && appt->time->value &&
+                    appt->time->value->item.date_time_value) {
+                    Tick st = 0;
+                    _csa_iso8601_to_tick(appt->time->value->item.date_time_value, &st);
+                    if (st >= m_start && st <= m_end) {
+                        int d = dom(st);
+                        if (d >= 1 && d <= 31)
+                            busy_mask |= (1u << d);
+                    }
+                }
+            }
+            free_appt_struct(&appt);
+        }
+        if (list) csa_free(list);
+    }
+
+    int novl = dtcm_overlay_count();
+    for (int oi = 0; oi < novl; oi++) {
+        const DtcmOverlaySource *src = dtcm_overlay_get(oi);
+        if (!src || !src->enabled) continue;
+        for (int ei = 0; ei < src->event_count; ei++) {
+            Tick st = (Tick)src->events[ei].start_utc;
+            if (st >= m_start && st <= m_end) {
+                int d = dom(st);
+                if (d >= 1 && d <= 31)
+                    busy_mask |= (1u << d);
+            }
+        }
+    }
+
+    XmMonthPanelSetBusyMask(g_sidebar_mini_cal, busy_mask);
+}
+
 Widget
 dtcm_overlay_sidebar_widget(void)
 {
@@ -452,6 +528,7 @@ dtcm_overlay_sidebar_toggle(Calendar *c, Boolean show)
             nullptr);
         dtcm_agenda_set_left_widget(g_sidebar_form);
         g_sidebar_visible = True;
+        dtcm_overlay_sync_minical(c);
         repaint_active_view(c);
     } else if (!show && g_sidebar_visible) {
         XtVaSetValues(c->canvas,

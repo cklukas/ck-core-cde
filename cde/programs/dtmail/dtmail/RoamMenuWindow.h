@@ -564,6 +564,7 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     void	updateMessageHeaderCard(DtMail::Message *msg);
     void	clearMessageHeaderCard();
     void	focusMessageList();
+    void	clearFocusTimerId() { _focus_timer_id = 0; }
     void	invokeSync();
     void	setupModernInteractions();
     void	dispatchShortcutKey(unsigned long keysym, unsigned int state);
@@ -588,6 +589,7 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     DtMailQuickFilterBar *_quick_filter;
     DtMailItipBanner    *_itip_banner;
     Widget		_header_card;
+    XtIntervalId	_focus_timer_id;
     Widget		_hdr_subject_lbl;
     Widget		_hdr_from_lbl;
     Widget		_hdr_to_lbl;

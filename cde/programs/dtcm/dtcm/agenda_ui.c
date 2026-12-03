@@ -49,6 +49,7 @@ static Boolean g_filter_visible = False;
 static Widget g_agenda_form = nullptr;
 static Widget g_agenda_list = nullptr;
 static Widget g_agenda_left_widget = nullptr;
+static Widget g_agenda_right_widget = nullptr;
 static int g_agenda_days = 30;
 
 typedef struct {
@@ -326,7 +327,8 @@ ensure_agenda_widgets(Calendar *c)
         XmNtopWidget, g_filter_visible ? g_filter_form : c->toolbar,
         XmNleftAttachment, g_agenda_left_widget ? XmATTACH_WIDGET : XmATTACH_FORM,
         XmNleftWidget, g_agenda_left_widget,
-        XmNrightAttachment, XmATTACH_FORM,
+        XmNrightAttachment, g_agenda_right_widget ? XmATTACH_WIDGET : XmATTACH_FORM,
+        XmNrightWidget, g_agenda_right_widget,
         XmNbottomAttachment, XmATTACH_WIDGET,
         XmNbottomWidget, c->message_text,
         XmNmarginWidth, 6,
@@ -542,6 +544,26 @@ dtcm_agenda_set_left_widget(Widget left_w)
             XtVaSetValues(g_agenda_form,
                 XmNleftAttachment, XmATTACH_FORM,
                 XmNleftOffset, 0,
+                nullptr);
+        }
+    }
+}
+
+void
+dtcm_agenda_set_right_widget(Widget right_w)
+{
+    g_agenda_right_widget = right_w;
+    if (g_agenda_form) {
+        if (right_w) {
+            XtVaSetValues(g_agenda_form,
+                XmNrightAttachment, XmATTACH_WIDGET,
+                XmNrightWidget, right_w,
+                XmNrightOffset, 2,
+                nullptr);
+        } else {
+            XtVaSetValues(g_agenda_form,
+                XmNrightAttachment, XmATTACH_FORM,
+                XmNrightOffset, 0,
                 nullptr);
         }
     }

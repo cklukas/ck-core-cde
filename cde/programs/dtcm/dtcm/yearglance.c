@@ -86,6 +86,7 @@ static char sccsid[] = "@(#)yearglance.c 1.37 95/07/27 Copyr 1991 Sun Microsyste
 #include "yearglance.h"
 #include "calendar.h"
 #include "overlay_ui.h"
+#include "inspector_drawer.h"
 #include "help.h"
 
 #define XOS_USE_XT_LOCKING
@@ -232,6 +233,7 @@ paint_year(Calendar *c)
 				XmNleftOffset, 1,
 				nullptr);
 		}
+		dtcm_year_set_right_widget(c, dtcm_inspector_widget());
 	}
 	XtUnmapWidget(c->canvas);
 	XtManageChild(y->label_form);
@@ -517,6 +519,37 @@ year_btn_cb(Widget w, XtPointer client, XtPointer call)
 
 		XtMapWidget(c->canvas);
 		paint_day(c);
+	}
+}
+
+extern void
+dtcm_year_set_right_widget(Calendar *c, Widget right_w)
+{
+	if (!c || !c->view || !c->view->year_info)
+		return;
+	Year *y = (Year *)c->view->year_info;
+	if (!y->form || !y->label_form)
+		return;
+	if (right_w) {
+		XtVaSetValues(y->label_form,
+			XmNrightAttachment, XmATTACH_WIDGET,
+			XmNrightWidget, right_w,
+			XmNrightOffset, 2,
+			nullptr);
+		XtVaSetValues(y->form,
+			XmNrightAttachment, XmATTACH_WIDGET,
+			XmNrightWidget, right_w,
+			XmNrightOffset, 2,
+			nullptr);
+	} else {
+		XtVaSetValues(y->label_form,
+			XmNrightAttachment, XmATTACH_FORM,
+			XmNrightOffset, 0,
+			nullptr);
+		XtVaSetValues(y->form,
+			XmNrightAttachment, XmATTACH_FORM,
+			XmNrightOffset, 0,
+			nullptr);
 	}
 }
 
