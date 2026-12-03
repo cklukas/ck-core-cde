@@ -451,10 +451,10 @@ ensure_sidebar_widget(Calendar *c)
             XmStringFree(s_day);
             XmStringFree(s_ovl);
             XmStringFree(s_btn);
-            Dimension cal_w = (Dimension)(7 * (dw + 12) + 28);
+            Dimension cal_w = (Dimension)(7 * (dw + 12) + 36);
             Dimension need_w = cal_w;
-            if (ow + 36 > need_w) need_w = (Dimension)(ow + 36);
-            if (bw + 56 > need_w) need_w = (Dimension)(bw + 56);
+            if (ow + 56 > need_w) need_w = (Dimension)(ow + 56);
+            if (bw + 68 > need_w) need_w = (Dimension)(bw + 68);
             if (need_w > sidebar_w) sidebar_w = need_w;
             if (sidebar_w > 440) sidebar_w = 440;
             Dimension cal_h = (Dimension)(9 * (dh + 7) + 28);

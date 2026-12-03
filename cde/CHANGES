@@ -1,4 +1,12 @@
 2026-12-03
+- dtcm: Fixed Month View blanking after mapped repaints (`monthglance.c`) and
+  sidebar label padding (`overlay_ui.c`):
+  - Made `prepare_to_paint_monthview()` immediately repaint day headers, grid
+    lines, ISO week numbers, appointments, and day selection whenever the
+    canvas is already viewable (fixing blank Month View after mini-calendar
+    clicks, sash drags, or inspector/filter toggles).
+  - Increased font-metric sidebar width padding in `overlay_ui.c` so
+    `(No overlaid calendars)` never clips at HiDPI.
 - dtcm, libDtWidget: Unified the dynamic calendar date rendering between
   `dtcm`'s minimized desktop icon (`icon.c`) and the Front Panel date control
   (`lib/DtWidget/Control.c`), positioning the compact localized month (`Dec`)
