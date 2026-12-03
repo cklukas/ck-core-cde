@@ -227,43 +227,24 @@ select_weekday(Calendar *c, Boolean select)
 	Week 	*w = (Week *)c->view->week_info;
 	Pixel foreground_pixel;
 
-
+	if (!w || w->day_width <= 4)
+		return;
 	foreground_pixel = xc->hilight_color;
 
-        /* Draw selection feedback on week view */
+        /* Unified 7-column week view: highlight selected column header bar */
         (n = dow(c->view->date)) == 0 ? n = 6 : n--;
+        x = w->chart_x + n * w->day_width;
+        y = w->y + w->label_height;
 
-        if (n < 5) {
-                x = w->x + n * w->day_width + 2;
-                y = w->y + w->label_height + 2;
-        } else {
-                n -= (5 - 3);
-                x = w->x + n * w->day_width + 2;
-                y = w->y + w->day_height + w->label_height + 2;
-        }
- 
         if (select) {
-                if (c->xcontext->screen_depth < 8) {
-                        gr_draw_box(xc, x, y, w->day_width - 2,
-                        w->day_height - w->label_height - 2, nullptr);
-		}
-                else {
-			Colormap cms;
-
-        		XtVaGetValues(c->canvas, XmNcolormap, &cms, nullptr);
-                        gr_draw_rgb_box(xc, x - 2, y - 2, w->day_width,
-                                        w->day_height - w->label_height, STDTTT,
-				 	foreground_pixel, cms);
-		}
-                weekchart_select(c);
+                XSetForeground(xc->display, xc->gc, foreground_pixel);
+                XFillRectangle(xc->display, xc->xid, xc->gc,
+                               x + 1, y, (unsigned int)(w->day_width - 2), 2);
+                XSetForeground(xc->display, xc->gc, xc->foreground);
         } else {
-                gr_draw_box(xc, x - 2, y - 2, w->day_width,
-                       	    w->day_height - w->label_height, nullptr);
-                gr_dissolve_box(xc, x - 1, y - 1, w->day_width - 2,
-				 w->day_height - w->label_height - 2, 2);
-                weekchart_deselect(c);
+                gr_clear_area(xc, x + 1, y, (Dimension)(w->day_width - 2), 2);
+                gr_draw_muted_line(xc, x, y, x + w->day_width, y, gr_solid, nullptr);
         }
- 
 }
 
 /*	selection service for all views.  ref is a client_data

@@ -128,6 +128,7 @@ static  char sccsid[] = "@(#)calendarA.c 1.196 95/04/12 Copyr 1991 Sun Microsyst
 #include "quick_add.h"
 #include "context_menu.h"
 #include "overlay_ui.h"
+#include "inspector_drawer.h"
 #include "ics_csa.h"
 #include "caldav_ui.h"
 #include "server_status.h"
@@ -1804,10 +1805,32 @@ make_menus(Calendar *c)
  * Create the toolbar in the main window
  */
 static void
+new_event_toolbar_cb(Widget w, XtPointer client_data, XtPointer call_data)
+{
+        (void)w; (void)call_data;
+        Calendar *c = (Calendar *)client_data;
+        if (!c) c = calendar;
+        if (!c) return;
+        Tick base = lowerbound(c->view ? c->view->date : now());
+        Tick st = next_nhours(base, 9);
+        dtcm_inspector_open_new(c, st, st + 3600);
+}
+
+static void
+filter_toolbar_cb(Widget w, XtPointer client_data, XtPointer call_data)
+{
+        (void)w; (void)call_data;
+        Calendar *c = (Calendar *)client_data;
+        if (!c) c = calendar;
+        if (!c) return;
+        dtcm_filter_bar_toggle(c, True);
+}
+
+static void
 make_buttons(Calendar *c)
 {
 	XmString	today_str;
-	Arg		al[10];
+	Arg		al[16];
 	int		ac = 0;
 	Dimension	today_width;
 	Widget		toolform;
@@ -1886,155 +1909,165 @@ make_buttons(Calendar *c)
         XtAddCallback(c->next, XmNhelpCallback, help_cb,
 			(XtPointer) CALENDAR_HELP_NEXT_BUTTON);
 
-	/* toolbar "editor" buttons */
-        ac=0;
-        XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNleftAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNlabelType, XmPIXMAP); ac++;
-        XtSetArg(al[ac], XmNlabelPixmap, pu->appt_button_xbm); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-        c->appt_btn = XmCreatePushButtonGadget(toolform, "appt", al, ac);
-	XtAddCallback(c->appt_btn, XmNactivateCallback, appt_cb, (XtPointer) 0);
-        XtAddCallback(c->appt_btn, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_APPT_BUTTON);
+	/* toolbar primary action buttons: + New, Filter, To Do */
+        {
+                XmString new_s = XmStringCreateLocalized("+ New");
+                ac = 0;
+                XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
+                XtSetArg(al[ac], XmNtopOffset, 2); ac++;
+                XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
+                XtSetArg(al[ac], XmNbottomOffset, 2); ac++;
+                XtSetArg(al[ac], XmNleftAttachment, XmATTACH_FORM); ac++;
+                XtSetArg(al[ac], XmNleftOffset, 4); ac++;
+                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
+                XtSetArg(al[ac], XmNlabelString, new_s); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 10); ac++;
+                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
+                c->appt_btn = XmCreatePushButton(toolform, "appt", al, ac);
+                XmStringFree(new_s);
+                XtAddCallback(c->appt_btn, XmNactivateCallback, new_event_toolbar_cb, (XtPointer)c);
+                XtAddCallback(c->appt_btn, XmNhelpCallback, help_cb,
+                                (XtPointer) CALENDAR_HELP_APPT_BUTTON);
+                /* Subtle primary blue accent tint on + New */
+                {
+                        XColor bc;
+                        memset(&bc, 0, sizeof(bc));
+                        bc.pixel = bg;
+                        if (XQueryColor(DisplayOfScreen(s), DefaultColormapOfScreen(s), &bc)) {
+                                bc.red   = (unsigned short)(bc.red   * 0.78 + 0x2b2b * 0.22);
+                                bc.green = (unsigned short)(bc.green * 0.78 + 0x6c6c * 0.22);
+                                bc.blue  = (unsigned short)(bc.blue  * 0.78 + 0xb0b0 * 0.22);
+                                bc.flags = DoRed | DoGreen | DoBlue;
+                                if (XAllocColor(DisplayOfScreen(s), DefaultColormapOfScreen(s), &bc))
+                                        XtVaSetValues(c->appt_btn, XmNbackground, bc.pixel, nullptr);
+                        }
+                }
+        }
 
-        ac=0;
-        XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
-        XtSetArg(al[ac], XmNleftWidget, c->appt_btn); ac++;
-        XtSetArg(al[ac], XmNlabelType, XmPIXMAP); ac++;
-        XtSetArg(al[ac], XmNlabelPixmap, pu->todo_button_xbm); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-        c->todo_btn = XmCreatePushButtonGadget(toolform, "todo", al, ac);
-	XtAddCallback(c->todo_btn, XmNactivateCallback, appt_cb, (XtPointer) 2);
-        XtAddCallback(c->todo_btn, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_TODO_BUTTON);
+        {
+                XmString flt_s = XmStringCreateLocalized("Filter");
+                ac = 0;
+                XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
+                XtSetArg(al[ac], XmNtopOffset, 2); ac++;
+                XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
+                XtSetArg(al[ac], XmNbottomOffset, 2); ac++;
+                XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
+                XtSetArg(al[ac], XmNleftWidget, c->appt_btn); ac++;
+                XtSetArg(al[ac], XmNleftOffset, 6); ac++;
+                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
+                XtSetArg(al[ac], XmNlabelString, flt_s); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
+                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
+                Widget flt_btn = XmCreatePushButton(toolform, "filterBtn", al, ac);
+                XmStringFree(flt_s);
+                XtAddCallback(flt_btn, XmNactivateCallback, filter_toolbar_cb, (XtPointer)c);
+
+                XmString todo_s = XmStringCreateLocalized("Tasks");
+                ac = 0;
+                XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
+                XtSetArg(al[ac], XmNtopOffset, 2); ac++;
+                XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
+                XtSetArg(al[ac], XmNbottomOffset, 2); ac++;
+                XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
+                XtSetArg(al[ac], XmNleftWidget, flt_btn); ac++;
+                XtSetArg(al[ac], XmNleftOffset, 6); ac++;
+                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
+                XtSetArg(al[ac], XmNlabelString, todo_s); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
+                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
+                c->todo_btn = XmCreatePushButton(toolform, "todo", al, ac);
+                XmStringFree(todo_s);
+                XtAddCallback(c->todo_btn, XmNactivateCallback, appt_cb, (XtPointer) 2);
+                XtAddCallback(c->todo_btn, XmNhelpCallback, help_cb,
+                                (XtPointer) CALENDAR_HELP_TODO_BUTTON);
+        }
 
 	ac=0;
         XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNtopOffset, 2); ac++;
         XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNbottomOffset, 2); ac++;
         XtSetArg(al[ac], XmNrightAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNrightOffset, 4); ac++;
         XtSetArg(al[ac], XmNorientation, XmHORIZONTAL); ac++;
         XtSetArg(al[ac], XmNpacking, XmPACK_TIGHT); ac++;
+        XtSetArg(al[ac], XmNspacing, 2); ac++;
 	c->radio = XmCreateRadioBox(toolform, "radio", al, ac);
 
-	/* toolbar "scope navigation" buttons */
-        ac=0;
-        XtSetArg(al[ac], XmNlabelType, XmPIXMAP); ac++;
-        XtSetArg(al[ac], XmNlabelPixmap, pu->day_button_xbm); ac++;
-        XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-        XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-        XtSetArg(al[ac], XmNshadowThickness, 1); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-        c->day_scope = XmCreateToggleButtonGadget(c->radio, "day", al, ac);
-        XtAddCallback(c->day_scope, XmNvalueChangedCallback, day_button, nullptr);
-        XtAddCallback(c->day_scope, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_DAY_BUTTON);
-
-        ac=0;
-        XtSetArg(al[ac], XmNlabelType, XmPIXMAP); ac++;
-        XtSetArg(al[ac], XmNlabelPixmap, pu->week_button_xbm); ac++;
-        XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-        XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-        XtSetArg(al[ac], XmNshadowThickness, 1); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-        c->week_scope = XmCreateToggleButtonGadget(c->radio, "week", al, ac);
-        XtAddCallback(c->week_scope, XmNvalueChangedCallback, 
-						week_button, nullptr);
-        XtAddCallback(c->week_scope, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_WEEK_BUTTON);
-
-        ac=0;
-        XtSetArg(al[ac], XmNlabelType, XmPIXMAP); ac++;
-        XtSetArg(al[ac], XmNlabelPixmap, pu->month_button_xbm); ac++;
-        XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-        XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-        XtSetArg(al[ac], XmNshadowThickness, 1); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-        c->month_scope = XmCreateToggleButtonGadget(c->radio, "month", al, ac);
-        XtAddCallback(c->month_scope, XmNvalueChangedCallback, 
-			month_button, nullptr);
-        XtAddCallback(c->month_scope, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_MONTH_BUTTON);
-
-        ac=0;
-        XtSetArg(al[ac], XmNlabelType, XmPIXMAP); ac++;
-        XtSetArg(al[ac], XmNlabelPixmap, pu->year_button_xbm); ac++;
-        XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
-        XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-        XtSetArg(al[ac], XmNshadowThickness, 1); ac++;
-        XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
-        c->year_scope = XmCreateToggleButtonGadget(c->radio, "year", al, ac);
-        XtAddCallback(c->year_scope, XmNvalueChangedCallback, 
-			year_button, nullptr);
-        XtAddCallback(c->year_scope, XmNhelpCallback, help_cb,
-			(XtPointer) CALENDAR_HELP_YEAR_BUTTON);
-
+	/* Labeled segmented view switcher: Day | Week | Month | Year | Agenda */
         {
-                static char *agenda_xpm[] = {
-                    "24 24 10 1 0 0",
-                    "  s background c #949494949494",
-                    ". c black",
-                    "X c #bdbdbdbdbdbd",
-                    "o c white",
-                    "O c #737373737373",
-                    "+ c #949494949494",
-                    "@ c #dededededede",
-                    "# c #adadadadadad",
-                    "$ c #212121212121",
-                    "% c blue",
-                    "     .            .     ",
-                    "    .X.          .X.    ",
-                    "  ...o............o...  ",
-                    "  .o.o.oooooooooo.o.O.  ",
-                    "  .o.+.@@@@@@@@@@.+.#.  ",
-                    "  $o@.@@@@@@@@@@@@.@#.  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o@@%%@@%%%%%%%%@@#$  ",
-                    "  $o@@%%@@%%%%%%%%@@#$  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o@@%%@@%%%%%%%%@@#$  ",
-                    "  $o@@%%@@%%%%%%%%@@#$  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o@@%%@@%%%%%%%%@@#$  ",
-                    "  $o@@%%@@%%%%%%%%@@#$  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o@@@@@@@@@@@@@@@@#$  ",
-                    "  $o#################$  ",
-                    "  $$$$$$$$$$$$$$$$$$$$  ",
-                    "                        "
-                };
-                Pixmap ag_pm = XmUNSPECIFIED_PIXMAP;
-                XpmColorSymbol sym = { (char *)"background", nullptr, bg };
-                XpmAttributes xattr;
-                memset(&xattr, 0, sizeof(xattr));
-                xattr.valuemask = XpmColorSymbols | XpmColormap | XpmDepth;
-                xattr.colorsymbols = &sym;
-                xattr.numsymbols = 1;
-                xattr.colormap = DefaultColormapOfScreen(s);
-                xattr.depth = DefaultDepthOfScreen(s);
-                if (XpmCreatePixmapFromData(DisplayOfScreen(s),
-                                            RootWindowOfScreen(s),
-                                            agenda_xpm, &ag_pm, nullptr,
-                                            &xattr) != XpmSuccess) {
-                        ag_pm = pu->day_button_xbm;
-                }
+                XmString day_s = XmStringCreateLocalized("Day");
                 ac = 0;
-                XtSetArg(al[ac], XmNlabelType, XmPIXMAP); ac++;
-                XtSetArg(al[ac], XmNlabelPixmap, ag_pm); ac++;
+                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
+                XtSetArg(al[ac], XmNlabelString, day_s); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
                 XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
                 XtSetArg(al[ac], XmNindicatorOn, False); ac++;
-                XtSetArg(al[ac], XmNshadowThickness, 1); ac++;
+                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
+                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
+                c->day_scope = XmCreateToggleButtonGadget(c->radio, "day", al, ac);
+                XmStringFree(day_s);
+                XtAddCallback(c->day_scope, XmNvalueChangedCallback, day_button, nullptr);
+                XtAddCallback(c->day_scope, XmNhelpCallback, help_cb,
+                                (XtPointer) CALENDAR_HELP_DAY_BUTTON);
+
+                XmString wk_s = XmStringCreateLocalized("Week");
+                ac = 0;
+                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
+                XtSetArg(al[ac], XmNlabelString, wk_s); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
+                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
+                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
+                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
+                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
+                c->week_scope = XmCreateToggleButtonGadget(c->radio, "week", al, ac);
+                XmStringFree(wk_s);
+                XtAddCallback(c->week_scope, XmNvalueChangedCallback, week_button, nullptr);
+                XtAddCallback(c->week_scope, XmNhelpCallback, help_cb,
+                                (XtPointer) CALENDAR_HELP_WEEK_BUTTON);
+
+                XmString mo_s = XmStringCreateLocalized("Month");
+                ac = 0;
+                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
+                XtSetArg(al[ac], XmNlabelString, mo_s); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
+                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
+                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
+                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
+                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
+                c->month_scope = XmCreateToggleButtonGadget(c->radio, "month", al, ac);
+                XmStringFree(mo_s);
+                XtAddCallback(c->month_scope, XmNvalueChangedCallback, month_button, nullptr);
+                XtAddCallback(c->month_scope, XmNhelpCallback, help_cb,
+                                (XtPointer) CALENDAR_HELP_MONTH_BUTTON);
+
+                XmString yr_s = XmStringCreateLocalized("Year");
+                ac = 0;
+                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
+                XtSetArg(al[ac], XmNlabelString, yr_s); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
+                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
+                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
+                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
+                XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
+                c->year_scope = XmCreateToggleButtonGadget(c->radio, "year", al, ac);
+                XmStringFree(yr_s);
+                XtAddCallback(c->year_scope, XmNvalueChangedCallback, year_button, nullptr);
+                XtAddCallback(c->year_scope, XmNhelpCallback, help_cb,
+                                (XtPointer) CALENDAR_HELP_YEAR_BUTTON);
+
+                XmString ag_s = XmStringCreateLocalized("Agenda");
+                ac = 0;
+                XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
+                XtSetArg(al[ac], XmNlabelString, ag_s); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
+                XtSetArg(al[ac], XmNfillOnSelect, True); ac++;
+                XtSetArg(al[ac], XmNindicatorOn, False); ac++;
+                XtSetArg(al[ac], XmNshadowThickness, 2); ac++;
                 XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
                 c->agenda_scope = XmCreateToggleButtonGadget(c->radio, "agenda", al, ac);
-                XtAddCallback(c->agenda_scope, XmNvalueChangedCallback,
-                              agenda_button, nullptr);
+                XmStringFree(ag_s);
+                XtAddCallback(c->agenda_scope, XmNvalueChangedCallback, agenda_button, nullptr);
         }
 
 	ManageChildren(c->radio);
@@ -3227,7 +3260,7 @@ init_calendar(int argc, char **argv)
         calendar->frame = XtVaAppInitialize(&app, "Dtcm",
 				options, XtNumber(options), &argc, argv,
 				fallback_resources,
-				XmNwidth, 650, XmNheight, 730, 
+				XmNwidth, 1060, XmNheight, 760, 
 				XmNmappedWhenManaged, False,
 				nullptr);
 
@@ -3398,6 +3431,7 @@ init_calendar(int argc, char **argv)
 
 	calendar->view->day_info = (caddr_t) ckalloc(sizeof(Day));
 	init_mo(calendar);
+	dtcm_overlay_sidebar_toggle(calendar, True);
 
 #ifdef FNS
 	/* Initialized FNS */

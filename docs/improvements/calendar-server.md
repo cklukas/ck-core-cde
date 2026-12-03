@@ -260,6 +260,18 @@ while preserving the classic Motif look and 100% CSA storage compatibility:
   Dragging an empty time range creates a pre-filled appointment in 15-minute
   increments; dragging a card moves it; dragging its bottom edge resizes its
   duration.
+- **Unified 7-column Week View, labeled toolbar, persistent sidebar, and
+  Event Inspector drawer**: Week view uses a unified 7-column proportional
+  Mon–Sun time grid (`1060x760` default window) with an All-Day band,
+  category-colored cards, subtle weekend shading, live red **Now** line, muted
+  gridlines (`gr_draw_muted_line()`), drag-to-move/resize across both days and
+  hours, and drag-to-create on empty time slots. The toolbar provides a labeled
+  view switcher (**Day | Week | Month | Year | Agenda**) alongside **+ New**,
+  **Filter**, and **Tasks** buttons; the left **Calendars** sidebar (with an
+  embedded mini-calendar using clean accent busy underlines instead of `*`)
+  persists across all views; and a collapsible right-hand **Event Inspector**
+  drawer (`inspector_drawer.c`) docks beside the schedule canvas so events can
+  be created and edited without covering the grid.
 - **Agenda view & inline Quick Filter**: a 5th **Agenda** view displays upcoming
   events chronologically (14 / 30 / 90 days) with double-click to edit, and a
   collapsible inline filter bar (`/` or `Ctrl+F`) filters live by text and

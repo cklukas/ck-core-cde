@@ -875,7 +875,7 @@ paint_grid(Calendar *c, XRectangle *rect)
 
         /* horizontal */                   
         for (i = 1; i <= nrows; i++) {
-                gr_draw_line(xc, margin,
+                gr_draw_muted_line(xc, margin,
                         (i*boxh)+c->view->topoffset+dayname_height,
                          rightmargin, i*boxh+c->view->topoffset+dayname_height,
                         gr_solid, rect);
@@ -883,7 +883,7 @@ paint_grid(Calendar *c, XRectangle *rect)
  
         /* vertical */
         for (i = 0; i < 8; i++) {
-                gr_draw_line(xc, margin+(i*boxw),
+                gr_draw_muted_line(xc, margin+(i*boxw),
                         c->view->topoffset+dayname_height,
                         margin+(i*boxw), bottomargin, gr_solid, rect);
         }

@@ -461,6 +461,55 @@ y2);
  
 }
 
+extern void
+gr_draw_muted_line(new_XContext *xc, int x1, int y1, int x2, int y2,
+                   GR_Line_Style style, XRectangle *rect)
+{
+        if (!xc || !xc->display)
+                return;
+        if (rect != nullptr) {
+                XRectangle gr_rect;
+                gr_rect.x = x1 < x2 ? x1 : x2;
+                gr_rect.y = y1 < y2 ? y1 : y2;
+                gr_rect.width = abs(x2 - x1) + 1;
+                gr_rect.height = abs(y2 - y1) + 1;
+                if (!myrect_intersectsrect(rect, &gr_rect))
+                        return;
+                XSetClipRectangles(xc->display, xc->gc, 0, 0, rect, 1, Unsorted);
+        }
+
+        Colormap cmap = DefaultColormap(xc->display, DefaultScreen(xc->display));
+        XColor fg_c, bg_c, mut_c;
+        memset(&fg_c, 0, sizeof(fg_c));
+        memset(&bg_c, 0, sizeof(bg_c));
+        fg_c.pixel = xc->foreground;
+        bg_c.pixel = xc->background;
+        Pixel line_px = xc->foreground;
+        if (XQueryColor(xc->display, cmap, &fg_c) &&
+            XQueryColor(xc->display, cmap, &bg_c)) {
+                memset(&mut_c, 0, sizeof(mut_c));
+                mut_c.red   = (unsigned short)(bg_c.red   * 0.75 + fg_c.red   * 0.25);
+                mut_c.green = (unsigned short)(bg_c.green * 0.75 + fg_c.green * 0.25);
+                mut_c.blue  = (unsigned short)(bg_c.blue  * 0.75 + fg_c.blue  * 0.25);
+                mut_c.flags = DoRed | DoGreen | DoBlue;
+                if (XAllocColor(xc->display, cmap, &mut_c))
+                        line_px = mut_c.pixel;
+        }
+
+        XSetForeground(xc->display, xc->gc, line_px);
+        if (style == gr_solid) {
+                XSetLineAttributes(xc->display, xc->gc, 1, LineSolid, CapButt, JoinMiter);
+        } else {
+                XSetDashes(xc->display, xc->gc, 0, (char *)dash_list[style], short_dotted_list_length);
+                XSetLineAttributes(xc->display, xc->gc, 1, LineOnOffDash, CapButt, JoinMiter);
+        }
+        XDrawLine(xc->display, xc->xid, xc->gc, x1, y1, x2, y2);
+        XSetLineAttributes(xc->display, xc->gc, 1, LineSolid, CapButt, JoinMiter);
+        XSetForeground(xc->display, xc->gc, xc->foreground);
+        if (rect != nullptr)
+                XSetClipMask(xc->display, xc->gc, None);
+}
+
 extern void 
 gr_draw_box(new_XContext *xc, int x, int y, int w, int h, XRectangle *rect) {
 

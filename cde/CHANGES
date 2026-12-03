@@ -1,4 +1,25 @@
 2026-12-03
+- dtcm: UX redesign batches 3, 4, and 5 (`calendarA.c`, `weekglance.c`,
+  `dayglance.c`, `monthglance.c`, `MonthPanel.c`, `overlay_ui.c`, `select.c`,
+  `graphics.c`, `yearglance.c`, `inspector_drawer.c`):
+  - Replaced the split 5+2 Week View with a unified 7-column proportional
+    time grid (Mon-Sun side-by-side) featuring an All-Day band, overlapping
+    category-colored event cards, subtle weekend shading, live red "Now" line
+    with anchor dot, and direct drag-to-move/resize across both days and hours
+    (snapped to 15-minute increments with `Ctrl+Z` undo). Set the default
+    window size to `1060x760`.
+  - Replaced icon-only toolbar controls with a labeled segmented view switcher
+    (**Day | Week | Month | Year | Agenda**) and explicit **+ New**,
+    **Filter**, and **Tasks** toolbar buttons.
+  - Made the left **Calendars** sidebar persistent and visible by default
+    across all views (including Year and Agenda), with an embedded compact
+    mini-calendar for quick date navigation.
+  - Added drag-to-create on empty time slots in Week and Day views, a
+    collapsible right-hand **Event Inspector** drawer (`inspector_drawer.c`)
+    that docks beside the schedule canvas so events can be created and edited
+    without covering the grid, clean mini-calendar accent underlines replacing
+    the `*` suffix on busy days (`MonthPanel.c`), and theme-aware muted
+    gridlines (`gr_draw_muted_line()`).
 - dtmail: UX redesign batches 1 and 2 (`FolderSidebar.C`, `MailQuickFilter.C`,
   `MsgScrollingList.C`, `ItipBanner.C`, `RoamMenuWindow.C`, `Dtmail`):
   - Selecting a folder in the left **Accounts & Folders** sidebar now switches

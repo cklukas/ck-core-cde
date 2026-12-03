@@ -79,6 +79,9 @@
 #include "undo_stack.h"
 #include "context_menu.h"
 #include "agenda_ui.h"
+#include "inspector_drawer.h"
+#include "overlay_store.h"
+#include <X11/cursorfont.h>
 
 #define XOS_USE_XT_LOCKING
 #define X_INCLUDE_TIME_H
@@ -106,16 +109,16 @@ static Boolean print_week (Calendar *c,
 			   Boolean first);
 
 
+#define WEEK_GUTTER_W 64
+#define WEEK_ALLDAY_H 22
+
 #define inchart(w, x, y) \
-                ((x >= w->chart_x && x <= (w->chart_x + w->chart_width) && \
-                y >= w->chart_y - w->label_height && \
-                y <= (w->chart_y + w->chart_height-1)))
+                ((x) >= (w)->chart_x && (x) < ((w)->chart_x + (w)->chart_width) && \
+                 (y) >= (w)->chart_y && (y) <= ((w)->chart_y + (w)->chart_height))
 
 #define inweek(w, x, y) \
-                ((x >= w->x && x <= w->x + w->width && \
-                y >= w->y && y <= w->y + w->day_height) || \
-                (x >= w->x + 3 * w->day_width && x <= w->x + w->width && \
-                y >= w->y + w->day_height && y <= w->y + w->height))
+                ((x) >= (w)->chart_x && (x) < ((w)->chart_x + (w)->chart_width) && \
+                 (y) >= (w)->y && (y) <= ((w)->chart_y + (w)->chart_height))
 
 extern void
 format_week_header(Tick date, OrderingType order, char *buf)
@@ -565,55 +568,39 @@ init_week(Calendar *c, Boundary *boundary)
 
 	char_height = regfontextents.max_logical_extent.height;
         char_width = regfontextents.max_logical_extent.width;
-        w->label_height = char_height * 2;
-        w->day_width = ((int) (w->canvas_w - 2 * w->x)) / 5;
-        /* height of box with label */
-        w->day_height = ((int) (w->canvas_h - 2 * w->y)) / 2;
-        /*
-         * We compute week dimensions from day dimensions to remove rounding
-         * errors
-         */
-        w->width = w->day_width * 5;
-        /* height from top of box to bottom of weekend boxes */
-        w->height = w->day_height * 2;
- 
+        w->label_height = max(24, char_height + 10);
+
         p = (Props *)c->properties;
         w->begin_hour = get_int_prop(p, CP_DAYBEGIN);
         w->end_hour = get_int_prop(p, CP_DAYEND);
- 
-        /* width of a column in chart */
-        w->chart_day_width = (3 * w->day_width - 3 * char_width) / 7;
-        /* width of chart */
-        w->chart_width = w->chart_day_width * 7;
         num_hrs = w->end_hour - w->begin_hour;
- 
-        /* height of box without label */
-        day_box = w->day_height - w->label_height;
- 
-        /* height of an hour in chart */
-        w->chart_hour_height = day_box / num_hrs;
-        /* chart_hour_height must be evenly divisble by BOX_SEG */
-        w->chart_hour_height -= (w->chart_hour_height % BOX_SEG);
+        if (num_hrs < 1) num_hrs = 1;
+
+        /* Unified 7-column proportional week grid (Mon..Sun side-by-side) */
+        w->chart_x = w->x + WEEK_GUTTER_W;
+        int avail_w = (int)w->canvas_w - w->chart_x - w->x;
+        if (avail_w < 140) avail_w = 140;
+        w->chart_day_width = avail_w / 7;
+        if (w->chart_day_width < 20) w->chart_day_width = 20;
+        w->day_width = w->chart_day_width;
+        w->chart_width = w->chart_day_width * 7;
+        w->width = w->chart_width;
+
+        w->chart_y = w->y + w->label_height + WEEK_ALLDAY_H;
+        int avail_h = (int)w->canvas_h - w->chart_y - 10;
+        if (avail_h < num_hrs * 18) avail_h = num_hrs * 18;
+        w->chart_hour_height = avail_h / num_hrs;
+        if (w->chart_hour_height < 18) w->chart_hour_height = 18;
+        w->add_pixels = 0;
         w->chart_height = w->chart_hour_height * num_hrs;
- 
-        /* x point of upper left corner of chart */
-        w->chart_x = w->x + 2 * boldfontextents.max_logical_extent.width;
-        /* y point of upper left corner of chart */
-        w->chart_y = w->y + w->height - w->chart_height;
- 
-        /* left over empty space above chart after round off error */
-        empty_space = day_box - w->chart_height;
-        /* add pixels to the height of each hour box in chart to fill gap*/
-        if (w->add_pixels = ((double)empty_space / (double)num_hrs)) {
-                w->chart_y -= w->add_pixels * num_hrs;
-                w->chart_height += w->add_pixels * num_hrs;
-        }
- 
+        w->day_height = w->label_height + WEEK_ALLDAY_H + w->chart_height;
+        w->height = w->day_height;
+
         w->segs_in_array = BOX_SEG * num_hrs * 7;
         if (w->time_array != nullptr)
                 free(w->time_array);
         w->time_array = (char*)ckalloc(w->segs_in_array);
- 
+
         c->view->outside_margin = w->x;
         c->view->topoffset = w->y;
 }
@@ -815,227 +802,434 @@ resize_weekview(
         init_week(c, boundary);
 
 	y = w->y;
-	x = w->x;
+	x = w->chart_x;
 
         for (n = 0; n < 7; n++)  {
-
-                if (n == 5) {
-                        y += w->day_height + 1;
-                        x = w->x + 3 * w->day_width;
-                }
-
 		XtVaSetValues(w->hot_button[n],
-				XmNx,		x + 2,
+				XmNx,		x + 1,
 				XmNy,		y + 1,
-				XmNwidth,	w->day_width - 3,
-				XmNheight,	w->label_height - 2,
+				XmNwidth,	w->day_width > 2 ? w->day_width - 2 : w->day_width,
+				XmNheight,	w->label_height > 2 ? w->label_height - 2 : w->label_height,
 				nullptr);
                 x += w->day_width;
         }
+}
+
+static Pixel
+week_alloc_blended_pixel(new_XContext *xc,
+                         unsigned short tr, unsigned short tg, unsigned short tb,
+                         double blend)
+{
+        Colormap cmap = DefaultColormap(xc->display, DefaultScreen(xc->display));
+        XColor bgc;
+        memset(&bgc, 0, sizeof(bgc));
+        bgc.pixel = xc->background;
+        if (!XQueryColor(xc->display, cmap, &bgc))
+                return xc->background;
+        bgc.red   = (unsigned short)(bgc.red   * (1.0 - blend) + tr * blend);
+        bgc.green = (unsigned short)(bgc.green * (1.0 - blend) + tg * blend);
+        bgc.blue  = (unsigned short)(bgc.blue  * (1.0 - blend) + tb * blend);
+        bgc.flags = DoRed | DoGreen | DoBlue;
+        return XAllocColor(xc->display, cmap, &bgc) ? bgc.pixel : xc->background;
+}
+
+static DtcmCategory
+week_category_for_summary(const char *summary)
+{
+        if (!summary || summary[0] != '[')
+                return DTCM_CAT_WORK;
+        const char *rb = strchr(summary, ']');
+        if (!rb || rb <= summary + 1 || (size_t)(rb - summary) >= 32)
+                return DTCM_CAT_WORK;
+        char tag[32];
+        size_t n = (size_t)(rb - summary - 1);
+        memcpy(tag, summary + 1, n);
+        tag[n] = '\0';
+        DtcmCategory cat = dtcm_category_from_name(tag);
+        return (cat == DTCM_CAT_NONE) ? DTCM_CAT_WORK : cat;
+}
+
+static void
+week_draw_event_card(Calendar *c, Week *w, int cx, int cy, int cw, int ch,
+                     DtcmCategory cat, Boolean selected,
+                     const char *time_str, const char *summary,
+                     XRectangle *rect)
+{
+        new_XContext *xc = c->xcontext;
+        Colormap cmap = DefaultColormap(xc->display, DefaultScreen(xc->display));
+        unsigned short pr, pg, pb, ar, ag, ab;
+        dtcm_category_pastel_rgb(cat, &pr, &pg, &pb);
+        dtcm_category_rgb(cat, &ar, &ag, &ab);
+
+        XColor fill_c, acc_c;
+        memset(&fill_c, 0, sizeof(fill_c));
+        fill_c.red = pr; fill_c.green = pg; fill_c.blue = pb;
+        fill_c.flags = DoRed | DoGreen | DoBlue;
+        Pixel fill_px = XAllocColor(xc->display, cmap, &fill_c) ? fill_c.pixel : xc->background;
+
+        memset(&acc_c, 0, sizeof(acc_c));
+        acc_c.red = ar; acc_c.green = ag; acc_c.blue = ab;
+        acc_c.flags = DoRed | DoGreen | DoBlue;
+        Pixel acc_px = XAllocColor(xc->display, cmap, &acc_c) ? acc_c.pixel : xc->hilight_color;
+
+        if (cw < 8) cw = 8;
+        if (ch < 14) ch = 14;
+
+        XRectangle card_clip;
+        card_clip.x = (short)cx;
+        card_clip.y = (short)cy;
+        card_clip.width = (unsigned short)cw;
+        card_clip.height = (unsigned short)ch;
+        XSetClipRectangles(xc->display, xc->gc, 0, 0, &card_clip, 1, Unsorted);
+
+        /* Pastel card body */
+        XSetForeground(xc->display, xc->gc, fill_px);
+        XFillRectangle(xc->display, xc->xid, xc->gc, cx, cy, (unsigned int)cw, (unsigned int)ch);
+
+        /* 4px saturated category left stripe */
+        XSetForeground(xc->display, xc->gc, acc_px);
+        XFillRectangle(xc->display, xc->xid, xc->gc, cx, cy, 4, (unsigned int)ch);
+
+        /* Crisp card border (thicker when selected) */
+        XDrawRectangle(xc->display, xc->xid, xc->gc, cx, cy, (unsigned int)(cw - 1), (unsigned int)(ch - 1));
+        if (selected && cw > 4 && ch > 4) {
+                XDrawRectangle(xc->display, xc->xid, xc->gc, cx + 1, cy + 1,
+                               (unsigned int)(cw - 3), (unsigned int)(ch - 3));
+        }
+
+        /* Card text (always high contrast dark ink on pastel fill) */
+        XSetForeground(xc->display, xc->gc, BlackPixel(xc->display, DefaultScreen(xc->display)));
+        XFontSetExtents fe;
+        CalFontExtents(w->small_font, &fe);
+        int fh = fe.max_logical_extent.height;
+        if (fh < 10) fh = 12;
+        int tx = cx + 7;
+        int tw = cw - 9;
+        if (tw > 10) {
+                int ty = cy + fh;
+                if (time_str && time_str[0] && ch >= fh * 2 + 4) {
+                        char tbuf[64];
+                        snprintf(tbuf, sizeof(tbuf), "%s", time_str);
+                        int mc = gr_nchars(tw, tbuf, c->fonts->boldfont);
+                        if (mc < (int)strlen(tbuf)) tbuf[mc] = '\0';
+                        CalDrawString(xc->display, xc->xid, c->fonts->boldfont,
+                                      xc->gc, tx, ty, tbuf, (int)strlen(tbuf));
+                        ty += fh;
+                }
+                if (summary && summary[0]) {
+                        char sbuf[256];
+                        snprintf(sbuf, sizeof(sbuf), "%s", summary);
+                        for (char *p = sbuf; *p; p++)
+                                if (*p == '\n' || *p == '\r') *p = ' ';
+                        int mc = gr_nchars(tw, sbuf, w->small_font);
+                        if (mc < (int)strlen(sbuf)) sbuf[mc] = '\0';
+                        CalDrawString(xc->display, xc->xid, w->small_font,
+                                      xc->gc, tx, ty, sbuf, (int)strlen(sbuf));
+                }
+        }
+
+        XSetForeground(xc->display, xc->gc, xc->foreground);
+        XSetClipMask(xc->display, xc->gc, None);
+        (void)rect;
 }
 
 static void
 draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
 {
         Week *w = (Week *)c->view->week_info;
-        int    current_day;
-        int    n;
-        int    x, y;
-        int             char_height;
-        int             start_date;
-        char            **day_names;
-        char            label[80];
-	char		buf[MAXNAMELEN];
-	char		*footer_message = nullptr;
-        int             start_ind, end_ind;
-        int             today_dom, day_om;
-        new_XContext        *xc;
-        Props           *p = (Props*)c->properties;
-        XRectangle      chartrect;
-	OrderingType	ot = get_int_prop(p, CP_DATEORDERING);
-	Tick		start_tick, end_tick;
-	time_t start, stop;
-        CSA_return_code stat;
+        int n;
+        int x, y;
+        int char_height;
+        int start_date;
+        char label[80];
+        new_XContext *xc = c->xcontext;
+        Props *p = (Props *)c->properties;
+        OrderingType ot = get_int_prop(p, CP_DATEORDERING);
+        DisplayType dt = get_int_prop(p, CP_DEFAULTDISP);
+        time_t start, stop;
         CSA_entry_handle *list;
         CSA_attribute *range_attrs;
-	CSA_enum *ops;
-	CSA_uint32 a_total;
-        int i, lower_bound = 0, upper_bound = 0;
-	XFontSetExtents regfontextents, boldfontextents;
-	int	notused, width1, width2, width3;
-        
-	CalFontExtents(w->font, &regfontextents);
-	char_height = regfontextents.max_logical_extent.height;
-        start_date      = w->start_date;
-        xc              = c->xcontext;
+        CSA_enum *ops;
+        CSA_uint32 a_total;
+        int i;
+        XFontSetExtents regfontextents;
 
-       	start = (time_t) lowerbound(start_date);
-       	stop = (time_t) next_ndays(start, 7) - 1;
+        CalFontExtents(w->font, &regfontextents);
+        char_height = regfontextents.max_logical_extent.height;
+        start_date = w->start_date;
+
+        start = (time_t)lowerbound(start_date);
+        stop = (time_t)next_ndays(start, 7) - 1;
 
         if (c->paint_cache == nullptr) {
-		setup_range(&range_attrs, &ops, &i, start, stop, CSA_TYPE_EVENT,
-	    		0, B_FALSE, c->general->version);
-		csa_list_entries(c->cal_handle, i, range_attrs, ops, 
-				 &a_total, &list, nullptr);
-		free_range(&range_attrs, &ops, i);
+                setup_range(&range_attrs, &ops, &i, start, stop, CSA_TYPE_EVENT,
+                            0, B_FALSE, c->general->version);
+                csa_list_entries(c->cal_handle, i, range_attrs, ops,
+                                 &a_total, &list, nullptr);
+                free_range(&range_attrs, &ops, i);
                 allocate_paint_cache(list, a_total, &c->paint_cache);
                 c->paint_cache_size = a_total;
-		csa_free(list);
+                csa_free(list);
         }
-
 
         gr_clear_box(xc, 0, 0, w->canvas_w, w->canvas_h);
         dtcm_hittest_clear();
- 
-	CalTextExtents(w->font, days2[3], cm_strlen(days2[3]), 
-		       &notused, &notused, &width1, &notused);
-	CalTextExtents(w->font, "  00", cm_strlen("  00"),
-		       &notused, &notused, &width2, &notused);
-	CalTextExtents(w->font, "Wed 00", cm_strlen("Wed 00"), 
-		       &notused, &notused, &width3, &notused);
-        if (width1 + width2 <= w->day_width - 2)
-                day_names = days2;
-        else if (width3 <= w->day_width - 2)
-                day_names = days;
-        else
-                day_names = days3;
-        x = w->x;
-        y = w->y;
-        
+
+        /* Week title header */
         format_week_header(start_date, ot, label);
-        gr_text(xc, x, y - char_height / 2, w->font, label, rect);
- 
-        /*
-         * Draw bold box around first 5 days
-         */
-        gr_draw_box(xc, x, y, w->width, w->day_height, rect);
-        gr_draw_box(xc, x - 1, y - 1, w->width + 2, w->day_height + 2, rect);
-        gr_draw_line(xc, x, y + w->label_height, x + w->width,
-                y + w->label_height, gr_solid, rect);
- 
-        /*
-         * Draw bold box around last 2 days
-         */
-        x += 3 * w->day_width;
-        y += w->day_height;
- 
-        gr_draw_box(xc, x, y, 2 * w->day_width, w->day_height, rect);
-        gr_draw_box(xc, x - 1, y, 2 * w->day_width + 2, w->day_height + 1,rect);
-        gr_draw_line(xc, x, y + w->label_height, x + 2 * w->day_width, 
-		     y + w->label_height, gr_solid, rect);
-        y = w->y;
-        x = w->x + w->day_width;
-        for (n = 0; n < 4; n++) {
-                if (n < 3) {
-                        gr_draw_line(xc, x, y, x, y + w->day_height, 
-				     gr_solid, rect);
-                } else {
-                        gr_draw_line(xc, x, y, x, y + 2 * w->day_height,
-				     gr_solid, rect);
+        gr_text(xc, w->chart_x, w->y - char_height / 2, w->font, label, rect);
+
+        /* Subtle weekend column tint (Saturday = col 5, Sunday = col 6) */
+        {
+                Pixel wknd_px = week_alloc_blended_pixel(xc, 0x7070, 0x7878, 0x8888, 0.10);
+                XSetForeground(xc->display, xc->gc, wknd_px);
+                XFillRectangle(xc->display, xc->xid, xc->gc,
+                               w->chart_x + 5 * w->day_width,
+                               w->y + w->label_height,
+                               (unsigned int)(2 * w->day_width),
+                               (unsigned int)(WEEK_ALLDAY_H + w->chart_height));
+                XSetForeground(xc->display, xc->gc, xc->foreground);
+        }
+
+        /* Subtle Today column wash + crisp Today header accent bar */
+        time_t cur_now = now();
+        int today_col = -1;
+        for (n = 0; n < 7; n++) {
+                Tick day_t = start_date + (Tick)n * daysec;
+                if (dtcm_is_same_day(day_t, cur_now)) {
+                        today_col = n;
+                        Pixel wash_px = week_alloc_blended_pixel(xc, 0x2b2b, 0x6c6c, 0xb0b0, 0.07);
+                        XSetForeground(xc->display, xc->gc, wash_px);
+                        XFillRectangle(xc->display, xc->xid, xc->gc,
+                                       w->chart_x + n * w->day_width,
+                                       w->y + w->label_height,
+                                       (unsigned int)w->day_width,
+                                       (unsigned int)(WEEK_ALLDAY_H + w->chart_height));
+                        XSetForeground(xc->display, xc->gc, xc->foreground);
+                        break;
                 }
-                x += w->day_width;
         }
-       /*
-         * Fill in week with appointments
-         */
-        x = w->x;
-        y = w->y;
-        current_day = start_date;
-        today_dom = dom(time(0));
- 
-	/* Crock alert!!!!  The obscure code below is doing something 
-	   really nasty.  The variable boundary indicates whether the 
-	   week being displayed falls across a boundary with the 
-	   beginning or the end of time.  In the case of the beginning 
-	   of time, the code then assumes that the first 2 days in the 
-	   week need to be unbuttoned, and the rest buttoned and painted.  
-	   Likewise, with the end of time case, the code assumes the last 
-	   3 days of the week need similar treatment. */
 
-        for (n = 0; n < 7; n++)  {
+        /* Position and display 7 unified day header buttons (Mon..Sun) */
+        for (n = 0; n < 7; n++) {
+                Tick day_t = start_date + (Tick)n * daysec;
+                XtVaSetValues(w->hot_button[n],
+                              XmNx, w->chart_x + n * w->day_width + 1,
+                              XmNy, w->y + 1,
+                              XmNwidth, w->day_width > 2 ? w->day_width - 2 : w->day_width,
+                              XmNheight, w->label_height > 2 ? w->label_height - 2 : w->label_height,
+                              nullptr);
+                if (boundary == okay)
+                        display_hot_btn(c, n, dom(day_t));
+                else
+                        clear_hot_btn(c, n);
+        }
 
-                if (n == 5) {
-                        y += w->day_height;
-                        x = w->x + 3 * w->day_width;
+        /* Muted horizontal hour & half-hour gridlines + time gutter labels */
+        int num_hrs = w->end_hour - w->begin_hour;
+        if (num_hrs < 1) num_hrs = 1;
+        gr_text(xc, w->x + 2, w->y + w->label_height + WEEK_ALLDAY_H - 6,
+                w->small_font, (char *)"All day", rect);
+        gr_draw_muted_line(xc, w->chart_x, w->y + w->label_height,
+                           w->chart_x + w->chart_width, w->y + w->label_height,
+                           gr_solid, rect);
+        gr_draw_muted_line(xc, w->chart_x, w->chart_y,
+                           w->chart_x + w->chart_width, w->chart_y,
+                           gr_solid, rect);
+
+        for (n = 0; n <= num_hrs; n++) {
+                int hr = w->begin_hour + n;
+                int hy = w->chart_y + n * w->chart_hour_height;
+                gr_draw_muted_line(xc, w->chart_x, hy,
+                                   w->chart_x + w->chart_width, hy,
+                                   gr_solid, rect);
+                if (n < num_hrs && w->chart_hour_height >= 26) {
+                        int half_y = hy + w->chart_hour_height / 2;
+                        gr_draw_muted_line(xc, w->chart_x, half_y,
+                                           w->chart_x + w->chart_width, half_y,
+                                           gr_short_dotted, rect);
                 }
- 
-		if (boundary == okay) {
-                	day_om = dom(current_day);
-			display_hot_btn(c, n, day_om);
-			if (dtcm_is_same_day(current_day, now())) {
-				XColor tcol;
-				tcol.red = 0xc000; tcol.green = 0x3900; tcol.blue = 0x2b00;
-				tcol.flags = DoRed | DoGreen | DoBlue;
-				Colormap cmap = DefaultColormap(xc->display, DefaultScreen(xc->display));
-				Pixel tpix = XAllocColor(xc->display, cmap, &tcol) ? tcol.pixel : xc->hilight_color;
-				if (rect)
-					XSetClipRectangles(xc->display, xc->gc, 0, 0, rect, 1, Unsorted);
-				XSetForeground(xc->display, xc->gc, tpix);
-				XFillRectangle(xc->display, xc->xid, xc->gc,
-					x + 1, y + 1,
-					w->day_width > 2 ? w->day_width - 2 : w->day_width, 4);
-				XSetForeground(xc->display, xc->gc, xc->foreground);
-				if (rect)
-					XSetClipMask(xc->display, xc->gc, None);
-			}
-                	fill_day(c, w, x, y, current_day, 
-				 c->paint_cache, c->paint_cache_size, rect);
-                	current_day += daysec;
-			if (lower_bound > 0) {
-				sprintf(buf, "%s", CATGETS(c->DT_catd, 1, 623, "Calendar does not display dates prior to January 1, 1970"));
-				footer_message = buf;
-			}
-			else
-				footer_message = nullptr;
-		}
-		else if (boundary == lower) {
-			/* skip days before Jan 1, 1970 */
-			clear_hot_btn(c, n);
-			if (lower_bound++ == 2)
-				boundary = okay;
-		}
-		else if (boundary == upper) {
-                	day_om = dom(current_day);
-			if (++upper_bound <= 4)
-				display_hot_btn(c, n, day_om);
-                	fill_day(c, w, x, y, current_day, 
-				 c->paint_cache, c->paint_cache_size, rect);
-                	current_day += daysec;
-			sprintf(buf, "%s", CATGETS(c->DT_catd, 1, 624, "Calendar does not display dates after December 31, 2037"));
-			footer_message = buf; 
-			if (upper_bound > 4)
-				clear_hot_btn(c, n); 
-		}
-                x += w->day_width;
-        }
-        if (rect != nullptr) {
-		CalFontExtents(w->small_bold_font, &boldfontextents);
-
-                chartrect.x = w->x;
-                chartrect.y = w->chart_y - w->label_height;
-                chartrect.width = w->chart_width +
-                        3*boldfontextents.max_logical_extent.width;
-                chartrect.height = w->chart_height + 2*w->label_height;
-	}
-
-       if (rect == nullptr || myrect_intersectsrect(rect,  &chartrect)) {
-		for (i = 0; i < c->paint_cache_size; i++) {
-			start_tick = (c->paint_cache)[i].start_time;
-			end_tick = (c->paint_cache)[i].end_time;
-                        cm_update_segs(w, start_tick,
-				(end_tick ? (end_tick - start_tick) : 0),
-                                &start_ind, &end_ind, True);
-		}
-                chart_draw_appts(w, 0, w->segs_in_array);
-                draw_chart(c, w, nullptr);
+                if (n < num_hrs) {
+                        char hlbl[16];
+                        if (dt == HOUR12) {
+                                int h12 = hr % 12;
+                                if (h12 == 0) h12 = 12;
+                                snprintf(hlbl, sizeof(hlbl), "%2d%s", h12, hr >= 12 ? "pm" : "am");
+                        } else {
+                                snprintf(hlbl, sizeof(hlbl), "%02d:00", hr);
+                        }
+                        gr_text(xc, w->x + 4, hy + 12, w->small_bold_font, hlbl, rect);
+                }
         }
 
-	/* do not repaint the footer message in a damage display.  
-	   For some reason this causes the damage routine to get called 
-	   again, resulting in a recursive dsaster. */
+        /* Muted vertical day column dividers */
+        for (n = 1; n < 7; n++) {
+                int vx = w->chart_x + n * w->day_width;
+                gr_draw_muted_line(xc, vx, w->y + w->label_height,
+                                   vx, w->chart_y + w->chart_height,
+                                   gr_solid, rect);
+        }
 
-	if (footer_message && !rect)
-		set_message(c->message_text, footer_message);
+        /* Outer frame around unified 7-column grid */
+        gr_draw_box(xc, w->chart_x, w->y, w->chart_width,
+                    w->label_height + WEEK_ALLDAY_H + w->chart_height, rect);
+
+        /* Today crimson accent bar under Today's header */
+        if (today_col >= 0) {
+                XColor tcol;
+                tcol.red = 0xc000; tcol.green = 0x3900; tcol.blue = 0x2b00;
+                tcol.flags = DoRed | DoGreen | DoBlue;
+                Colormap cmap = DefaultColormap(xc->display, DefaultScreen(xc->display));
+                Pixel tpix = XAllocColor(xc->display, cmap, &tcol) ? tcol.pixel : xc->hilight_color;
+                XSetForeground(xc->display, xc->gc, tpix);
+                XFillRectangle(xc->display, xc->xid, xc->gc,
+                               w->chart_x + today_col * w->day_width + 1,
+                               w->y + w->label_height - 2,
+                               (unsigned int)(w->day_width > 2 ? w->day_width - 2 : w->day_width), 3);
+                XSetForeground(xc->display, xc->gc, xc->foreground);
+        }
+
+        /* Render events per day column: All-Day pills + proportional overlapping timed cards */
+        int grid_start_min = w->begin_hour * 60;
+        int grid_end_min = w->end_hour * 60;
+        for (n = 0; n < 7; n++) {
+                Tick day_t = start_date + (Tick)n * daysec;
+                Tick day_lo = lowerbound(day_t);
+                Tick day_hi = next_ndays(day_lo, 1);
+                int col_x = w->chart_x + n * w->day_width;
+                int allday_drawn = 0;
+
+                DtcmDayBlock blocks[128];
+                int bcount = 0;
+
+                for (i = 0; i < c->paint_cache_size; i++) {
+                        Paint_cache *pc = &c->paint_cache[i];
+                        if (pc->start_time < day_lo || pc->start_time >= day_hi)
+                                continue;
+                        if (!dtcm_filter_matches(pc->summary))
+                                continue;
+
+                        if (!pc->show_time || magic_time(pc->start_time)) {
+                                if (allday_drawn == 0) {
+                                        DtcmCategory cat = week_category_for_summary(pc->summary);
+                                        Boolean sel = dtcm_selected_appt_matches(pc->start_time, pc->summary) ? True : False;
+                                        int px = col_x + 2;
+                                        int py = w->y + w->label_height + 2;
+                                        int pw = w->day_width - 4;
+                                        int ph = WEEK_ALLDAY_H - 4;
+                                        week_draw_event_card(c, w, px, py, pw, ph, cat, sel, "",
+                                                             pc->summary ? pc->summary : "", rect);
+                                        dtcm_hittest_add(px, py, pw, ph, i, day_lo);
+                                }
+                                allday_drawn++;
+                                continue;
+                        }
+
+                        if (bcount >= 128)
+                                continue;
+                        int sm = hour(pc->start_time) * 60 + minute(pc->start_time);
+                        int em = (pc->end_time > pc->start_time)
+                                 ? (hour(pc->end_time) * 60 + minute(pc->end_time))
+                                 : (sm + 60);
+                        if (em < sm + 15) em = sm + 15;
+                        if (em <= grid_start_min || sm >= grid_end_min)
+                                continue;
+                        blocks[bcount].cache_idx = i;
+                        blocks[bcount].start_min = sm;
+                        blocks[bcount].end_min = em;
+                        blocks[bcount].col = 0;
+                        blocks[bcount].num_cols = 1;
+                        bcount++;
+                }
+
+                if (bcount > 0) {
+                        dtcm_layout_day_events(blocks, bcount);
+                        for (int b = 0; b < bcount; b++) {
+                                Paint_cache *pc = &c->paint_cache[blocks[b].cache_idx];
+                                int sm = blocks[b].start_min;
+                                int em = blocks[b].end_min;
+                                if (sm < grid_start_min) sm = grid_start_min;
+                                if (em > grid_end_min) em = grid_end_min;
+
+                                int cy = w->chart_y + ((sm - grid_start_min) * w->chart_hour_height) / 60;
+                                int cy2 = w->chart_y + ((em - grid_start_min) * w->chart_hour_height) / 60;
+                                int ch = cy2 - cy;
+                                if (ch < 16) ch = 16;
+                                if (cy + ch > w->chart_y + w->chart_height)
+                                        ch = (w->chart_y + w->chart_height) - cy;
+
+                                int nc = blocks[b].num_cols > 0 ? blocks[b].num_cols : 1;
+                                int sub_w = (w->day_width - 4) / nc;
+                                if (sub_w < 12) sub_w = 12;
+                                int cx = col_x + 2 + blocks[b].col * sub_w;
+                                int cw = (blocks[b].col == nc - 1)
+                                         ? ((col_x + w->day_width - 2) - cx)
+                                         : (sub_w - 2);
+
+                                char tstr[32];
+                                int h1 = hour(pc->start_time), m1 = minute(pc->start_time);
+                                if (dt == HOUR12) {
+                                        int h12 = h1 % 12; if (h12 == 0) h12 = 12;
+                                        snprintf(tstr, sizeof(tstr), "%d:%02d%s", h12, m1, h1 >= 12 ? "p" : "a");
+                                } else {
+                                        snprintf(tstr, sizeof(tstr), "%02d:%02d", h1, m1);
+                                }
+                                DtcmCategory cat = week_category_for_summary(pc->summary);
+                                Boolean sel = dtcm_selected_appt_matches(pc->start_time, pc->summary) ? True : False;
+                                week_draw_event_card(c, w, cx, cy, cw, ch, cat, sel, tstr,
+                                                     pc->summary ? pc->summary : "", rect);
+                                dtcm_hittest_add(cx, cy, cw, ch, blocks[b].cache_idx, day_lo);
+                        }
+                }
+
+                /* Overlaid calendar events for this day */
+                int novl = dtcm_overlay_count();
+                for (int oi = 0; oi < novl; oi++) {
+                        const DtcmOverlaySource *src = dtcm_overlay_get(oi);
+                        if (!src || !src->enabled) continue;
+                        for (int ei = 0; ei < src->event_count; ei++) {
+                                const DtcmIcsEvent *ev = &src->events[ei];
+                                if (ev->start_utc < day_lo || ev->start_utc >= day_hi)
+                                        continue;
+                                if (!dtcm_filter_matches(ev->summary))
+                                        continue;
+                                int sm = hour(ev->start_utc) * 60 + minute(ev->start_utc);
+                                int em = (ev->end_utc > ev->start_utc)
+                                         ? (hour(ev->end_utc) * 60 + minute(ev->end_utc))
+                                         : (sm + 60);
+                                if (em <= grid_start_min || sm >= grid_end_min) continue;
+                                if (sm < grid_start_min) sm = grid_start_min;
+                                if (em > grid_end_min) em = grid_end_min;
+                                int cy = w->chart_y + ((sm - grid_start_min) * w->chart_hour_height) / 60;
+                                int cy2 = w->chart_y + ((em - grid_start_min) * w->chart_hour_height) / 60;
+                                int ch = max(16, cy2 - cy);
+                                week_draw_event_card(c, w, col_x + 4, cy, w->day_width - 8, ch,
+                                                     src->color, False, "", ev->summary, rect);
+                        }
+                }
+        }
+
+        /* Live red "Now" indicator line + left dot across Today's column */
+        if (today_col >= 0) {
+                struct tm *now_tm = localtime(&cur_now);
+                if (now_tm && now_tm->tm_hour >= w->begin_hour && now_tm->tm_hour < w->end_hour) {
+                        int now_y = w->chart_y +
+                                    (now_tm->tm_hour - w->begin_hour) * w->chart_hour_height +
+                                    (now_tm->tm_min * w->chart_hour_height) / 60;
+                        int col_x = w->chart_x + today_col * w->day_width;
+                        XColor tcol;
+                        tcol.red = 0xd000; tcol.green = 0x2800; tcol.blue = 0x2400;
+                        tcol.flags = DoRed | DoGreen | DoBlue;
+                        Colormap cmap = DefaultColormap(xc->display, DefaultScreen(xc->display));
+                        Pixel tpix = XAllocColor(xc->display, cmap, &tcol) ? tcol.pixel : xc->hilight_color;
+                        XSetForeground(xc->display, xc->gc, tpix);
+                        XFillArc(xc->display, xc->xid, xc->gc, col_x - 3, now_y - 3, 7, 7, 0, 360 * 64);
+                        XFillRectangle(xc->display, xc->xid, xc->gc,
+                                       col_x + 1, now_y - 1,
+                                       (unsigned int)(w->day_width > 2 ? w->day_width - 2 : w->day_width), 2);
+                        XSetForeground(xc->display, xc->gc, xc->foreground);
+                }
+        }
 }
 /*
  *  Format 2 lines of appt data
@@ -1306,20 +1500,35 @@ draw_chart(Calendar *c, Week *w, XRectangle *rect)
         }
 }
 
+static int
+week_y_to_minutes(Week *w, int y)
+{
+        if (!w || w->chart_hour_height <= 0)
+                return w ? w->begin_hour * 60 : 9 * 60;
+        int rel = y - w->chart_y;
+        if (rel < 0) rel = 0;
+        if (rel > w->chart_height) rel = w->chart_height;
+        int raw = w->begin_hour * 60 + (rel * 60) / w->chart_hour_height;
+        int snapped = dtcm_snap_minutes(raw, 15);
+        if (snapped < w->begin_hour * 60) snapped = w->begin_hour * 60;
+        if (snapped > w->end_hour * 60) snapped = w->end_hour * 60;
+        return snapped;
+}
+
 static Boolean
-reschedule_week_appt(Calendar *c, int cache_idx, Tick target_day)
+reschedule_week_appt_times(Calendar *c, int cache_idx, Tick new_start, Tick new_end)
 {
         if (!c || c->cal_handle == 0 || !c->paint_cache ||
             cache_idx < 0 || cache_idx >= c->paint_cache_size)
                 return False;
 
         Paint_cache *pc = &c->paint_cache[cache_idx];
-        Tick src_day = lowerbound(pc->start_time);
-        Tick dst_day = lowerbound(target_day);
-        int delta_days = (int)((dst_day - src_day + (dst_day >= src_day ? 43200 : -43200)) / 86400);
-        if (delta_days == 0)
+        if (new_end <= new_start)
+                new_end = new_start + 15 * 60;
+        if (new_start == pc->start_time && new_end == pc->end_time)
                 return False;
 
+        Tick src_day = lowerbound(pc->start_time);
         Tick start = src_day;
         Tick stop = next_ndays(src_day, 1) - 1;
         CSA_attribute *range_attrs = nullptr;
@@ -1365,11 +1574,6 @@ reschedule_week_appt(Calendar *c, int cache_idx, Tick target_day)
                 return False;
         }
 
-        Tick new_start = dtcm_shift_time_by_days(pc->start_time, delta_days);
-        Tick new_end = (pc->end_time > pc->start_time)
-                       ? dtcm_shift_time_by_days(pc->end_time, delta_days)
-                       : new_start;
-
         char start_iso[BUFSIZ], end_iso[BUFSIZ];
         _csa_tick_to_iso8601(new_start, start_iso);
         _csa_tick_to_iso8601(new_end, end_iso);
@@ -1401,144 +1605,194 @@ reschedule_week_appt(Calendar *c, int cache_idx, Tick target_day)
         return False;
 }
 
+enum {
+        WEEK_DRAG_NONE = 0,
+        WEEK_DRAG_MOVE,
+        WEEK_DRAG_RESIZE,
+        WEEK_DRAG_CREATE
+};
+
 extern void
 week_event(XEvent *event)
 {
-	Calendar *c = calendar;
-        Props *p = (Props*)c->properties;
+        Calendar *c = calendar;
         static int lastdate;
         static XEvent lastevent;
+        static int drag_mode = WEEK_DRAG_NONE;
+        static Boolean drag_active = False;
         static int drag_cache_idx = -1;
         static int drag_start_x = 0, drag_start_y = 0;
+        static int drag_start_min = 0;
         static Tick drag_source_day = 0;
-        int x, y, i, j, hr, id;
-        Week    *w = (Week *)c->view->week_info;
-        Selection *wsel;
-        Editor *e = (Editor *)c->editor;
-        ToDo *t = (ToDo*)c->todo;
-        GEditor *ge = (GEditor*)c->geditor;
-        static int lastrow, lastcol;
-        int row, col;
+        static Cursor move_cursor = None;
+        static Cursor resize_cursor = None;
+        static Cursor create_cursor = None;
+        int x = event->xbutton.x;
+        int y = event->xbutton.y;
+        Week *w = (Week *)c->view->week_info;
+        if (!w) return;
+        Selection *wsel = (Selection *)w->current_selection;
 
-	x 	= event->xbutton.x;
-	y 	= event->xbutton.y;
-        wsel    = (Selection *)w->current_selection;
-
-        switch(event->type) {
+        switch (event->type) {
         case MotionNotify:
-                j = week_xytoclock(w, x, y);
-                (col = dow(j)) == 0 ? col = 6 : col--;
-                if (inchart(w, x, y))
-                        row = (double)(y - w->chart_y) /
-                                (double)(w->chart_hour_height+ w->add_pixels);
-                else
-                        row = wsel->row;
-                if (j != lastdate || lastcol != col || lastrow != row) {
-                        calendar_deselect(c);
-                        wsel->row = row;
-                        wsel->col = col;
-                        if (j > 0) {
-                                c->view->olddate = c->view->date;
-                                c->view->date = j;
-                                calendar_select(c, weekdaySelect, nullptr);
+                if (drag_mode != WEEK_DRAG_NONE) {
+                        if (!drag_active && (abs(x - drag_start_x) >= 6 || abs(y - drag_start_y) >= 6)) {
+                                drag_active = True;
+                                if (drag_mode == WEEK_DRAG_RESIZE) {
+                                        if (resize_cursor == None)
+                                                resize_cursor = XCreateFontCursor(XtDisplay(c->canvas), XC_sb_v_double_arrow);
+                                        XDefineCursor(XtDisplay(c->canvas), XtWindow(c->canvas), resize_cursor);
+                                } else if (drag_mode == WEEK_DRAG_MOVE) {
+                                        if (move_cursor == None)
+                                                move_cursor = XCreateFontCursor(XtDisplay(c->canvas), XC_fleur);
+                                        XDefineCursor(XtDisplay(c->canvas), XtWindow(c->canvas), move_cursor);
+                                } else if (drag_mode == WEEK_DRAG_CREATE) {
+                                        if (create_cursor == None)
+                                                create_cursor = XCreateFontCursor(XtDisplay(c->canvas), XC_crosshair);
+                                        XDefineCursor(XtDisplay(c->canvas), XtWindow(c->canvas), create_cursor);
+                                }
+                        }
+                        if (drag_active && c->message_text) {
+                                int cur_min = week_y_to_minutes(w, y);
+                                char msg[128];
+                                if (drag_mode == WEEK_DRAG_RESIZE) {
+                                        snprintf(msg, sizeof(msg), "Resize end -> %02d:%02d",
+                                                 cur_min / 60, cur_min % 60);
+                                } else if (drag_mode == WEEK_DRAG_MOVE) {
+                                        Tick tday = week_xytoclock(w, x, y);
+                                        int dcol = (tday > 0) ? ((dow(tday) == 0) ? 6 : dow(tday) - 1) : 0;
+                                        snprintf(msg, sizeof(msg), "Move -> %s %02d:%02d",
+                                                 days[dcol == 6 ? 0 : dcol + 1],
+                                                 cur_min / 60, cur_min % 60);
+                                } else {
+                                        int s = drag_start_min < cur_min ? drag_start_min : cur_min;
+                                        int en = drag_start_min < cur_min ? cur_min : drag_start_min;
+                                        if (en < s + 15) en = s + 15;
+                                        snprintf(msg, sizeof(msg), "New event: %02d:%02d - %02d:%02d",
+                                                 s / 60, s % 60, en / 60, en % 60);
+                                }
+                                set_message(c->message_text, msg);
                         }
                 }
-                lastcol = wsel->col;
-                lastrow = wsel->row;
+                break;
+
+        case ButtonPress: {
+                Tick j = week_xytoclock(w, x, y);
+                if (j <= 0)
+                        return;
+                if (event->xbutton.button == Button3) {
+                        const DtcmHitBox *hb3 = dtcm_hittest_find(x, y);
+                        int hidx = (hb3 && hb3->cache_idx >= 0) ? hb3->cache_idx : -1;
+                        if (hidx >= 0 && c->paint_cache && hidx < c->paint_cache_size) {
+                                Paint_cache *pc = &c->paint_cache[hidx];
+                                dtcm_selected_appt_set(hidx, pc->start_time, pc->end_time,
+                                                       pc->show_time, pc->summary);
+                        }
+                        dtcm_context_menu_popup(c, &event->xbutton, j, hidx);
+                        break;
+                }
+
+                drag_mode = WEEK_DRAG_NONE;
+                drag_active = False;
+                drag_cache_idx = -1;
+
+                if (event->xbutton.button == Button1) {
+                        const DtcmHitBox *hb1 = dtcm_hittest_find(x, y);
+                        drag_start_x = x;
+                        drag_start_y = y;
+                        drag_start_min = week_y_to_minutes(w, y);
+                        drag_source_day = lowerbound(j);
+                        if (hb1 && hb1->cache_idx >= 0 && c->paint_cache &&
+                            hb1->cache_idx < c->paint_cache_size) {
+                                Paint_cache *pc = &c->paint_cache[hb1->cache_idx];
+                                dtcm_selected_appt_set(hb1->cache_idx, pc->start_time, pc->end_time,
+                                                       pc->show_time, pc->summary);
+                                drag_cache_idx = hb1->cache_idx;
+                                drag_mode = (y >= hb1->y + hb1->h - 7 && hb1->h >= 16)
+                                            ? WEEK_DRAG_RESIZE : WEEK_DRAG_MOVE;
+                        } else if (inchart(w, x, y)) {
+                                drag_mode = WEEK_DRAG_CREATE;
+                        }
+                }
+
+                if (ds_is_double_click(&lastevent, event)) {
+                        drag_mode = WEEK_DRAG_NONE;
+                        drag_active = False;
+                        int hr = inchart(w, x, y) ? week_xytohour(w, x, y) : w->begin_hour;
+                        if (drag_cache_idx >= 0) {
+                                dtcm_inspector_open_event(c, drag_cache_idx);
+                        } else {
+                                dtcm_inspector_open_new(c, next_nhours(j, hr), next_nhours(j, hr + 1));
+                        }
+                        drag_cache_idx = -1;
+                } else {
+                        calendar_deselect(c);
+                        int col = dow(j);
+                        wsel->col = (col == 0) ? 6 : col - 1;
+                        wsel->row = inchart(w, x, y) ? (y - w->chart_y) / max(1, w->chart_hour_height) : 0;
+                        c->view->olddate = c->view->date;
+                        c->view->date = j;
+                        calendar_select(c, weekdaySelect, nullptr);
+                }
                 lastdate = c->view->date;
                 break;
-     case ButtonPress:
-		j = week_xytoclock(w, x, y);
-		if (j == -1)
-			return;
-		if (event->xbutton.button == Button3) {
-			const DtcmHitBox *hb3 = dtcm_hittest_find(x, y);
-			int hidx = (hb3 && hb3->cache_idx >= 0) ? hb3->cache_idx : -1;
-			if (hidx >= 0 && c->paint_cache && hidx < c->paint_cache_size) {
-				Paint_cache *pc = &c->paint_cache[hidx];
-				dtcm_selected_appt_set(hidx, pc->start_time, pc->end_time,
-						       pc->show_time, pc->summary);
-			}
-			dtcm_context_menu_popup(c, &event->xbutton, j, hidx);
-			break;
-		}
-		drag_cache_idx = -1;
-		if (event->xbutton.button == Button1) {
-			const DtcmHitBox *hb1 = dtcm_hittest_find(x, y);
-			if (hb1 && hb1->cache_idx >= 0 && c->paint_cache &&
-			    hb1->cache_idx < c->paint_cache_size) {
-				Paint_cache *pc = &c->paint_cache[hb1->cache_idx];
-				dtcm_selected_appt_set(hb1->cache_idx, pc->start_time, pc->end_time,
-						       pc->show_time, pc->summary);
-				drag_cache_idx = hb1->cache_idx;
-				drag_start_x = x;
-				drag_start_y = y;
-				drag_source_day = hb1->day;
-			}
-		}
-		hr = (inchart(w, x, y)) ? week_xytohour(w, x, y) : (wsel->row + w->begin_hour);
+        }
 
-		if (ds_is_double_click(&lastevent, event)) {
-			_DtTurnOnHourGlass(c->frame);
-			if (j == lastdate) {
-				show_editor(c, next_nhours(j, hr), next_nhours(j, hr + 1), False);
-			}
-			else if (editor_showing(e)) {
-				set_editor_defaults(e, next_nhours(j, hr), next_nhours(j, hr + 1), False);
-				add_all_appt(e);
-			}
-			_DtTurnOffHourGlass(c->frame);
-		}
-		else {
-			calendar_deselect(c);
-			(wsel->col = dow(j)) == 0 ?
-				wsel->col = 6 : wsel->col--;
-			if (inchart(w, x, y))
-				wsel->row = (double)(y - w->chart_y) /
-				(double)(w->chart_hour_height + w->add_pixels);
-			if (j > 0) {
-				c->view->olddate = c->view->date;
-				c->view->date = j;
-				calendar_select(c, weekdaySelect, nullptr);
-			}
-			if (editor_showing(e)) {
-				set_editor_defaults(e, next_nhours(j, hr), next_nhours(j, hr + 1), False);
-				add_all_appt(e);
-			}
-			if (todo_showing(t)) {
-				set_todo_defaults(t);
-				add_all_todo(t);
-			}
-			if (geditor_showing(ge)) {
-				set_geditor_defaults(ge, 0, 0);
-				add_all_gappt(ge);
-			}
-		}
-		lastdate = c->view->date;
-		lastcol = wsel->col;
-		lastrow = wsel->row;
-                break;
         case ButtonRelease:
-                if (event->xbutton.button == Button1 && drag_cache_idx >= 0) {
-                        int dx = x - drag_start_x;
-                        int dy = y - drag_start_y;
-                        if (dx < 0) dx = -dx;
-                        if (dy < 0) dy = -dy;
+                if (event->xbutton.button == Button1 && drag_mode != WEEK_DRAG_NONE) {
+                        if (drag_active)
+                                XUndefineCursor(XtDisplay(c->canvas), XtWindow(c->canvas));
+                        int cur_min = week_y_to_minutes(w, y);
                         Tick drop_day = week_xytoclock(w, x, y);
-                        if ((dx > 8 || dy > 8) && drop_day > 0 && drop_day != drag_source_day) {
-                                if (reschedule_week_appt(c, drag_cache_idx, drop_day)) {
+                        if (drop_day <= 0) drop_day = drag_source_day;
+                        Tick drop_base = lowerbound(drop_day);
+
+                        if (drag_active && drag_mode == WEEK_DRAG_MOVE && drag_cache_idx >= 0 &&
+                            c->paint_cache && drag_cache_idx < c->paint_cache_size) {
+                                Paint_cache *pc = &c->paint_cache[drag_cache_idx];
+                                Tick dur = (pc->end_time > pc->start_time) ? (pc->end_time - pc->start_time) : 3600;
+                                Tick new_start = drop_base + (Tick)cur_min * 60;
+                                Tick new_end = new_start + dur;
+                                if (reschedule_week_appt_times(c, drag_cache_idx, new_start, new_end)) {
                                         invalidate_cache(c);
                                         paint_weekview(c, nullptr);
                                         if (c->message_text)
-                                                set_message(c->message_text, "Moved appointment to new day.");
+                                                set_message(c->message_text, "Appointment moved (Ctrl+Z to undo).");
                                 }
+                        } else if (drag_active && drag_mode == WEEK_DRAG_RESIZE && drag_cache_idx >= 0 &&
+                                   c->paint_cache && drag_cache_idx < c->paint_cache_size) {
+                                Paint_cache *pc = &c->paint_cache[drag_cache_idx];
+                                Tick src_base = lowerbound(pc->start_time);
+                                Tick new_end = src_base + (Tick)cur_min * 60;
+                                if (new_end < pc->start_time + 15 * 60)
+                                        new_end = pc->start_time + 15 * 60;
+                                if (reschedule_week_appt_times(c, drag_cache_idx, pc->start_time, new_end)) {
+                                        invalidate_cache(c);
+                                        paint_weekview(c, nullptr);
+                                        if (c->message_text)
+                                                set_message(c->message_text, "Appointment duration updated (Ctrl+Z to undo).");
+                                }
+                        } else if (drag_active && drag_mode == WEEK_DRAG_CREATE) {
+                                int s = drag_start_min < cur_min ? drag_start_min : cur_min;
+                                int en = drag_start_min < cur_min ? cur_min : drag_start_min;
+                                if (en < s + 15) en = s + 15;
+                                if (c->message_text) set_message(c->message_text, "");
+                                dtcm_inspector_open_new(c, drag_source_day + (Tick)s * 60,
+                                                        drag_source_day + (Tick)en * 60);
+                        } else if (!drag_active && drag_cache_idx >= 0 &&
+                                   c->paint_cache && drag_cache_idx < c->paint_cache_size) {
+                                /* Single click on event card opens Right-hand Inspector Drawer */
+                                dtcm_inspector_open_event(c, drag_cache_idx);
                         }
+                        drag_mode = WEEK_DRAG_NONE;
+                        drag_active = False;
                         drag_cache_idx = -1;
                 }
                 break;
-        default: 
+
+        default:
                 break;
-        };             /* switch */
+        }
         if (event->type == ButtonPress && event->xbutton.button == Button1)
                 lastevent = *event;
 }
@@ -1546,45 +1800,21 @@ week_event(XEvent *event)
 static int
 week_xytohour(Week *w, int x, int y)
 {
-        if (!inchart(w, x, y))
-                return(-1);
-        y -= w->chart_y;
-        return(w->begin_hour + ((double)y /
-                (double)(w->chart_hour_height + w->add_pixels)));
+        if (!inchart(w, x, y) || w->chart_hour_height <= 0)
+                return w ? w->begin_hour : 9;
+        return w->begin_hour + (y - w->chart_y) / w->chart_hour_height;
 }
 
 static int
 week_xytoclock(Week *w, int x, int y)
 {
-        int     dow;
-
-        /*
-         * Convert the x and y location on the week view to a date
-         */
-        if (inchart(w, x, y)) {
-                dow = (double)(x - w->chart_x)/(double)w->chart_day_width;
-        } else if (inweek(w, x, y)) {
-                if (y < w->y + w->day_height)
-                        dow = (x - w->x)/w->day_width;
-                else
-                        dow = (x - w->x - 3 * w->day_width)/w->day_width
-+ 5;
-        } else
-                return(0);
-
-	if (w->start_date == get_bot()) {
-		if (dow < 3)
-			return(-1);
-		else
-			dow = dow - 3;
-	}
-	else if (w->start_date == (time_t)last_ndays(get_eot(), 3)) {
-		if (dow > 3) {
-			return(-1);
-		}
-	}
-
-        return(w->start_date + dow * daysec);
+        int col;
+        if (!w || w->day_width <= 0 || !inweek(w, x, y))
+                return 0;
+        col = (x - w->chart_x) / w->day_width;
+        if (col < 0) col = 0;
+        if (col > 6) col = 6;
+        return (int)(w->start_date + (Tick)col * daysec);
 }
 
 

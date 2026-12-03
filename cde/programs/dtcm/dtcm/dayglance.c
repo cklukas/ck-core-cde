@@ -83,6 +83,7 @@ static char sccsid[] = "@(#)dayglance.c 1.76 95/04/24 Copyr 1991 Sun Microsystem
 #include "group_editor.h"
 #include "ics_io.h"
 #include "ux_helpers.h"
+#include "inspector_drawer.h"
 #include "context_menu.h"
 #include "undo_stack.h"
 #include "agenda_ui.h"
@@ -223,14 +224,14 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 	x2 = x + w;
 	y = c->view->topoffset;
 	for (i = 0; i <= num_hrs; i++) {
-		gr_draw_line(c->xcontext, x, y, x2, y, gr_solid, rect);
+		gr_draw_muted_line(c->xcontext, x, y, x2, y, gr_solid, rect);
 		y += h;
 	}
 	/* draw vertical line */
 	y = c->view->topoffset;
 	y2 = y + num_hrs * h;
 	x += hrbox_margin;
-	gr_draw_line(c->xcontext, x, y, x, y2, gr_solid, rect);
+	gr_draw_muted_line(c->xcontext, x, y, x, y2, gr_solid, rect);
 
 	x = MOBOX_AREA_WIDTH+3;
 	y += h/2+4;
@@ -1471,8 +1472,13 @@ day_event(XEvent *event)
                                 int en = day_drag_start_min < cur_min ? cur_min : day_drag_start_min;
                                 if (en < s + 15) en = s + 15;
                                 set_message(c->message_text, "");
-                                show_editor(c, day_base + (Tick)s * 60, day_base + (Tick)en * 60, False);
+                                dtcm_inspector_open_new(c, day_base + (Tick)s * 60, day_base + (Tick)en * 60);
                         }
+                } else if (!day_drag_active && day_drag_mode != DAY_DRAG_NONE &&
+                           day_drag_idx >= 0 && c->paint_cache &&
+                           day_drag_idx < c->paint_cache_size) {
+                        /* Single click on an event opens the Right-hand Inspector Drawer */
+                        dtcm_inspector_open_event(c, day_drag_idx);
                 }
                 day_drag_mode = DAY_DRAG_NONE;
                 day_drag_active = False;
@@ -1709,12 +1715,12 @@ create_month_panels(Calendar *c)
 	XtSetArg(al[ac], XmNtopAttachment, XmATTACH_OPPOSITE_WIDGET); ac++;
         XtSetArg(al[ac], XmNtopWidget, c->canvas); ac++;
 	XtSetArg(al[ac], XmNrightAttachment, XmATTACH_POSITION); ac++;
-        XtSetArg(al[ac], XmNrightPosition, 40); ac++;
-	XtSetArg(al[ac], XmNleftAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNrightPosition, 45); ac++;
+	XtSetArg(al[ac], XmNleftAttachment, XmATTACH_OPPOSITE_WIDGET); ac++;
+        XtSetArg(al[ac], XmNleftWidget, c->canvas); ac++;
         XtSetArg(al[ac], XmNleftOffset, 2); ac++;
         XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_POSITION); ac++;
         XtSetArg(al[ac], XmNbottomPosition, 95); ac++;
-        XtSetArg(al[ac], XmNleftAttachment, XmATTACH_FORM); ac++;
 	d->panel_form = XmCreateForm(c->form, "quarter", al, ac);
 
 

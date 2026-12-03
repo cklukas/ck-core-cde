@@ -85,6 +85,7 @@ static char sccsid[] = "@(#)yearglance.c 1.37 95/07/27 Copyr 1991 Sun Microsyste
 #include "agenda_ui.h"
 #include "yearglance.h"
 #include "calendar.h"
+#include "overlay_ui.h"
 #include "help.h"
 
 #define XOS_USE_XT_LOCKING
@@ -208,6 +209,30 @@ paint_year(Calendar *c)
 /*
  * swap in year form if it's not already there
  */
+	{
+		Widget left_w = dtcm_overlay_sidebar_widget();
+		if (left_w) {
+			XtVaSetValues(y->label_form,
+				XmNleftAttachment, XmATTACH_WIDGET,
+				XmNleftWidget, left_w,
+				XmNleftOffset, 2,
+				nullptr);
+			XtVaSetValues(y->form,
+				XmNleftAttachment, XmATTACH_WIDGET,
+				XmNleftWidget, left_w,
+				XmNleftOffset, 2,
+				nullptr);
+		} else {
+			XtVaSetValues(y->label_form,
+				XmNleftAttachment, XmATTACH_FORM,
+				XmNleftOffset, 1,
+				nullptr);
+			XtVaSetValues(y->form,
+				XmNleftAttachment, XmATTACH_FORM,
+				XmNleftOffset, 1,
+				nullptr);
+		}
+	}
 	XtUnmapWidget(c->canvas);
 	XtManageChild(y->label_form);
 	XtMapWidget(y->label_form);
@@ -384,7 +409,7 @@ static int anchors[] = {
  */
 	ac=0;
 	XtSetArg(al[ac], XmNtopAttachment, XmATTACH_WIDGET); ac++;
-	XtSetArg(al[ac], XmNtopWidget, c->previous); ac++;
+	XtSetArg(al[ac], XmNtopWidget, c->toolbar); ac++;
 	XtSetArg(al[ac], XmNrightAttachment, XmATTACH_FORM); ac++;
 	XtSetArg(al[ac], XmNleftAttachment, XmATTACH_FORM); ac++;
 	XtSetArg(al[ac], XmNleftOffset, 1); ac++;

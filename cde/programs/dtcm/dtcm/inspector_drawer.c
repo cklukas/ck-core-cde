@@ -1,0 +1,757 @@
+/*
+ * CDE - Common Desktop Environment
+ *
+ * Collapsible right-hand Event Inspector Drawer for dtcm.
+ * Docked beside the schedule canvas so events can be created and edited
+ * without covering the active Day, Week, Month, or Agenda view.
+ */
+
+#include <EUSCompat.h>
+#include <ctype.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include <Xm/Xm.h>
+#include <Xm/Form.h>
+#include <Xm/LabelG.h>
+#include <Xm/PushB.h>
+#include <Xm/RowColumn.h>
+#include <Xm/Separator.h>
+#include <Xm/TextF.h>
+#include <Xm/ToggleB.h>
+
+#include "inspector_drawer.h"
+#include "agenda_ui.h"
+#include "calendar.h"
+#include "dayglance.h"
+#include "editor.h"
+#include "misc.h"
+#include "monthglance.h"
+#include "timeops.h"
+#include "undo_stack.h"
+#include "util.h"
+#include "ux_helpers.h"
+#include "weekglance.h"
+
+static Calendar *g_insp_cal = nullptr;
+static Widget g_insp_form = nullptr;
+static Widget g_insp_title_lbl = nullptr;
+static Widget g_insp_summary_tf = nullptr;
+static Widget g_insp_date_tf = nullptr;
+static Widget g_insp_start_tf = nullptr;
+static Widget g_insp_end_tf = nullptr;
+static Widget g_insp_cat_btns[DTCM_CAT_COUNT] = { nullptr };
+static Widget g_insp_save_btn = nullptr;
+static Widget g_insp_del_btn = nullptr;
+static Widget g_insp_status_lbl = nullptr;
+
+static Boolean g_insp_visible = False;
+static Boolean g_insp_edit_mode = False;
+static Tick g_orig_start = 0;
+static Tick g_orig_end = 0;
+static int g_orig_show_time = 1;
+static char g_orig_summary[1024] = "";
+static DtcmCategory g_insp_cat = DTCM_CAT_NONE;
+
+static void
+insp_repaint_active(Calendar *c)
+{
+    if (!c || !c->view)
+        return;
+    if (c->view->glance == agendaGlance)
+        paint_agendaview(c);
+    else if (c->view->glance == monthGlance)
+        prepare_to_paint_monthview(c, nullptr);
+    else if (c->view->glance == weekGlance)
+        paint_weekview(c, nullptr);
+    else if (c->view->glance == dayGlance)
+        paint_dayview(c, True, nullptr, False);
+}
+
+static void
+insp_set_status(const char *msg)
+{
+    if (!g_insp_status_lbl)
+        return;
+    XmString s = XmStringCreateLocalized((char *)(msg ? msg : ""));
+    XtVaSetValues(g_insp_status_lbl, XmNlabelString, s, nullptr);
+    XmStringFree(s);
+}
+
+static void
+insp_strip_cat_prefix(const char *in, char *out, size_t out_len, DtcmCategory *out_cat)
+{
+    if (out_cat) *out_cat = DTCM_CAT_NONE;
+    if (!in) {
+        if (out && out_len) out[0] = '\0';
+        return;
+    }
+    if (in[0] == '[') {
+        const char *rb = strchr(in, ']');
+        if (rb && rb > in + 1 && (size_t)(rb - in) < 32) {
+            char tag[32];
+            size_t tlen = (size_t)(rb - in - 1);
+            memcpy(tag, in + 1, tlen);
+            tag[tlen] = '\0';
+            DtcmCategory c = dtcm_category_from_name(tag);
+            if (c != DTCM_CAT_NONE) {
+                if (out_cat) *out_cat = c;
+                const char *rest = rb + 1;
+                while (*rest == ' ') rest++;
+                snprintf(out, out_len, "%s", rest);
+                return;
+            }
+        }
+    }
+    snprintf(out, out_len, "%s", in);
+}
+
+static int
+insp_parse_date_time(const char *date_s, const char *time_s, Tick *out_tick)
+{
+    int y = 0, m = 0, d = 0, hh = 0, mm = 0;
+    if (!date_s || sscanf(date_s, "%d-%d-%d", &y, &m, &d) != 3)
+        return -1;
+    if (y < 1970 || y > 2037 || m < 1 || m > 12 || d < 1 || d > 31)
+        return -1;
+    if (!time_s || sscanf(time_s, "%d:%d", &hh, &mm) != 2)
+        return -1;
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59)
+        return -1;
+    struct tm t;
+    memset(&t, 0, sizeof(t));
+    t.tm_year = y - 1900;
+    t.tm_mon = m - 1;
+    t.tm_mday = d;
+    t.tm_hour = hh;
+    t.tm_min = mm;
+    t.tm_sec = 0;
+    t.tm_isdst = -1;
+    time_t res = mktime(&t);
+    if (res == (time_t)-1)
+        return -1;
+    *out_tick = (Tick)res;
+    return 0;
+}
+
+static CSA_entry_handle
+insp_find_csa_entry(Calendar *c, Tick start_t, const char *summary,
+                    CSA_entry_handle **out_list)
+{
+    if (!c || c->cal_handle == 0 || !out_list)
+        return 0;
+    *out_list = nullptr;
+    Tick day_start = lowerbound(start_t);
+    Tick day_end = next_ndays(day_start, 1) - 1;
+
+    CSA_attribute *range_attrs = nullptr;
+    CSA_enum *ops = nullptr;
+    int rcount = 0;
+    CSA_uint32 n_entries = 0;
+    CSA_entry_handle *list = nullptr;
+
+    setup_range(&range_attrs, &ops, &rcount, day_start, day_end, CSA_TYPE_EVENT,
+                0, B_FALSE, c->general->version);
+    CSA_return_code stat = csa_list_entries(c->cal_handle, rcount, range_attrs,
+                                            ops, &n_entries, &list, nullptr);
+    free_range(&range_attrs, &ops, rcount);
+    if (stat != CSA_SUCCESS || !list || n_entries == 0) {
+        if (list) csa_free(list);
+        return 0;
+    }
+
+    CSA_entry_handle found = 0;
+    Dtcm_appointment *appt = allocate_appt_struct(appt_read,
+                                                  c->general->version,
+                                                  CSA_ENTRY_ATTR_START_DATE_I,
+                                                  CSA_ENTRY_ATTR_SUMMARY_I,
+                                                  nullptr);
+    for (CSA_uint32 i = 0; i < n_entries; i++) {
+        if (query_appt_struct(c->cal_handle, list[i], appt) == CSA_SUCCESS) {
+            Tick st = 0;
+            if (appt->time && appt->time->value && appt->time->value->item.date_time_value)
+                _csa_iso8601_to_tick(appt->time->value->item.date_time_value, &st);
+            const char *sum = (appt->what && appt->what->value && appt->what->value->item.string_value)
+                              ? appt->what->value->item.string_value : "";
+            if (st == start_t && strcmp(sum, summary ? summary : "") == 0) {
+                found = list[i];
+                break;
+            }
+        }
+    }
+    free_appt_struct(&appt);
+    if (!found) {
+        csa_free(list);
+        return 0;
+    }
+    *out_list = list;
+    return found;
+}
+
+static void
+insp_cat_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)w;
+    XmToggleButtonCallbackStruct *cbs = (XmToggleButtonCallbackStruct *)call_data;
+    if (!cbs || !cbs->set)
+        return;
+    g_insp_cat = (DtcmCategory)(intptr_t)cd;
+}
+
+static void
+insp_close_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)w; (void)cd; (void)call_data;
+    dtcm_inspector_close(g_insp_cal);
+}
+
+static void
+insp_full_editor_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)w; (void)cd; (void)call_data;
+    if (!g_insp_cal) return;
+    Tick st = g_orig_start ? g_orig_start : next_nhours(lowerbound(g_insp_cal->view->date), 9);
+    Tick en = (g_orig_end > st) ? g_orig_end : st + 3600;
+    show_editor(g_insp_cal, st, en, g_orig_show_time ? False : True);
+    if (g_insp_edit_mode && g_orig_summary[0]) {
+        editor_select_appt(g_insp_cal, g_orig_start, g_orig_summary);
+    }
+}
+
+static void
+insp_save_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)w; (void)cd; (void)call_data;
+    Calendar *c = g_insp_cal;
+    if (!c || c->cal_handle == 0)
+        return;
+
+    char *raw_sum = XmTextFieldGetString(g_insp_summary_tf);
+    char *date_s  = XmTextFieldGetString(g_insp_date_tf);
+    char *start_s = XmTextFieldGetString(g_insp_start_tf);
+    char *end_s   = XmTextFieldGetString(g_insp_end_tf);
+
+    Tick new_start = 0, new_end = 0;
+    if (insp_parse_date_time(date_s, start_s, &new_start) != 0 ||
+        insp_parse_date_time(date_s, end_s, &new_end) != 0) {
+        insp_set_status("Invalid date/time (use YYYY-MM-DD and HH:MM).");
+        XtFree(raw_sum); XtFree(date_s); XtFree(start_s); XtFree(end_s);
+        return;
+    }
+    if (new_end <= new_start)
+        new_end = new_start + 15 * 60;
+
+    char final_sum[1024];
+    const char *trimmed = raw_sum ? raw_sum : "";
+    while (*trimmed == ' ') trimmed++;
+    if (!trimmed[0]) trimmed = "Untitled Event";
+    if (g_insp_cat != DTCM_CAT_NONE) {
+        snprintf(final_sum, sizeof(final_sum), "[%s] %s",
+                 dtcm_category_name(g_insp_cat), trimmed);
+    } else {
+        snprintf(final_sum, sizeof(final_sum), "%s", trimmed);
+    }
+
+    char start_iso[BUFSIZ], end_iso[BUFSIZ];
+    _csa_tick_to_iso8601(new_start, start_iso);
+    _csa_tick_to_iso8601(new_end, end_iso);
+
+    CSA_return_code stat = CSA_E_FAILURE;
+    if (g_insp_edit_mode) {
+        CSA_entry_handle *list = nullptr;
+        CSA_entry_handle target = insp_find_csa_entry(c, g_orig_start, g_orig_summary, &list);
+        if (target != 0) {
+            CSA_attribute_value vals[3];
+            CSA_attribute attrs[3];
+            memset(vals, 0, sizeof(vals));
+            memset(attrs, 0, sizeof(attrs));
+            vals[0].type = CSA_VALUE_DATE_TIME;
+            vals[0].item.date_time_value = start_iso;
+            attrs[0].name = CSA_ENTRY_ATTR_START_DATE;
+            attrs[0].value = &vals[0];
+
+            vals[1].type = CSA_VALUE_DATE_TIME;
+            vals[1].item.date_time_value = end_iso;
+            attrs[1].name = CSA_ENTRY_ATTR_END_DATE;
+            attrs[1].value = &vals[1];
+
+            vals[2].type = CSA_VALUE_STRING;
+            vals[2].item.string_value = final_sum;
+            attrs[2].name = CSA_ENTRY_ATTR_SUMMARY;
+            attrs[2].value = &vals[2];
+
+            CSA_entry_handle updated = 0;
+            stat = csa_update_entry_attributes(c->cal_handle, target, CSA_SCOPE_ONE,
+                                               CSA_FALSE, 3, attrs, &updated, nullptr);
+            if (updated) csa_free((CSA_buffer)(uintptr_t)updated);
+            if (list) csa_free(list);
+            if (stat == CSA_SUCCESS) {
+                dtcm_undo_push_reschedule(g_orig_start, g_orig_end,
+                                          new_start, new_end,
+                                          g_orig_show_time, final_sum);
+                g_orig_start = new_start;
+                g_orig_end = new_end;
+                snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", final_sum);
+            }
+        }
+    } else {
+        CSA_attribute_value vals[5];
+        CSA_attribute attrs[5];
+        memset(vals, 0, sizeof(vals));
+        memset(attrs, 0, sizeof(attrs));
+
+        vals[0].type = CSA_VALUE_DATE_TIME;
+        vals[0].item.date_time_value = start_iso;
+        attrs[0].name = CSA_ENTRY_ATTR_START_DATE;
+        attrs[0].value = &vals[0];
+
+        vals[1].type = CSA_VALUE_DATE_TIME;
+        vals[1].item.date_time_value = end_iso;
+        attrs[1].name = CSA_ENTRY_ATTR_END_DATE;
+        attrs[1].value = &vals[1];
+
+        vals[2].type = CSA_VALUE_STRING;
+        vals[2].item.string_value = final_sum;
+        attrs[2].name = CSA_ENTRY_ATTR_SUMMARY;
+        attrs[2].value = &vals[2];
+
+        vals[3].type = CSA_VALUE_UINT32;
+        vals[3].item.uint32_value = CSA_TYPE_EVENT;
+        attrs[3].name = CSA_ENTRY_ATTR_TYPE;
+        attrs[3].value = &vals[3];
+
+        vals[4].type = CSA_VALUE_SINT32;
+        vals[4].item.sint32_value = 1;
+        attrs[4].name = CSA_X_DT_ENTRY_ATTR_SHOWTIME;
+        attrs[4].value = &vals[4];
+
+        CSA_entry_handle added = 0;
+        stat = csa_add_entry(c->cal_handle, 5, attrs, &added, nullptr);
+        if (added) csa_free((CSA_buffer)(uintptr_t)added);
+        if (stat == CSA_SUCCESS) {
+            g_insp_edit_mode = True;
+            g_orig_start = new_start;
+            g_orig_end = new_end;
+            g_orig_show_time = 1;
+            snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", final_sum);
+            if (g_insp_del_btn) XtSetSensitive(g_insp_del_btn, True);
+            XmString hdr = XmStringCreateLocalized("Event Inspector");
+            XtVaSetValues(g_insp_title_lbl, XmNlabelString, hdr, nullptr);
+            XmStringFree(hdr);
+        }
+    }
+
+    XtFree(raw_sum); XtFree(date_s); XtFree(start_s); XtFree(end_s);
+
+    if (stat == CSA_SUCCESS) {
+        invalidate_cache(c);
+        insp_repaint_active(c);
+        insp_set_status("Saved.");
+        if (c->message_text)
+            set_message(c->message_text, "Event saved.");
+    } else {
+        insp_set_status("Could not save event.");
+    }
+}
+
+static void
+insp_delete_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)w; (void)cd; (void)call_data;
+    Calendar *c = g_insp_cal;
+    if (!c || c->cal_handle == 0 || !g_insp_edit_mode)
+        return;
+
+    CSA_entry_handle *list = nullptr;
+    CSA_entry_handle target = insp_find_csa_entry(c, g_orig_start, g_orig_summary, &list);
+    if (target == 0) {
+        insp_set_status("Event not found.");
+        return;
+    }
+    CSA_return_code stat = csa_delete_entry(c->cal_handle, target, CSA_SCOPE_ONE, nullptr);
+    if (list) csa_free(list);
+    if (stat == CSA_SUCCESS) {
+        dtcm_selected_appt_clear();
+        invalidate_cache(c);
+        insp_repaint_active(c);
+        if (c->message_text)
+            set_message(c->message_text, "Event deleted.");
+        dtcm_inspector_close(c);
+    } else {
+        insp_set_status("Delete failed.");
+    }
+}
+
+static void
+ensure_inspector_widget(Calendar *c)
+{
+    if (g_insp_form || !c || !c->form)
+        return;
+    g_insp_cal = c;
+
+    g_insp_form = XtVaCreateWidget("inspectorDrawer",
+        xmFormWidgetClass, c->form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, c->toolbar,
+        XmNbottomAttachment, XmATTACH_WIDGET,
+        XmNbottomWidget, c->message_text,
+        XmNrightAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_NONE,
+        XmNwidth, 265,
+        XmNresizable, False,
+        XmNshadowThickness, 1,
+        XmNshadowType, XmSHADOW_ETCHED_IN,
+        XmNmarginWidth, 8,
+        XmNmarginHeight, 8,
+        nullptr);
+
+    XmString close_s = XmStringCreateLocalized("x");
+    Widget close_btn = XtVaCreateManagedWidget("inspCloseBtn",
+        xmPushButtonWidgetClass, g_insp_form,
+        XmNlabelString, close_s,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        XmNmarginWidth, 6,
+        XmNmarginHeight, 1,
+        nullptr);
+    XmStringFree(close_s);
+    XtAddCallback(close_btn, XmNactivateCallback, insp_close_cb, nullptr);
+
+    XmString hdr_s = XmStringCreateLocalized("Event Inspector");
+    g_insp_title_lbl = XtVaCreateManagedWidget("inspTitle",
+        xmLabelGadgetClass, g_insp_form,
+        XmNlabelString, hdr_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNtopOffset, 3,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_WIDGET,
+        XmNrightWidget, close_btn,
+        XmNrightOffset, 4,
+        nullptr);
+    XmStringFree(hdr_s);
+
+    Widget sep = XtVaCreateManagedWidget("inspSep",
+        xmSeparatorWidgetClass, g_insp_form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, close_btn,
+        XmNtopOffset, 6,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+
+    XmString sl_s = XmStringCreateLocalized("Title:");
+    Widget sl = XtVaCreateManagedWidget("inspSumLbl",
+        xmLabelGadgetClass, g_insp_form,
+        XmNlabelString, sl_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, sep,
+        XmNtopOffset, 8,
+        XmNleftAttachment, XmATTACH_FORM,
+        nullptr);
+    XmStringFree(sl_s);
+
+    g_insp_summary_tf = XtVaCreateManagedWidget("inspSumTf",
+        xmTextFieldWidgetClass, g_insp_form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, sl,
+        XmNtopOffset, 3,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+
+    XmString dl_s = XmStringCreateLocalized("Date (YYYY-MM-DD):");
+    Widget dl = XtVaCreateManagedWidget("inspDateLbl",
+        xmLabelGadgetClass, g_insp_form,
+        XmNlabelString, dl_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, g_insp_summary_tf,
+        XmNtopOffset, 8,
+        XmNleftAttachment, XmATTACH_FORM,
+        nullptr);
+    XmStringFree(dl_s);
+
+    g_insp_date_tf = XtVaCreateManagedWidget("inspDateTf",
+        xmTextFieldWidgetClass, g_insp_form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, dl,
+        XmNtopOffset, 3,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+
+    Widget time_form = XtVaCreateManagedWidget("inspTimeForm",
+        xmFormWidgetClass, g_insp_form,
+        XmNfractionBase, 100,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, g_insp_date_tf,
+        XmNtopOffset, 8,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+
+    XmString stl_s = XmStringCreateLocalized("Start (HH:MM):");
+    Widget stl = XtVaCreateManagedWidget("inspStartLbl",
+        xmLabelGadgetClass, time_form,
+        XmNlabelString, stl_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_POSITION,
+        XmNrightPosition, 48,
+        nullptr);
+    XmStringFree(stl_s);
+
+    XmString enl_s = XmStringCreateLocalized("End (HH:MM):");
+    Widget enl = XtVaCreateManagedWidget("inspEndLbl",
+        xmLabelGadgetClass, time_form,
+        XmNlabelString, enl_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_POSITION,
+        XmNleftPosition, 52,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+    XmStringFree(enl_s);
+
+    g_insp_start_tf = XtVaCreateManagedWidget("inspStartTf",
+        xmTextFieldWidgetClass, time_form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, stl,
+        XmNtopOffset, 3,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_POSITION,
+        XmNrightPosition, 48,
+        nullptr);
+
+    g_insp_end_tf = XtVaCreateManagedWidget("inspEndTf",
+        xmTextFieldWidgetClass, time_form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, enl,
+        XmNtopOffset, 3,
+        XmNleftAttachment, XmATTACH_POSITION,
+        XmNleftPosition, 52,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+
+    XmString cl_s = XmStringCreateLocalized("Category:");
+    Widget cl = XtVaCreateManagedWidget("inspCatLbl",
+        xmLabelGadgetClass, g_insp_form,
+        XmNlabelString, cl_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, time_form,
+        XmNtopOffset, 10,
+        XmNleftAttachment, XmATTACH_FORM,
+        nullptr);
+    XmStringFree(cl_s);
+
+    Widget cat_rc = XtVaCreateManagedWidget("inspCatRc",
+        xmRowColumnWidgetClass, g_insp_form,
+        XmNorientation, XmVERTICAL,
+        XmNradioBehavior, True,
+        XmNspacing, 2,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, cl,
+        XmNtopOffset, 4,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+
+    static const char *cat_labels[DTCM_CAT_COUNT] = {
+        "None", "Work", "Personal", "Important", "Travel"
+    };
+    for (int i = 0; i < DTCM_CAT_COUNT; i++) {
+        XmString cs = XmStringCreateLocalized((char *)cat_labels[i]);
+        g_insp_cat_btns[i] = XtVaCreateManagedWidget("inspCatBtn",
+            xmToggleButtonWidgetClass, cat_rc,
+            XmNlabelString, cs,
+            XmNset, i == 0 ? True : False,
+            XmNalignment, XmALIGNMENT_BEGINNING,
+            nullptr);
+        XtAddCallback(g_insp_cat_btns[i], XmNvalueChangedCallback,
+                      insp_cat_cb, (XtPointer)(intptr_t)i);
+        XmStringFree(cs);
+    }
+
+    Widget btn_form = XtVaCreateManagedWidget("inspBtnForm",
+        xmFormWidgetClass, g_insp_form,
+        XmNfractionBase, 100,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, cat_rc,
+        XmNtopOffset, 12,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+
+    XmString save_s = XmStringCreateLocalized("Save");
+    g_insp_save_btn = XtVaCreateManagedWidget("inspSaveBtn",
+        xmPushButtonWidgetClass, btn_form,
+        XmNlabelString, save_s,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_POSITION,
+        XmNrightPosition, 48,
+        nullptr);
+    XmStringFree(save_s);
+    XtAddCallback(g_insp_save_btn, XmNactivateCallback, insp_save_cb, nullptr);
+
+    XmString del_s = XmStringCreateLocalized("Delete");
+    g_insp_del_btn = XtVaCreateManagedWidget("inspDelBtn",
+        xmPushButtonWidgetClass, btn_form,
+        XmNlabelString, del_s,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_POSITION,
+        XmNleftPosition, 52,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+    XmStringFree(del_s);
+    XtAddCallback(g_insp_del_btn, XmNactivateCallback, insp_delete_cb, nullptr);
+
+    XmString full_s = XmStringCreateLocalized("Full Editor...");
+    Widget full_btn = XtVaCreateManagedWidget("inspFullBtn",
+        xmPushButtonWidgetClass, g_insp_form,
+        XmNlabelString, full_s,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, btn_form,
+        XmNtopOffset, 8,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+    XmStringFree(full_s);
+    XtAddCallback(full_btn, XmNactivateCallback, insp_full_editor_cb, nullptr);
+
+    XmString st_s = XmStringCreateLocalized("");
+    g_insp_status_lbl = XtVaCreateManagedWidget("inspStatus",
+        xmLabelGadgetClass, g_insp_form,
+        XmNlabelString, st_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, full_btn,
+        XmNtopOffset, 8,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        nullptr);
+    XmStringFree(st_s);
+}
+
+static void
+insp_show_drawer(Calendar *c)
+{
+    ensure_inspector_widget(c);
+    if (!g_insp_form)
+        return;
+    if (!g_insp_visible) {
+        XtManageChild(g_insp_form);
+        XtVaSetValues(c->canvas,
+            XmNrightAttachment, XmATTACH_WIDGET,
+            XmNrightWidget, g_insp_form,
+            XmNrightOffset, 2,
+            nullptr);
+        g_insp_visible = True;
+        insp_repaint_active(c);
+    }
+}
+
+static void
+insp_populate_fields(Tick start_t, Tick end_t, const char *summary, Boolean edit_mode)
+{
+    g_insp_edit_mode = edit_mode;
+    g_orig_start = start_t;
+    g_orig_end = (end_t > start_t) ? end_t : start_t + 3600;
+    snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", summary ? summary : "");
+
+    char clean_sum[1024];
+    DtcmCategory cat = DTCM_CAT_NONE;
+    insp_strip_cat_prefix(summary ? summary : "", clean_sum, sizeof(clean_sum), &cat);
+    g_insp_cat = cat;
+
+    XmString hdr = XmStringCreateLocalized(edit_mode ? "Event Inspector" : "New Event");
+    XtVaSetValues(g_insp_title_lbl, XmNlabelString, hdr, nullptr);
+    XmStringFree(hdr);
+
+    XmTextFieldSetString(g_insp_summary_tf, clean_sum);
+
+    time_t st = (time_t)start_t;
+    time_t en = (time_t)g_orig_end;
+    struct tm stm, etm;
+    char dbuf[32] = "", sbuf[16] = "", ebuf[16] = "";
+    if (localtime_r(&st, &stm)) {
+        snprintf(dbuf, sizeof(dbuf), "%04d-%02d-%02d",
+                 stm.tm_year + 1900, stm.tm_mon + 1, stm.tm_mday);
+        snprintf(sbuf, sizeof(sbuf), "%02d:%02d", stm.tm_hour, stm.tm_min);
+    }
+    if (localtime_r(&en, &etm)) {
+        snprintf(ebuf, sizeof(ebuf), "%02d:%02d", etm.tm_hour, etm.tm_min);
+    }
+    XmTextFieldSetString(g_insp_date_tf, dbuf);
+    XmTextFieldSetString(g_insp_start_tf, sbuf);
+    XmTextFieldSetString(g_insp_end_tf, ebuf);
+
+    for (int i = 0; i < DTCM_CAT_COUNT; i++) {
+        if (g_insp_cat_btns[i])
+            XmToggleButtonSetState(g_insp_cat_btns[i], (i == (int)cat) ? True : False, False);
+    }
+    if (g_insp_del_btn)
+        XtSetSensitive(g_insp_del_btn, edit_mode ? True : False);
+    insp_set_status("");
+}
+
+void
+dtcm_inspector_open_new(Calendar *c, Tick start_tick, Tick end_tick)
+{
+    if (!c) return;
+    g_insp_cal = c;
+    g_orig_show_time = 1;
+    insp_show_drawer(c);
+    insp_populate_fields(start_tick, end_tick, "", False);
+    if (g_insp_summary_tf)
+        XmProcessTraversal(g_insp_summary_tf, XmTRAVERSE_CURRENT);
+}
+
+void
+dtcm_inspector_open_event(Calendar *c, int cache_idx)
+{
+    if (!c || !c->paint_cache || cache_idx < 0 || cache_idx >= c->paint_cache_size)
+        return;
+    g_insp_cal = c;
+    Paint_cache *pc = &c->paint_cache[cache_idx];
+    g_orig_show_time = pc->show_time;
+    insp_show_drawer(c);
+    insp_populate_fields(pc->start_time, pc->end_time,
+                         pc->summary ? pc->summary : "", True);
+}
+
+void
+dtcm_inspector_close(Calendar *c)
+{
+    if (!g_insp_visible || !g_insp_form)
+        return;
+    if (!c) c = g_insp_cal;
+    if (c && c->canvas) {
+        XtVaSetValues(c->canvas,
+            XmNrightAttachment, XmATTACH_FORM,
+            XmNrightOffset, 0,
+            nullptr);
+    }
+    XtUnmanageChild(g_insp_form);
+    g_insp_visible = False;
+    if (c) insp_repaint_active(c);
+}
+
+Boolean
+dtcm_inspector_is_visible(void)
+{
+    return g_insp_visible;
+}
+
+Widget
+dtcm_inspector_widget(void)
+{
+    return g_insp_visible ? g_insp_form : nullptr;
+}

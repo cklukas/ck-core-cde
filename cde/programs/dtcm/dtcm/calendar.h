@@ -362,6 +362,9 @@ extern void		gr_text_rgb(new_XContext*, int, int,
 extern void		gr_draw_line(new_XContext*, int, int, int,
 						   int, GR_Line_Style,
 						   XRectangle*);
+extern void		gr_draw_muted_line(new_XContext*, int, int, int,
+						   int, GR_Line_Style,
+						   XRectangle*);
 extern void		gr_draw_box(new_XContext*, int, int, int,
 						   int, XRectangle*);
 extern void		gr_draw_glyph(new_XContext*, new_XContext*,

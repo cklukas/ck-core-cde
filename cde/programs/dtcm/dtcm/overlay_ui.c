@@ -30,15 +30,19 @@
 #include "dayglance.h"
 #include "misc.h"
 #include "monthglance.h"
+#include "MonthPanel.h"
 #include "overlay_store.h"
 #include "overlay_ui.h"
+#include "timeops.h"
 #include "ux_helpers.h"
 #include "weekglance.h"
+#include "yearglance.h"
 
 static Calendar *g_ovl_cal = nullptr;
 
 /* Left sidebar widgets */
 static Widget g_sidebar_form = nullptr;
+static Widget g_sidebar_mini_cal = nullptr;
 static Widget g_sidebar_list_rc = nullptr;
 static Boolean g_sidebar_visible = False;
 
@@ -76,7 +80,7 @@ static void rebuild_dialog_list(void);
 static void
 repaint_active_view(Calendar *c)
 {
-    if (!c || !c->view)
+    if (!c || !c->view || !c->cal_handle)
         return;
     if (c->view->glance == agendaGlance)
         paint_agendaview(c);
@@ -295,6 +299,23 @@ rebuild_sidebar_items(void)
 }
 
 static void
+sidebar_minical_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)cd;
+    Calendar *c = g_ovl_cal;
+    XmMonthPanelCallbackStruct *cbs = (XmMonthPanelCallbackStruct *)call_data;
+    if (!c || !cbs) return;
+    int mo = 0, yr = 0;
+    XtVaGetValues(w, XmNmonth, &mo, XmNyear, &yr, nullptr);
+    int day = (cbs->type == DAY_SELECTION && cbs->day >= 1 && cbs->day <= 31) ? cbs->day : 1;
+    c->view->olddate = c->view->date;
+    c->view->date = monthdayyear(mo, day, yr);
+    XmMonthPanelSetSelectedDay(w, day);
+    invalidate_cache(c);
+    repaint_active_view(c);
+}
+
+static void
 ensure_sidebar_widget(Calendar *c)
 {
     if (g_sidebar_form || !c || !c->form)
@@ -309,17 +330,49 @@ ensure_sidebar_widget(Calendar *c)
         XmNbottomWidget, c->message_text,
         XmNleftAttachment, XmATTACH_FORM,
         XmNrightAttachment, XmATTACH_NONE,
-        XmNwidth, 190,
+        XmNwidth, 200,
         XmNresizable, False,
+        XmNshadowThickness, 1,
+        XmNshadowType, XmSHADOW_ETCHED_IN,
         XmNmarginWidth, 6,
         XmNmarginHeight, 6,
+        nullptr);
+
+    /* Compact Mini-Calendar at top of Persistent Left Sidebar */
+    {
+        Tick dt = (c->view && c->view->date) ? c->view->date : now();
+        Arg mal[12];
+        int mac = 0;
+        XtSetArg(mal[mac], XmNmonth, month(dt)); mac++;
+        XtSetArg(mal[mac], XmNyear, year(dt)); mac++;
+        XtSetArg(mal[mac], XmNshowPanelHeader, True); mac++;
+        XtSetArg(mal[mac], XmNshowSeparator, True); mac++;
+        XtSetArg(mal[mac], XmNtopAttachment, XmATTACH_FORM); mac++;
+        XtSetArg(mal[mac], XmNleftAttachment, XmATTACH_FORM); mac++;
+        XtSetArg(mal[mac], XmNrightAttachment, XmATTACH_FORM); mac++;
+        XtSetArg(mal[mac], XmNheight, 165); mac++;
+        g_sidebar_mini_cal = XmCreateMonthPanel(g_sidebar_form, "sidebarMiniCal", mal, mac);
+        XtManageChild(g_sidebar_mini_cal);
+        XmMonthPanelSetSelectedDay(g_sidebar_mini_cal, dom(dt));
+        XtAddCallback(g_sidebar_mini_cal, XmNactivateCallback, sidebar_minical_cb, nullptr);
+    }
+
+    Widget mini_sep = XtVaCreateManagedWidget("sidebarMiniSep",
+        xmSeparatorWidgetClass, g_sidebar_form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, g_sidebar_mini_cal,
+        XmNtopOffset, 6,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
         nullptr);
 
     XmString hdr_s = XmStringCreateLocalized("Calendars");
     Widget hdr = XtVaCreateManagedWidget("sidebarHdr",
         xmLabelGadgetClass, g_sidebar_form,
         XmNlabelString, hdr_s,
-        XmNtopAttachment, XmATTACH_FORM,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, mini_sep,
+        XmNtopOffset, 6,
         XmNleftAttachment, XmATTACH_FORM,
         XmNrightAttachment, XmATTACH_FORM,
         XmNalignment, XmALIGNMENT_BEGINNING,
