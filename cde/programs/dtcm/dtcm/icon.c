@@ -256,18 +256,58 @@ free_icon(
 	icon->icon_mask = 0;
 }
 
+static XmRenderTable
+create_icon_render_table(Widget w, const char *font_name, int pt_size,
+                         const char *font_style)
+{
+	Arg args[6];
+	int ac = 0;
+	XtSetArg(args[ac], XmNfontType, XmFONT_IS_XFT); ac++;
+	XtSetArg(args[ac], XmNfontName, (XtArgVal)font_name); ac++;
+	XtSetArg(args[ac], XmNfontSize, pt_size); ac++;
+	if (font_style && font_style[0]) {
+		XtSetArg(args[ac], XmNfontStyle, (XtArgVal)font_style); ac++;
+	}
+	XmRendition rend = XmRenditionCreate(w, XmFONTLIST_DEFAULT_TAG, args, ac);
+	if (!rend)
+		return nullptr;
+	XmRenderTable rt = XmRenderTableAddRenditions(nullptr, &rend, 1, XmMERGE_NEW);
+	XmRenditionFree(rend);
+	return rt;
+}
+
+static XmRenderTable
+pick_fitted_icon_rt(Widget w, XmString s, const char *font_style,
+                    int start_pt, int min_pt, int max_w, int max_h,
+                    Dimension *out_w, Dimension *out_h)
+{
+	XmRenderTable best_rt = nullptr;
+	Dimension bw = 0, bh = 0;
+	for (int pt = start_pt; pt >= min_pt; pt--) {
+		XmRenderTable rt = create_icon_render_table(w, "Sans", pt, font_style);
+		if (!rt) continue;
+		Dimension tw = 0, th = 0;
+		XmStringExtent(rt, s, &tw, &th);
+		if (best_rt)
+			XmRenderTableFree(best_rt);
+		best_rt = rt;
+		bw = tw;
+		bh = th;
+		if ((int)tw <= max_w && (int)th <= max_h)
+			break;
+	}
+	if (out_w) *out_w = bw;
+	if (out_h) *out_h = bh;
+	return best_rt;
+}
+
 static void
 paint_icon_date(
 	Calendar 	*c)
 {
         Tick 		 current_time;
         char 		 buf[25];
-        Cal_Font 	*font = c->fonts->iconfont;
         new_XContext 	*xc;
-	int		 len, 
-			 x, y, 
-			 width, height, 
-			 nop;
 	Screen		*s = XtScreen(c->canvas);
 	Pixel		 fg, bg;
 	GC		 gc;
@@ -299,8 +339,9 @@ paint_icon_date(
 	gc = XCreateGC(xc->display, c->icon->icon, GCForeground | GCFunction |
 						   GCFillStyle, &gc_vals);
 
-	/* painting new date: compact localized 3-letter month above large
-	 * day-of-month number, matching the dynamic Front Panel date icon. */
+	/* Render anti-aliased localized 3-letter month above day number using
+	 * Xft render tables fitted strictly to the icon pixmap dimensions
+	 * (independent of DPI / window UI font scale), matching Front Panel. */
 	{
 		char mon_buf[16];
 		time_t t_now = (time_t)current_time;
@@ -309,67 +350,63 @@ paint_icon_date(
 			snprintf(mon_buf, sizeof(mon_buf), "%.3s",
 			         months[month(current_time)] ? months[month(current_time)] : "");
 		}
-		int mlen = cm_strlen(mon_buf);
 		(void) sprintf(buf, "%d", dom(current_time));
-		len = cm_strlen(buf);
 
-		/* Choose compact font for month and prominent font for day number */
-		Cal_Font *candidates[4] = {
-			c->fonts->viewfont,
-			c->fonts->labelfont,
-			c->fonts->iconfont,
-			c->fonts->boldfont
-		};
-		Cal_Font *mfont = font;
-		Cal_Font *dfont = font;
-		int best_mh = 9999, best_dh = 0;
-		int max_w = (int)c->icon->icon_width - 12;
-		int max_mh = (int)c->icon->icon_height / 4;
-		int max_dh = ((int)c->icon->icon_height * 45) / 100;
-		for (int i = 0; i < 4; i++) {
-			Cal_Font *cf = candidates[i];
-			if (!cf) continue;
-			int tw = 0, th = 0;
-			CalTextExtents(cf, mon_buf, mlen, &nop, &nop, &tw, &th);
-			if (tw <= max_w && th > 0 && th <= max_mh + 4 && th < best_mh) {
-				best_mh = th;
-				mfont = cf;
-			}
-			CalTextExtents(cf, buf, len, &nop, &nop, &tw, &th);
-			if (tw <= max_w && th > best_dh && th <= max_dh) {
-				best_dh = th;
-				dfont = cf;
+		int iw = (int)c->icon->icon_width;
+		int ih = (int)c->icon->icon_height;
+		int page_x = (iw >= 44) ? 6 : 4;
+		int page_w = iw - 2 * page_x;
+		int page_top = (ih >= 44) ? 12 : 8;
+		int page_bot = ih - ((ih >= 44) ? 6 : 4);
+		int page_h = page_bot - page_top;
+		int max_text_w = page_w - 4;
+		int max_mon_h = (page_h * 44) / 100;
+		int max_day_h = (page_h * 48) / 100;
+
+		XmString mon_xs = XmStringCreateLocalized(mon_buf);
+		XmString day_xs = XmStringCreateLocalized(buf);
+		Dimension mw = 0, mh = 0, dw = 0, dh = 0;
+
+		XmRenderTable mon_rt = pick_fitted_icon_rt(
+			c->canvas, mon_xs, "Regular", 11, 5, max_text_w, max_mon_h, &mw, &mh);
+		XmRenderTable day_rt = pick_fitted_icon_rt(
+			c->canvas, day_xs, "Regular", 12, 5, max_text_w, max_day_h, &dw, &dh);
+
+		if (mon_rt && day_rt) {
+			int total_h = (int)mh + (int)dh + 1;
+			int start_y = page_top + (page_h - total_h) / 2;
+			if (start_y < page_top) start_y = page_top;
+			int day_y = start_y + (int)mh + 1;
+			XRectangle clip;
+			clip.x = (short)page_x;
+			clip.y = (short)page_top;
+			clip.width = (unsigned short)page_w;
+			clip.height = (unsigned short)page_h;
+
+			XmStringDraw(dpy, c->icon->icon, mon_rt, mon_xs, gc,
+			             page_x, start_y, (Dimension)page_w,
+			             XmALIGNMENT_CENTER, XmSTRING_DIRECTION_L_TO_R, &clip);
+			XmStringDraw(dpy, c->icon->icon, day_rt, day_xs, gc,
+			             page_x, day_y, (Dimension)page_w,
+			             XmALIGNMENT_CENTER, XmSTRING_DIRECTION_L_TO_R, &clip);
+
+			gc_vals.foreground = bg;
+			XChangeGC(xc->display, gc, GCForeground, &gc_vals);
+			if (c->icon_inverted && c->icon_inverted->icon
+					     && c->icon_inverted->icon_mask) {
+				XmStringDraw(dpy, c->icon_inverted->icon, mon_rt, mon_xs, gc,
+				             page_x, start_y, (Dimension)page_w,
+				             XmALIGNMENT_CENTER, XmSTRING_DIRECTION_L_TO_R, &clip);
+				XmStringDraw(dpy, c->icon_inverted->icon, day_rt, day_xs, gc,
+				             page_x, day_y, (Dimension)page_w,
+				             XmALIGNMENT_CENTER, XmSTRING_DIRECTION_L_TO_R, &clip);
 			}
 		}
 
-		int mw = 0, mh = 0, mx, my;
-		CalTextExtents(mfont, mon_buf, mlen, &nop, &nop, &mw, &mh);
-		mx = (int)c->icon->icon_width / 2 - mw / 2;
-		/* Place month cleanly below the top calendar rings */
-		my = ((int)c->icon->icon_height * 22) / 100 + mh;
-		if (my > (int)c->icon->icon_height / 2)
-			my = (int)c->icon->icon_height / 2;
-
-		CalTextExtents(dfont, buf, len, &nop, &nop, &width, &height);
-		x = (int)c->icon->icon_width / 2 - width / 2 - 1;
-		/* Center day number in the remaining lower page space */
-		int avail_top = my + 2;
-		int avail_bot = (int)c->icon->icon_height - ((int)c->icon->icon_height >= 44 ? 6 : 4);
-		y = avail_top + (avail_bot - avail_top + height) / 2;
-		if (y > avail_bot) y = avail_bot;
-
-		CalDrawString(dpy, c->icon->icon, mfont, gc, mx, my, mon_buf, mlen);
-		CalDrawString(dpy, c->icon->icon, dfont, gc, x, y, buf, len);
-
-		gc_vals.foreground = bg;
-		XChangeGC(xc->display, gc, GCForeground, &gc_vals);
-		if (c->icon_inverted && c->icon_inverted->icon
-				     && c->icon_inverted->icon_mask) {
-			CalDrawString(dpy, c->icon_inverted->icon, mfont,
-			              gc, mx, my, mon_buf, mlen);
-			CalDrawString(dpy, c->icon_inverted->icon, dfont,
-			              gc, x, y, buf, len);
-		}
+		if (mon_rt) XmRenderTableFree(mon_rt);
+		if (day_rt) XmRenderTableFree(day_rt);
+		XmStringFree(mon_xs);
+		XmStringFree(day_xs);
 	}
 
 	XFreeGC(xc->display, gc);

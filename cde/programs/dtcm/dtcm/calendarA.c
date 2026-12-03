@@ -363,9 +363,13 @@ cache_dims(Calendar *c, Dimension w, Dimension h)
 		case weekGlance:
 			c->view->boxw = (int)(w-2*margin)/5;
 			break;
-		case monthGlance:
-			if (margin < 32) {
-				margin = 32;
+		case monthGlance: {
+			int wk_w = 0, wk_h = 0, nop = 0;
+			CalTextExtents(c->fonts->viewfont, "W53", 3, &nop, &nop, &wk_w, &wk_h);
+			int min_margin = wk_w + 16;
+			if (min_margin < 36) min_margin = 36;
+			if (margin < min_margin) {
+				margin = min_margin;
 				c->view->outside_margin = margin;
 			}
 			c->view->boxw = (int)(w-2*margin)/7;
@@ -373,6 +377,7 @@ cache_dims(Calendar *c, Dimension w, Dimension h)
 			c->view->boxh = (int)(h-c->view->topoffset-
 						(margin + boldfontextents.max_logical_extent.height + 6))/c->view->nwks;
 			break;
+		}
 		case yearGlance:
 			/* revisit for i18n  - is max_bounds correct? */
 			c->view->boxw = 20 * (short)

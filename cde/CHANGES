@@ -1,4 +1,13 @@
 2026-12-03
+- dtcm: Fixed HiDPI dynamic icon rendering and Month View week-number gutter
+  (`icon.c`, `calendarA.c`, `monthglance.c`):
+  - Rendered the minimized desktop calendar icon's month and day (`Dec` / `3`)
+    using anti-aliased Xft `XmRenderTable` + `XmStringDraw` fitted strictly to
+    the `48×48`/`32×32` icon pixmap dimensions (with page-interior clipping)
+    so it stays crisp and matches the Front Panel date control at any DPI.
+  - Sized Month View's left margin dynamically from `CalTextExtents("W53")`
+    and right-aligned ISO week labels (`W01`–`W53`) inside the gutter so they
+    never collide with the Sunday column border or day boxes.
 - dtcm: Rendered the localized 3-letter month abbreviation above the day number
   on the minimized desktop calendar icon (`icon.c`), matching the dynamic
   Front Panel date control (`Dec` / `3`) on both standard and inverted icon

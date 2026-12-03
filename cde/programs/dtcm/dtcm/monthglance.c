@@ -914,8 +914,14 @@ paint_grid(Calendar *c, XRectangle *rect)
                                                       tm_thu->tm_mday);
                         char wbuf[8];
                         snprintf(wbuf, sizeof(wbuf), "W%02d", wk);
-                        int wy = c->view->topoffset + dayname_height + i * boxh + 18;
-                        gr_text(xc, 2, wy, c->fonts->viewfont, wbuf, rect);
+                        int tw = 0, th = 0, nop = 0;
+                        CalTextExtents(c->fonts->viewfont, wbuf, (int)strlen(wbuf),
+                                       &nop, &nop, &tw, &th);
+                        int wx = margin - tw - 6;
+                        if (wx < 4) wx = 4;
+                        int wy = c->view->topoffset + dayname_height + i * boxh +
+                                 ((th > 0 ? th : 14) + 6);
+                        gr_text(xc, wx, wy, c->fonts->viewfont, wbuf, rect);
                 }
         }
 }
