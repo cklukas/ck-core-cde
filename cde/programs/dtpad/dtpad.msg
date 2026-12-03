@@ -784,3 +784,55 @@ $
 7 "Right Margin specifier is invalid:  "
 8 "Bottom Margin specifier is invalid:  "
 9 "Left Margin specifier is invalid:  "
+
+$ ****************************************************************************
+$ **
+$ **	SET 16
+$ **
+$ **	Toolbar (padToolbar.c).  Odd numbers are the short Title Case button
+$ **	labels, the following even numbers their tooltips (one sentence; keep
+$ **	the shortcut in parentheses).  40-44 are the headings of the
+$ **	Customize Toolbar dialog, 50 names the toolbar's owner in its title.
+$ **
+$ ****************************************************************************
+$set 16
+1 "New"
+2 "Start a new, empty document"
+3 "Open"
+4 "Open a file"
+5 "Save"
+6 "Save the document"
+7 "Save As"
+8 "Save the document under a new name"
+9 "Print"
+10 "Print the document (Ctrl+P)"
+11 "Undo"
+12 "Undo the last edit (Ctrl+Z)"
+13 "Cut"
+14 "Cut the selected text (Ctrl+X)"
+15 "Copy"
+16 "Copy the selected text (Ctrl+C)"
+17 "Paste"
+18 "Paste text at the cursor (Ctrl+V)"
+19 "Find and Replace"
+20 "Find text, or replace it with other text (Ctrl+F)"
+21 "Check Spelling"
+22 "Check the spelling of the document"
+23 "New Tab"
+24 "Open a new, empty tab (Ctrl+T)"
+25 "Close Tab"
+26 "Close the current tab (Ctrl+W)"
+27 "Wrap Lines"
+28 "Wrap long lines to the window width"
+29 "Line Numbers"
+30 "Show line numbers next to the text"
+31 "Highlighting"
+32 "Color the syntax of source files"
+33 "Format Paragraph"
+34 "Rewrap the current paragraph to the margins"
+40 "File"
+41 "Edit"
+42 "Tabs"
+43 "Options"
+44 "Format"
+50 "Text Editor"

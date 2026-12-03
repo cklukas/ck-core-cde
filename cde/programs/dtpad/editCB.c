@@ -52,6 +52,7 @@
 **************************************************************************
 **********************************<+>*************************************/
 #include "dtpad.h"
+#include "padToolbar.h"
 #include <Dt/HourGlass.h>
 
 
@@ -225,6 +226,7 @@ SetSelectionMenuItems(
       sensitivity && ! pPad->xrdb.viewOnly);
     XtSetSensitive(pPad->editStuff.widgets.deleteBtn,
       sensitivity && ! pPad->xrdb.viewOnly);
+    DtpadToolbarUpdate(pPad);		/* toolbar Cut and Copy follow */
 }
 
 

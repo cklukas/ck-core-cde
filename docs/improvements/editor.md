@@ -68,6 +68,48 @@ until a second tab is opened:
   `programs/dtpad/padSyntax.c` run under AddressSanitizer and
   UndefinedBehaviorSanitizer via `programs/dtpad/tests/check-pad-features.py`.
 
+## Toolbar
+
+The Text Editor has a toolbar directly under the menu bar, built on the shared
+[toolbar component](toolbars.md), so it looks and behaves like the toolbars of
+the other CDE applications: icons with tooltips, **Show Labels** and
+**Customize Toolbar...** on the right-click menu, and DPI-aware icons (48 px
+at 192 DPI). **Options > Show Toolbar** hides and shows it, and
+**Options > Customize Toolbar...** opens the shared Customize dialog. The
+settings are kept in `~/.dt/toolbars/dtpad.conf`, section `[editor]`;
+`~/.dt/dtpadrc` keeps only the editor preferences, and CDE session restore
+does not store toolbar settings.
+
+The default toolbar is **New**, **Open**, **Save** | **Print** | **Undo**,
+**Cut**, **Copy**, **Paste** | **Find and Replace**, **Check Spelling**, and,
+at the right edge, the **Wrap Lines** toggle. Customize offers these items:
+
+| Group | Item (id) | Same as |
+| --- | --- | --- |
+| File | New (`newDocument`), Open (`openDocument`), Save (`saveDocument`), Save As (`saveAs`), Print (`print`) | File menu |
+| Edit | Undo (`undo`), Cut (`cut`), Copy (`copy`), Paste (`paste`), Find and Replace (`findChange`), Check Spelling (`checkSpelling`) | Edit menu |
+| Tabs | New Tab (`newTab`), Close Tab (`closeTab`) | File > New Tab (`Ctrl+T`), Close Tab (`Ctrl+W`) |
+| Options | Wrap Lines (`wrapToFit`), Line Numbers (`lineNumbers`), Highlighting (`syntaxHighlighting`) | Options > Wrap To Fit, Show Line Numbers, Syntax Highlighting |
+| Format | Format Paragraph (`formatParagraph`) | Format > Paragraph |
+
+Every toolbar button runs the same code as its menu item and is available
+exactly when that menu item is: in a `-viewOnly` window or for a read-only
+ToolTalk edit request, New, Open, Save, Undo, Cut, Paste, Check Spelling,
+Wrap Lines and Format Paragraph are dimmed; Cut and Copy follow the text
+selection; Close Tab needs a second tab. The three toggles show the same
+state as their Options menu items, whichever of the two changed it. Toolbar
+buttons never take the keyboard focus from the text; every command keeps its
+menu item and shortcut.
+
+The **+** button of the tab bar uses the same icon loader at a compact 16 pt
+(32 px at 192 DPI), with `+` as its text when the icon is missing.
+
+Resources (`Dtpad.toolbar.editor.showToolbar`, `showLabels`, `iconSize`,
+`defaultItems`) set site defaults; the settings file wins over them. The
+catalogue lives in `programs/dtpad/padToolbar.c`;
+`programs/dtpad/tests/check-toolbar-catalogue.py` checks its ids, default
+layout, icons and message-catalogue strings.
+
 ## Scroll bars only when needed
 
 The Text Editor's editing widget (`DtEditor`) shows its horizontal scroll bar

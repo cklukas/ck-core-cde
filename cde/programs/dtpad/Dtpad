@@ -116,4 +116,17 @@ Dtpad*editMenu.findChange.accelerator:		%|nls-33-#Ctrl<Key>f#|
 Dtpad*optionsMenu.overstrike.acceleratorText:	%|nls-34-#Insert#|
 Dtpad*optionsMenu.overstrike.accelerator:	%|nls-35-#<Key>osfInsert#|
 
+!######################################################################
+!#
+!# Toolbar (shared DtToolbar, see docs/improvements/toolbars.md).
+!# The per-user file ~/.dt/toolbars/dtpad.conf, written by Options >
+!# Show Toolbar and Customize Toolbar..., takes precedence over these.
+!#
+!######################################################################
+
+!Dtpad.toolbar.editor.showToolbar:	True
+!Dtpad.toolbar.editor.showLabels:	False
+!Dtpad.toolbar.editor.iconSize:		24
+!Dtpad.toolbar.editor.defaultItems:	newDocument, openDocument, saveDocument, separator, print, separator, undo, cut, copy, paste, separator, findChange, checkSpelling, space, wrapToFit
+
 !###########################   eof   ###########################

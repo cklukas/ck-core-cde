@@ -94,6 +94,7 @@
 **********************************<+>*************************************/
 #include "dtpad.h"
 #include "padTabs.h"
+#include "padToolbar.h"
 #include "stdlib.h"
 #include "messageParam.h"
 #include "signal.h"
@@ -1104,9 +1105,13 @@ RealizeNewPad(
     CreatePopupMenu (pPad);
 #endif
 
-    /* Associate menu bar and editor work area created above with MainWindow */
+    /* The toolbar row under the menu bar (shared DtToolbar). */
+    Widget toolbarArea = DtpadCreateToolbar(pPad);
+
+    /* Associate menu bar, toolbar and editor work area created above with
+     * MainWindow */
     XmMainWindowSetAreas(pPad->mainWindow, pPad->menu_bar,
-    		(Widget) nullptr, (Widget) nullptr, (Widget) nullptr,
+    		toolbarArea, (Widget) nullptr, (Widget) nullptr,
 		workArea);
 
     /* Realize toplevel widgets. */
@@ -1618,7 +1623,9 @@ SetInitialMenuSensitivity(
     /* -----> set sensitivity of Options menu items */
     XtSetSensitive(pPad->optionsStuff.widgets.overstrikeBtn, editable);
     XtSetSensitive(pPad->optionsStuff.widgets.wordWrapBtn, editable);
-    
+
+    /* -----> the toolbar copies the menu items' sensitivity */
+    DtpadToolbarUpdate(pPad);
 }
 
 

@@ -52,6 +52,7 @@
 **************************************************************************
 **********************************<+>*************************************/
 #include "dtpad.h"
+#include "padToolbar.h"
 #include <Dt/HourGlass.h>
 #include <Dt/SmCreateDirs.h>
 #include <Dt/DtPStrings.h>
@@ -133,6 +134,7 @@ WordWrapCB(
 	}
     }
 
+    DtpadToolbarUpdate(pPad);	/* the toolbar's Wrap Lines toggle */
 }
 
 

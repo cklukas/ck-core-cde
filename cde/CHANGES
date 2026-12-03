@@ -63,6 +63,18 @@
   Solaris-era `~/.mailrc` `toolbarcommands`/`toolbarusetext` setting is
   imported once. Docs: "Toolbars" in `docs/improvements/mail.md`. Tests:
   `dtmail/tests/check-toolbar-catalogue.py`.
+- dtpad: The Text Editor has a toolbar under the menu bar, built on the shared
+  DtToolbar. By default it holds New, Open, Save, Print, Undo, Cut, Copy,
+  Paste, Find and Replace, Check Spelling and a Wrap Lines toggle; Customize
+  Toolbar... also offers Save As, New Tab, Close Tab, Line Numbers,
+  Highlighting and Format Paragraph. Options > Show Toolbar and Customize
+  Toolbar... control it, and the right-click menu offers Show Labels; settings
+  are stored in `~/.dt/toolbars/dtpad.conf`. Each button is available exactly
+  when its menu item is (view-only mode, selection, second tab), and the
+  toggles stay in step with the Options menu. The tab bar's + button uses the
+  shared DPI-aware icon loader. Docs: "Toolbar" in
+  `docs/improvements/editor.md`. Tests:
+  `dtpad/tests/check-toolbar-catalogue.py`.
 - dtsession, cde-color-sync: In a Wayland session without Xwayland the
   colour-scheme daemon is now started and tracked by `dtsession`, so it also
   ends at logout; before, the first palette `cde-color-sync --apply` started

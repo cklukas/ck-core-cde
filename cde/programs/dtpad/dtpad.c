@@ -55,6 +55,7 @@
 **********************************<+>*************************************/
 #include "dtpad.h"
 #include "padTabs.h"
+#include "padToolbar.h"
 #include "signal.h"
 #include "X11/Xutil.h"
 #include <X11/StringDefs.h>
@@ -864,6 +865,9 @@ CreateFormatMenu(
  *	Overstrike
  *	Wrap To Fit
  *	Status Line
+ *	Show Line Numbers, Syntax Highlighting
+ *	Show Toolbar, Customize Toolbar...
+ *	Dropped Files
  *		
  ************************************************************************/
 static void
@@ -944,6 +948,7 @@ CreateOptionsMenu(
     XtManageChildren(WidgList, count);
     count = 0;
     DtpadPopulateOptionsMenuExtras(pPad, options_pane);
+    DtpadPopulateOptionsMenuToolbar(pPad, options_pane);
 
     /* -----> create "Dropped Files" submenu */
     WidgList[count++] = XmCreateSeparatorGadget(options_pane, "optionsSep", nullptr, 0);

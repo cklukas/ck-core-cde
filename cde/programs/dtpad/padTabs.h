@@ -19,6 +19,9 @@ void DtpadSelectTab(Editor *pPad, int index);
 void DtpadCloseActiveTab(Editor *pPad);
 void DtpadSetLineNumbers(Editor *pPad, Boolean enabled);
 void DtpadSetSyntaxHighlighting(Editor *pPad, Boolean enabled);
+Boolean DtpadGetLineNumbers(Editor *pPad);
+Boolean DtpadGetSyntaxHighlighting(Editor *pPad);
+int DtpadGetTabCount(Editor *pPad);
 void DtpadFlushAutosaveNow(Editor *pPad);
 
 #endif /* DTPAD_PAD_TABS_H */

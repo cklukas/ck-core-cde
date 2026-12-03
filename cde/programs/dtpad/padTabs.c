@@ -1,9 +1,11 @@
 #include "padTabs.h"
 #include "padFeatures.h"
 #include "padSyntax.h"
+#include "padToolbar.h"
 
 #include <Dt/DtPStrings.h>
 #include <Dt/SmCreateDirs.h>
+#include <Dt/Toolbar.h>
 #include <X11/Xatom.h>
 #include <X11/Xresource.h>
 #include <X11/keysym.h>
@@ -617,6 +619,8 @@ static void refresh_tab_bar_ui(DtpadUiExt *ext)
 {
     if (!ext || !ext->tab_bar_frame || !ext->tab_row) return;
 
+    DtpadToolbarUpdate(ext->pad);   /* Close Tab needs a second tab */
+
     if (ext->tab_count <= 1) {
         if (XtIsManaged(ext->tab_bar_frame)) {
             XtUnmanageChild(ext->tab_bar_frame);
@@ -817,7 +821,26 @@ void DtpadSetLineNumbers(Editor *pPad, Boolean enabled)
                       NULL);
     }
     save_line_numbers_pref(pPad, ext->show_line_numbers);
+    DtpadToolbarUpdate(pPad);
     DtpadPublishState(pPad);
+}
+
+Boolean DtpadGetLineNumbers(Editor *pPad)
+{
+    DtpadUiExt *ext = find_ext(pPad);
+    return ext ? ext->show_line_numbers : False;
+}
+
+Boolean DtpadGetSyntaxHighlighting(Editor *pPad)
+{
+    DtpadUiExt *ext = find_ext(pPad);
+    return ext ? ext->syntax_highlighting : False;
+}
+
+int DtpadGetTabCount(Editor *pPad)
+{
+    DtpadUiExt *ext = find_ext(pPad);
+    return ext ? ext->tab_count : 0;
 }
 
 void DtpadSetSyntaxHighlighting(Editor *pPad, Boolean enabled)
@@ -830,6 +853,7 @@ void DtpadSetSyntaxHighlighting(Editor *pPad, Boolean enabled)
     }
     apply_syntax_highlighting(ext);
     save_syntax_pref(pPad, ext->syntax_highlighting);
+    DtpadToolbarUpdate(pPad);
     DtpadPublishState(pPad);
 }
 
@@ -1299,86 +1323,6 @@ void DtpadPopulateOptionsMenuExtras(Editor *pPad, Widget options_pane)
                   on_syntax_toggled, pPad);
 }
 
-static int dtpad_select_toolbar_px(Display *dpy, int screen)
-{
-    const char *env = getenv("CK_TOOLBAR_ICON_SCALE");
-    double scale = 1.0;
-    if (env && env[0]) {
-        double v = atof(env);
-        if (v >= 0.75 && v <= 3.0) scale = v;
-    } else if (dpy) {
-        int w_px = DisplayWidth(dpy, screen);
-        int w_mm = DisplayWidthMM(dpy, screen);
-        if (w_px > 0 && w_mm > 10) {
-            double dpi = ((double)w_px * 25.4) / (double)w_mm;
-            if (dpi >= 168.0) scale = 2.0;
-            else if (dpi >= 120.0) scale = 1.5;
-        }
-    }
-    if (scale >= 1.75) return 32;
-    if (scale >= 1.25) return 24;
-    return 16;
-}
-
-static void dtpad_try_apply_icon(Widget btn, const char *icon_name, const char *tooltip)
-{
-    if (!btn || !icon_name || !icon_name[0]) return;
-    Display *dpy = XtDisplay(btn);
-    int screen = dpy ? DefaultScreen(dpy) : 0;
-    int target_px = dtpad_select_toolbar_px(dpy, screen);
-
-    const char *env_dir = getenv("CK_TOOLBAR_ICON_DIR");
-    const char *roots[4];
-    int nroots = 0;
-    if (env_dir && env_dir[0]) roots[nroots++] = env_dir;
-    roots[nroots++] = "/usr/dt/appconfig/icons/C/toolbar";
-    roots[nroots++] = "/usr/local/share/ck-core/icons/toolbar";
-    roots[nroots++] = "/usr/share/ck-core/icons/toolbar";
-
-    int sizes[5];
-    int nsizes = 0;
-    sizes[nsizes++] = target_px;
-    const int std_sizes[] = { 16, 24, 32, 48 };
-    for (size_t i = 0; i < sizeof(std_sizes) / sizeof(std_sizes[0]); ++i) {
-        if (std_sizes[i] != target_px) sizes[nsizes++] = std_sizes[i];
-    }
-
-    char found[PATH_MAX] = "";
-    int picked_px = target_px;
-    for (int r = 0; r < nroots && !found[0]; ++r) {
-        for (int s = 0; s < nsizes; ++s) {
-            char cand[PATH_MAX];
-            snprintf(cand, sizeof(cand), "%s/%dx%d/%s.png",
-                     roots[r], sizes[s], sizes[s], icon_name);
-            if (access(cand, R_OK) == 0) {
-                snprintf(found, sizeof(found), "%s", cand);
-                picked_px = sizes[s];
-                break;
-            }
-        }
-    }
-    if (!found[0]) return;
-
-    Pixel fg = 0, bg = 0, arm = 0;
-    XtVaGetValues(btn, XmNforeground, &fg, XmNbackground, &bg, XmNarmColor, &arm, NULL);
-    int depth = DefaultDepthOfScreen(XtScreen(btn));
-    double ratio = picked_px > 0 ? ((double)target_px / (double)picked_px) : 1.0;
-    Pixmap p_norm = XmGetScaledPixmap(btn, found, fg, bg, depth, ratio);
-    if (p_norm != XmUNSPECIFIED_PIXMAP) {
-        XtVaSetValues(btn, XmNlabelType, XmPIXMAP, XmNlabelPixmap, p_norm,
-                      XmNmarginWidth, 3, XmNmarginHeight, 2, NULL);
-        Pixmap p_arm = XmGetScaledPixmap(btn, found, fg, arm, depth, ratio);
-        if (p_arm != XmUNSPECIFIED_PIXMAP) {
-            XtVaSetValues(btn, XmNarmPixmap, p_arm, NULL);
-        }
-        if (tooltip && tooltip[0]) {
-            XmString tip = XmStringCreateLocalized((String)tooltip);
-            XtVaSetValues(btn, XmNtoolTipString, tip, NULL);
-            XmStringFree(tip);
-        }
-    }
-}
-
 Widget DtpadCreateWorkArea(Editor *pPad)
 {
     DtpadUiExt *ext = find_ext(pPad);
@@ -1417,7 +1361,10 @@ Widget DtpadCreateWorkArea(Editor *pPad)
                                             XmNmarginHeight, 2,
                                             NULL);
     XmStringFree(s_plus);
-    dtpad_try_apply_icon(ext->plus_btn, "tab-new", "New Tab (Ctrl+T)");
+    /* Same DPI rule and text fallback as the toolbar; 16 pt keeps the tab
+     * bar compact (32 px at 192 DPI). */
+    DtToolbarApplyIcon(ext->plus_btn, "tab-new", DtTOOLBAR_MIN_ICON_POINTS,
+                       "+", (const char *)GETMESSAGE(16, 24, "Open a new, empty tab (Ctrl+T)"));
     XtAddCallback(ext->plus_btn, XmNactivateCallback, on_new_tab_cb, pPad);
 
     ext->body_form = XmCreateForm(ext->work_form, "dtpadBodyForm", NULL, 0);
