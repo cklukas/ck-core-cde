@@ -1865,14 +1865,20 @@ make_buttons(Calendar *c)
 
         ac=0;
 	XtSetArg(al[ac], XmNfractionBase, 100); ac++;
+	XtSetArg(al[ac], XmNmarginWidth, 6); ac++;
+	XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
 	toolform = XmCreateForm(c->toolbar, "toolform", al, ac);
 
 	ac=0;
 	XtSetArg(al[ac], XmNlabelString, today_str); ac++;
         XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNtopOffset, 4); ac++;
         XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
         XtSetArg(al[ac], XmNleftAttachment, XmATTACH_POSITION); ac++;
         XtSetArg(al[ac], XmNleftPosition, 50); ac++;
+        XtSetArg(al[ac], XmNmarginWidth, 10); ac++;
+        XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
         XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
 	c->today = XmCreatePushButton(toolform, "today", al, ac);
 	XmStringFree(today_str);
@@ -1891,9 +1897,12 @@ make_buttons(Calendar *c)
         ac=0;
         XtSetArg(al[ac], XmNarrowDirection, XmARROW_LEFT); ac++;
         XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNtopOffset, 4); ac++;
         XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
         XtSetArg(al[ac], XmNrightAttachment, XmATTACH_WIDGET); ac++;
         XtSetArg(al[ac], XmNrightWidget, c->today); ac++;
+        XtSetArg(al[ac], XmNrightOffset, 4); ac++;
         XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
         c->previous = XmCreateArrowButtonGadget(toolform, "previous", al, ac);
         XtAddCallback(c->previous, XmNactivateCallback, prev_button, nullptr);
@@ -1903,9 +1912,12 @@ make_buttons(Calendar *c)
         ac=0;
         XtSetArg(al[ac], XmNarrowDirection, XmARROW_RIGHT); ac++;
         XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNtopOffset, 4); ac++;
         XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
+        XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
         XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
         XtSetArg(al[ac], XmNleftWidget, c->today); ac++;
+        XtSetArg(al[ac], XmNleftOffset, 4); ac++;
         XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
         c->next = XmCreateArrowButtonGadget(toolform, "next", al, ac);
         XtAddCallback(c->next, XmNactivateCallback, next_button, nullptr);
@@ -1917,14 +1929,15 @@ make_buttons(Calendar *c)
                 XmString new_s = XmStringCreateLocalized("+ New");
                 ac = 0;
                 XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNtopOffset, 2); ac++;
+                XtSetArg(al[ac], XmNtopOffset, 4); ac++;
                 XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNbottomOffset, 2); ac++;
+                XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
                 XtSetArg(al[ac], XmNleftAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNleftOffset, 4); ac++;
+                XtSetArg(al[ac], XmNleftOffset, 6); ac++;
                 XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
                 XtSetArg(al[ac], XmNlabelString, new_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 10); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 12); ac++;
+                XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
                 XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
                 c->appt_btn = XmCreatePushButton(toolform, "appt", al, ac);
                 XmStringFree(new_s);
@@ -1951,15 +1964,16 @@ make_buttons(Calendar *c)
                 XmString flt_s = XmStringCreateLocalized("Filter");
                 ac = 0;
                 XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNtopOffset, 2); ac++;
+                XtSetArg(al[ac], XmNtopOffset, 4); ac++;
                 XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNbottomOffset, 2); ac++;
+                XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
                 XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
                 XtSetArg(al[ac], XmNleftWidget, c->appt_btn); ac++;
-                XtSetArg(al[ac], XmNleftOffset, 6); ac++;
+                XtSetArg(al[ac], XmNleftOffset, 8); ac++;
                 XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
                 XtSetArg(al[ac], XmNlabelString, flt_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 10); ac++;
+                XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
                 XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
                 Widget flt_btn = XmCreatePushButton(toolform, "filterBtn", al, ac);
                 XmStringFree(flt_s);
@@ -1968,15 +1982,16 @@ make_buttons(Calendar *c)
                 XmString todo_s = XmStringCreateLocalized("Tasks");
                 ac = 0;
                 XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNtopOffset, 2); ac++;
+                XtSetArg(al[ac], XmNtopOffset, 4); ac++;
                 XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-                XtSetArg(al[ac], XmNbottomOffset, 2); ac++;
+                XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
                 XtSetArg(al[ac], XmNleftAttachment, XmATTACH_WIDGET); ac++;
                 XtSetArg(al[ac], XmNleftWidget, flt_btn); ac++;
-                XtSetArg(al[ac], XmNleftOffset, 6); ac++;
+                XtSetArg(al[ac], XmNleftOffset, 8); ac++;
                 XtSetArg(al[ac], XmNlabelType, XmSTRING); ac++;
                 XtSetArg(al[ac], XmNlabelString, todo_s); ac++;
-                XtSetArg(al[ac], XmNmarginWidth, 8); ac++;
+                XtSetArg(al[ac], XmNmarginWidth, 10); ac++;
+                XtSetArg(al[ac], XmNmarginHeight, 4); ac++;
                 XtSetArg(al[ac], XmNnavigationType, XmTAB_GROUP); ac++;
                 c->todo_btn = XmCreatePushButton(toolform, "todo", al, ac);
                 XmStringFree(todo_s);
@@ -1987,14 +2002,14 @@ make_buttons(Calendar *c)
 
 	ac=0;
         XtSetArg(al[ac], XmNtopAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNtopOffset, 2); ac++;
+        XtSetArg(al[ac], XmNtopOffset, 4); ac++;
         XtSetArg(al[ac], XmNbottomAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNbottomOffset, 2); ac++;
+        XtSetArg(al[ac], XmNbottomOffset, 4); ac++;
         XtSetArg(al[ac], XmNrightAttachment, XmATTACH_FORM); ac++;
-        XtSetArg(al[ac], XmNrightOffset, 4); ac++;
+        XtSetArg(al[ac], XmNrightOffset, 6); ac++;
         XtSetArg(al[ac], XmNorientation, XmHORIZONTAL); ac++;
         XtSetArg(al[ac], XmNpacking, XmPACK_TIGHT); ac++;
-        XtSetArg(al[ac], XmNspacing, 2); ac++;
+        XtSetArg(al[ac], XmNspacing, 4); ac++;
 	c->radio = XmCreateRadioBox(toolform, "radio", al, ac);
 
 	/* Labeled segmented view switcher: Day | Week | Month | Year | Agenda */

@@ -44,6 +44,8 @@ struct DtMailFolderSidebar {
     int dragging;
     int drag_x;
     Dimension drag_w;
+    Dimension last_w;
+    unsigned char saved_rp;
     Cursor sash_cursor;
     char current_path[1024];
     SidebarEntry entries[MAX_SIDEBAR_ITEMS];
@@ -59,37 +61,91 @@ static void on_sash_expose(Widget w, XtPointer cd, XtPointer call_data)
     Window win = XtWindow(w);
     if (sb->sash_cursor == None) {
         sb->sash_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
-        XDefineCursor(dpy, win, sb->sash_cursor);
     }
+    XDefineCursor(dpy, win, sb->sash_cursor);
     Dimension ww = 0, wh = 0;
-    Pixel ts = 0, bs = 0;
+    Pixel ts = 0, bs = 0, bg = 0;
     XtVaGetValues(w, XmNwidth, &ww, XmNheight, &wh,
-                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs, NULL);
+                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs,
+                  XmNbackground, &bg, NULL);
     GC gc = XCreateGC(dpy, win, 0, NULL);
     int cx = (int)ww / 2;
+    /* Full-height etched divider line */
     XSetForeground(dpy, gc, bs);
-    XDrawLine(dpy, win, gc, cx - 1, 8, cx - 1, (int)wh - 8);
+    XDrawLine(dpy, win, gc, cx - 1, 6, cx - 1, (int)wh - 6);
     XSetForeground(dpy, gc, ts);
-    XDrawLine(dpy, win, gc, cx, 8, cx, (int)wh - 8);
+    XDrawLine(dpy, win, gc, cx, 6, cx, (int)wh - 6);
+    /* Classic Motif 3D raised sash grip handle in vertical center */
+    if ((int)wh > 48 && (int)ww >= 8) {
+        int gh = 36;
+        int gw = 6;
+        int gx = cx - gw / 2;
+        int gy = ((int)wh - gh) / 2;
+        XSetForeground(dpy, gc, bg);
+        XFillRectangle(dpy, win, gc, gx, gy, (unsigned int)gw, (unsigned int)gh);
+        XSetForeground(dpy, gc, ts);
+        XDrawLine(dpy, win, gc, gx, gy, gx + gw - 1, gy);
+        XDrawLine(dpy, win, gc, gx, gy, gx, gy + gh - 1);
+        XSetForeground(dpy, gc, bs);
+        XDrawLine(dpy, win, gc, gx + gw - 1, gy, gx + gw - 1, gy + gh - 1);
+        XDrawLine(dpy, win, gc, gx, gy + gh - 1, gx + gw - 1, gy + gh - 1);
+        for (int i = -1; i <= 1; i++) {
+            int dy = gy + gh / 2 + i * 6;
+            XSetForeground(dpy, gc, bs);
+            XDrawLine(dpy, win, gc, gx + 1, dy, gx + gw - 2, dy);
+            XSetForeground(dpy, gc, ts);
+            XDrawLine(dpy, win, gc, gx + 1, dy + 1, gx + gw - 2, dy + 1);
+        }
+    }
     XFreeGC(dpy, gc);
 }
 
 static void on_sash_event(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
 {
-    (void)w; (void)cont;
+    (void)cont;
     DtMailFolderSidebar *sb = (DtMailFolderSidebar *)cd;
-    if (!sb || !sb->form || !ev) return;
-    if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+    if (!sb || !sb->form || !ev || !XtIsRealized(w)) return;
+    Display *dpy = XtDisplay(w);
+    Widget parent = XtParent(w);
+    if (ev->type == EnterNotify) {
+        if (sb->sash_cursor == None)
+            sb->sash_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
+        XDefineCursor(dpy, XtWindow(w), sb->sash_cursor);
+    } else if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+        if (sb->sash_cursor == None)
+            sb->sash_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
         sb->dragging = 1;
         sb->drag_x = ev->xbutton.x_root;
         XtVaGetValues(sb->form, XmNwidth, &sb->drag_w, NULL);
+        sb->last_w = sb->drag_w;
+        if (parent) {
+            XtVaGetValues(parent, XmNresizePolicy, &sb->saved_rp, NULL);
+            XtVaSetValues(parent, XmNresizePolicy, XmRESIZE_NONE, NULL);
+        }
+        XGrabPointer(dpy, XtWindow(w), False,
+                     ButtonReleaseMask | PointerMotionMask,
+                     GrabModeAsync, GrabModeAsync, None,
+                     sb->sash_cursor, ev->xbutton.time);
     } else if (ev->type == MotionNotify && sb->dragging) {
+        XEvent next;
+        while (XCheckTypedWindowEvent(dpy, XtWindow(w), MotionNotify, &next)) {
+            *ev = next;
+        }
         int nw = (int)sb->drag_w + (ev->xmotion.x_root - sb->drag_x);
         if (nw < 160) nw = 160;
         if (nw > 560) nw = 560;
-        XtVaSetValues(sb->form, XmNwidth, (Dimension)nw, NULL);
+        if ((Dimension)nw != sb->last_w) {
+            sb->last_w = (Dimension)nw;
+            XtVaSetValues(sb->form, XmNwidth, (Dimension)nw, NULL);
+            XFlush(dpy);
+        }
     } else if (ev->type == ButtonRelease && ev->xbutton.button == Button1) {
-        sb->dragging = 0;
+        if (sb->dragging) {
+            sb->dragging = 0;
+            XUngrabPointer(dpy, ev->xbutton.time);
+            if (parent)
+                XtVaSetValues(parent, XmNresizePolicy, sb->saved_rp, NULL);
+        }
     }
 }
 
@@ -333,23 +389,31 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
         XmNtopAttachment, XmATTACH_FORM,
         XmNbottomAttachment, XmATTACH_FORM,
         XmNleftAttachment, XmATTACH_FORM,
+        XmNleftOffset, 4,
+        XmNbottomOffset, 4,
         XmNwidth, 220,
+        XmNresizable, True,
+        XmNresizePolicy, XmRESIZE_NONE,
         XmNshadowThickness, 1,
         XmNshadowType, XmSHADOW_ETCHED_IN,
+        XmNmarginWidth, 4,
+        XmNmarginHeight, 4,
         NULL);
 
     sb->sash = XtVaCreateManagedWidget("FolderSidebarSash", xmDrawingAreaWidgetClass, parent_form,
         XmNtopAttachment, XmATTACH_FORM,
         XmNbottomAttachment, XmATTACH_FORM,
+        XmNbottomOffset, 4,
         XmNleftAttachment, XmATTACH_WIDGET,
         XmNleftWidget, sb->form,
-        XmNwidth, 6,
+        XmNwidth, 10,
         XmNmarginWidth, 0,
         XmNmarginHeight, 0,
+        XmNtraversalOn, False,
         NULL);
     XtAddCallback(sb->sash, XmNexposeCallback, on_sash_expose, sb);
     XtAddEventHandler(sb->sash,
-        ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
+        EnterWindowMask | ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
         False, on_sash_event, sb);
 
     XmString hdr_s = XmStringCreateLocalized((char *)"Accounts & Folders");

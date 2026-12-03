@@ -50,6 +50,8 @@ static Widget g_sidebar_list_rc = nullptr;
 static Boolean g_sidebar_visible = False;
 static int g_sidebar_drag_x = 0;
 static Dimension g_sidebar_drag_w = 0;
+static Dimension g_sidebar_last_w = 0;
+static unsigned char g_sidebar_saved_rp = XmRESIZE_ANY;
 static Boolean g_sidebar_dragging = False;
 static Cursor g_sidebar_cursor = None;
 static void repaint_active_view(Calendar *c);
@@ -63,38 +65,93 @@ sidebar_sash_expose_cb(Widget w, XtPointer cd, XtPointer call_data)
     Window win = XtWindow(w);
     if (g_sidebar_cursor == None) {
         g_sidebar_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
-        XDefineCursor(dpy, win, g_sidebar_cursor);
     }
+    XDefineCursor(dpy, win, g_sidebar_cursor);
     Dimension ww = 0, wh = 0;
-    Pixel ts = 0, bs = 0;
+    Pixel ts = 0, bs = 0, bg = 0;
     XtVaGetValues(w, XmNwidth, &ww, XmNheight, &wh,
-                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs, nullptr);
+                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs,
+                  XmNbackground, &bg, nullptr);
     GC gc = XCreateGC(dpy, win, 0, nullptr);
     int cx = (int)ww / 2;
+    /* Full-height etched divider line */
     XSetForeground(dpy, gc, bs);
-    XDrawLine(dpy, win, gc, cx - 1, 8, cx - 1, (int)wh - 8);
+    XDrawLine(dpy, win, gc, cx - 1, 6, cx - 1, (int)wh - 6);
     XSetForeground(dpy, gc, ts);
-    XDrawLine(dpy, win, gc, cx, 8, cx, (int)wh - 8);
+    XDrawLine(dpy, win, gc, cx, 6, cx, (int)wh - 6);
+    /* Classic Motif 3D raised sash grip handle in vertical center */
+    if ((int)wh > 48 && (int)ww >= 8) {
+        int gh = 36;
+        int gw = 6;
+        int gx = cx - gw / 2;
+        int gy = ((int)wh - gh) / 2;
+        XSetForeground(dpy, gc, bg);
+        XFillRectangle(dpy, win, gc, gx, gy, (unsigned int)gw, (unsigned int)gh);
+        XSetForeground(dpy, gc, ts);
+        XDrawLine(dpy, win, gc, gx, gy, gx + gw - 1, gy);
+        XDrawLine(dpy, win, gc, gx, gy, gx, gy + gh - 1);
+        XSetForeground(dpy, gc, bs);
+        XDrawLine(dpy, win, gc, gx + gw - 1, gy, gx + gw - 1, gy + gh - 1);
+        XDrawLine(dpy, win, gc, gx, gy + gh - 1, gx + gw - 1, gy + gh - 1);
+        /* 3 subtle horizontal grip notches */
+        for (int i = -1; i <= 1; i++) {
+            int dy = gy + gh / 2 + i * 6;
+            XSetForeground(dpy, gc, bs);
+            XDrawLine(dpy, win, gc, gx + 1, dy, gx + gw - 2, dy);
+            XSetForeground(dpy, gc, ts);
+            XDrawLine(dpy, win, gc, gx + 1, dy + 1, gx + gw - 2, dy + 1);
+        }
+    }
     XFreeGC(dpy, gc);
 }
 
 static void
 sidebar_sash_event_cb(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
 {
-    (void)w; (void)cd; (void)cont;
-    if (!g_sidebar_form || !ev) return;
-    if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+    (void)cd; (void)cont;
+    if (!g_sidebar_form || !ev || !XtIsRealized(w)) return;
+    Display *dpy = XtDisplay(w);
+    Widget parent = XtParent(w);
+    if (ev->type == EnterNotify) {
+        if (g_sidebar_cursor == None)
+            g_sidebar_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
+        XDefineCursor(dpy, XtWindow(w), g_sidebar_cursor);
+    } else if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+        if (g_sidebar_cursor == None)
+            g_sidebar_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
         g_sidebar_dragging = True;
         g_sidebar_drag_x = ev->xbutton.x_root;
         XtVaGetValues(g_sidebar_form, XmNwidth, &g_sidebar_drag_w, nullptr);
+        g_sidebar_last_w = g_sidebar_drag_w;
+        if (parent) {
+            XtVaGetValues(parent, XmNresizePolicy, &g_sidebar_saved_rp, nullptr);
+            XtVaSetValues(parent, XmNresizePolicy, XmRESIZE_NONE, nullptr);
+        }
+        XGrabPointer(dpy, XtWindow(w), False,
+                     ButtonReleaseMask | PointerMotionMask,
+                     GrabModeAsync, GrabModeAsync, None,
+                     g_sidebar_cursor, ev->xbutton.time);
     } else if (ev->type == MotionNotify && g_sidebar_dragging) {
+        XEvent next;
+        while (XCheckTypedWindowEvent(dpy, XtWindow(w), MotionNotify, &next)) {
+            *ev = next;
+        }
         int nw = (int)g_sidebar_drag_w + (ev->xmotion.x_root - g_sidebar_drag_x);
         if (nw < 160) nw = 160;
         if (nw > 560) nw = 560;
-        XtVaSetValues(g_sidebar_form, XmNwidth, (Dimension)nw, nullptr);
+        if ((Dimension)nw != g_sidebar_last_w) {
+            g_sidebar_last_w = (Dimension)nw;
+            XtVaSetValues(g_sidebar_form, XmNwidth, (Dimension)nw, nullptr);
+            XFlush(dpy);
+        }
     } else if (ev->type == ButtonRelease && ev->xbutton.button == Button1) {
-        g_sidebar_dragging = False;
-        if (g_ovl_cal) repaint_active_view(g_ovl_cal);
+        if (g_sidebar_dragging) {
+            g_sidebar_dragging = False;
+            XUngrabPointer(dpy, ev->xbutton.time);
+            if (parent)
+                XtVaSetValues(parent, XmNresizePolicy, g_sidebar_saved_rp, nullptr);
+            if (g_ovl_cal) repaint_active_view(g_ovl_cal);
+        }
     }
 }
 
@@ -410,34 +467,41 @@ ensure_sidebar_widget(Calendar *c)
         xmFormWidgetClass, c->form,
         XmNtopAttachment, XmATTACH_WIDGET,
         XmNtopWidget, c->toolbar,
+        XmNtopOffset, 4,
         XmNbottomAttachment, XmATTACH_WIDGET,
         XmNbottomWidget, c->message_text,
+        XmNbottomOffset, 4,
         XmNleftAttachment, XmATTACH_FORM,
+        XmNleftOffset, 4,
         XmNrightAttachment, XmATTACH_NONE,
         XmNwidth, sidebar_w,
         XmNresizable, True,
+        XmNresizePolicy, XmRESIZE_NONE,
         XmNshadowThickness, 1,
         XmNshadowType, XmSHADOW_ETCHED_IN,
-        XmNmarginWidth, 6,
-        XmNmarginHeight, 6,
+        XmNmarginWidth, 10,
+        XmNmarginHeight, 10,
         nullptr);
 
     g_sidebar_sash = XtVaCreateWidget("calendarsSidebarSash",
         xmDrawingAreaWidgetClass, c->form,
         XmNtopAttachment, XmATTACH_WIDGET,
         XmNtopWidget, c->toolbar,
+        XmNtopOffset, 4,
         XmNbottomAttachment, XmATTACH_WIDGET,
         XmNbottomWidget, c->message_text,
+        XmNbottomOffset, 4,
         XmNleftAttachment, XmATTACH_WIDGET,
         XmNleftWidget, g_sidebar_form,
         XmNrightAttachment, XmATTACH_NONE,
-        XmNwidth, 6,
+        XmNwidth, 10,
         XmNmarginWidth, 0,
         XmNmarginHeight, 0,
+        XmNtraversalOn, False,
         nullptr);
     XtAddCallback(g_sidebar_sash, XmNexposeCallback, sidebar_sash_expose_cb, nullptr);
     XtAddEventHandler(g_sidebar_sash,
-        ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
+        EnterWindowMask | ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
         False, sidebar_sash_event_cb, nullptr);
 
     /* Compact Mini-Calendar at top of Persistent Left Sidebar */
@@ -603,6 +667,26 @@ Widget
 dtcm_overlay_sidebar_widget(void)
 {
     return g_sidebar_visible ? (g_sidebar_sash ? g_sidebar_sash : g_sidebar_form) : nullptr;
+}
+
+void
+dtcm_overlay_set_top_widget(Widget top_w)
+{
+    if (!top_w) return;
+    if (g_sidebar_form) {
+        XtVaSetValues(g_sidebar_form,
+            XmNtopAttachment, XmATTACH_WIDGET,
+            XmNtopWidget, top_w,
+            XmNtopOffset, 4,
+            nullptr);
+    }
+    if (g_sidebar_sash) {
+        XtVaSetValues(g_sidebar_sash,
+            XmNtopAttachment, XmATTACH_WIDGET,
+            XmNtopWidget, top_w,
+            XmNtopOffset, 4,
+            nullptr);
+    }
 }
 
 Boolean

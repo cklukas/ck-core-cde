@@ -29,6 +29,7 @@
 #include "dayglance.h"
 #include "editor.h"
 #include "ics_io.h"
+#include "inspector_drawer.h"
 #include "misc.h"
 #include "monthglance.h"
 #include "overlay_store.h"
@@ -170,13 +171,16 @@ dtcm_filter_bar_create(Calendar *c)
         xmFormWidgetClass, c->form,
         XmNtopAttachment, XmATTACH_WIDGET,
         XmNtopWidget, c->toolbar,
+        XmNtopOffset, 4,
         XmNbottomAttachment, XmATTACH_NONE,
         XmNleftAttachment, XmATTACH_FORM,
+        XmNleftOffset, 4,
         XmNrightAttachment, XmATTACH_FORM,
-        XmNheight, 36,
-        XmNresizable, False,
-        XmNmarginWidth, 4,
-        XmNmarginHeight, 2,
+        XmNrightOffset, 4,
+        XmNshadowThickness, 1,
+        XmNshadowType, XmSHADOW_ETCHED_IN,
+        XmNmarginWidth, 8,
+        XmNmarginHeight, 6,
         nullptr);
 
     XmString lbl_s = XmStringCreateLocalized("Filter:");
@@ -195,7 +199,7 @@ dtcm_filter_bar_create(Calendar *c)
         XmNcolumns, 20,
         XmNleftAttachment, XmATTACH_WIDGET,
         XmNleftWidget, lbl,
-        XmNleftOffset, 4,
+        XmNleftOffset, 6,
         XmNtopAttachment, XmATTACH_FORM,
         XmNbottomAttachment, XmATTACH_FORM,
         nullptr);
@@ -205,12 +209,12 @@ dtcm_filter_bar_create(Calendar *c)
         xmRowColumnWidgetClass, g_filter_form,
         XmNorientation, XmHORIZONTAL,
         XmNradioBehavior, True,
-        XmNspacing, 2,
+        XmNspacing, 6,
         XmNmarginHeight, 0,
         XmNmarginWidth, 0,
         XmNleftAttachment, XmATTACH_WIDGET,
         XmNleftWidget, g_filter_text,
-        XmNleftOffset, 6,
+        XmNleftOffset, 10,
         XmNtopAttachment, XmATTACH_FORM,
         XmNbottomAttachment, XmATTACH_FORM,
         nullptr);
@@ -224,7 +228,9 @@ dtcm_filter_bar_create(Calendar *c)
             xmToggleButtonWidgetClass, cat_rc,
             XmNlabelString, cs,
             XmNindicatorOn, False,
-            XmNshadowThickness, 1,
+            XmNshadowThickness, 2,
+            XmNmarginWidth, 10,
+            XmNmarginHeight, 4,
             XmNset, (i == 0) ? True : False,
             nullptr);
         XtAddCallback(g_filter_cat_btns[i], XmNvalueChangedCallback,
@@ -236,6 +242,8 @@ dtcm_filter_bar_create(Calendar *c)
     Widget close_btn = XtVaCreateManagedWidget("filterClose",
         xmPushButtonWidgetClass, g_filter_form,
         XmNlabelString, close_s,
+        XmNmarginWidth, 8,
+        XmNmarginHeight, 4,
         XmNrightAttachment, XmATTACH_FORM,
         XmNrightOffset, 4,
         XmNtopAttachment, XmATTACH_FORM,
@@ -243,6 +251,23 @@ dtcm_filter_bar_create(Calendar *c)
         nullptr);
     XtAddCallback(close_btn, XmNactivateCallback, filter_close_cb, nullptr);
     XmStringFree(close_s);
+
+    /* Size filter bar height from active font metrics so it never collapses or clips */
+    {
+        XmFontList fl = nullptr;
+        Dimension filter_h = 44;
+        XtVaGetValues(g_filter_text, XmNfontList, &fl, nullptr);
+        if (fl) {
+            XmString probe = XmStringCreateLocalized("Ag");
+            Dimension fh = XmStringHeight(fl, probe);
+            XmStringFree(probe);
+            if (fh + 26 > filter_h) filter_h = (Dimension)(fh + 26);
+        }
+        XtVaSetValues(g_filter_form,
+            XmNheight, filter_h,
+            XmNresizePolicy, XmRESIZE_NONE,
+            nullptr);
+    }
 }
 
 void
@@ -257,27 +282,35 @@ dtcm_filter_bar_toggle(Calendar *c, Boolean show_and_focus)
 
     if (show_and_focus && !g_filter_visible) {
         XtManageChild(g_filter_form);
+        dtcm_overlay_set_top_widget(g_filter_form);
+        dtcm_inspector_set_top_widget(g_filter_form);
         XtVaSetValues(c->canvas,
             XmNtopAttachment, XmATTACH_WIDGET,
             XmNtopWidget, g_filter_form,
+            XmNtopOffset, 4,
             nullptr);
         if (g_agenda_form) {
             XtVaSetValues(g_agenda_form,
                 XmNtopAttachment, XmATTACH_WIDGET,
                 XmNtopWidget, g_filter_form,
+                XmNtopOffset, 4,
                 nullptr);
         }
         g_filter_visible = True;
         XmProcessTraversal(g_filter_text, XmTRAVERSE_CURRENT);
     } else if (!show_and_focus && g_filter_visible) {
+        dtcm_overlay_set_top_widget(c->toolbar);
+        dtcm_inspector_set_top_widget(c->toolbar);
         XtVaSetValues(c->canvas,
             XmNtopAttachment, XmATTACH_WIDGET,
             XmNtopWidget, c->toolbar,
+            XmNtopOffset, 4,
             nullptr);
         if (g_agenda_form) {
             XtVaSetValues(g_agenda_form,
                 XmNtopAttachment, XmATTACH_WIDGET,
                 XmNtopWidget, c->toolbar,
+                XmNtopOffset, 4,
                 nullptr);
         }
         XtUnmanageChild(g_filter_form);

@@ -1,4 +1,23 @@
 2026-12-03
+- dtcm, dtmail: Improved side-panel splitter responsiveness, Motif grip
+  affordance, and toolbar/filter-bar spacing (`overlay_ui.h`, `overlay_ui.c`,
+  `inspector_drawer.h`, `inspector_drawer.c`, `agenda_ui.c`, `calendarA.c`,
+  `FolderSidebar.C`, `MailQuickFilter.C`, `RoamMenuWindow.C`):
+  - Widened all three side-panel splitters (`dtcm` left sidebar, `dtcm` right
+    Inspector Drawer, `dtmail` left folder sidebar) to 10px with a classic
+    Motif 3D raised grip thumb, immediate `XC_sb_h_double_arrow` hover cursor,
+    explicit `XGrabPointer`/`XUngrabPointer`, `MotionNotify` event coalescing
+    (`XCheckTypedWindowEvent`), and `XmRESIZE_NONE` on panel and parent forms
+    during drags so panels grow and shrink smoothly without stalling or
+    resizing the top-level window.
+  - Fixed `dtcm`'s inline Filter bar (`agenda_ui.c`) to size its height from
+    active font metrics and re-dock both the left sidebar and right Inspector
+    Drawer cleanly beneath it (`dtcm_overlay_set_top_widget()`,
+    `dtcm_inspector_set_top_widget()`), eliminating overlap with the
+    mini-calendar header.
+  - Added consistent Motif margins and button spacing across `dtcm`'s toolbar,
+    filter bar, sidebar, and inspector, and across `dtmail`'s quick-filter
+    bar, onboarding banner, and folder sidebar.
 - dtcm, dtmail: Scaled initial window, sidebar, inspector, and gutter geometry
   from active `XmFontList` / font metrics for HiDPI displays and added
   draggable resize splitters to all side panels:

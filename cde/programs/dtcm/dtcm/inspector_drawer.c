@@ -46,6 +46,8 @@ static Widget g_insp_sash = nullptr;
 static Widget g_insp_title_lbl = nullptr;
 static int g_insp_drag_x = 0;
 static Dimension g_insp_drag_w = 0;
+static Dimension g_insp_last_w = 0;
+static unsigned char g_insp_saved_rp = XmRESIZE_ANY;
 static Boolean g_insp_dragging = False;
 static Cursor g_insp_cursor = None;
 
@@ -58,44 +60,98 @@ insp_sash_expose_cb(Widget w, XtPointer cd, XtPointer call_data)
     Window win = XtWindow(w);
     if (g_insp_cursor == None) {
         g_insp_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
-        XDefineCursor(dpy, win, g_insp_cursor);
     }
+    XDefineCursor(dpy, win, g_insp_cursor);
     Dimension ww = 0, wh = 0;
-    Pixel ts = 0, bs = 0;
+    Pixel ts = 0, bs = 0, bg = 0;
     XtVaGetValues(w, XmNwidth, &ww, XmNheight, &wh,
-                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs, nullptr);
+                  XmNtopShadowColor, &ts, XmNbottomShadowColor, &bs,
+                  XmNbackground, &bg, nullptr);
     GC gc = XCreateGC(dpy, win, 0, nullptr);
     int cx = (int)ww / 2;
+    /* Full-height etched divider line */
     XSetForeground(dpy, gc, bs);
-    XDrawLine(dpy, win, gc, cx - 1, 8, cx - 1, (int)wh - 8);
+    XDrawLine(dpy, win, gc, cx - 1, 6, cx - 1, (int)wh - 6);
     XSetForeground(dpy, gc, ts);
-    XDrawLine(dpy, win, gc, cx, 8, cx, (int)wh - 8);
+    XDrawLine(dpy, win, gc, cx, 6, cx, (int)wh - 6);
+    /* Classic Motif 3D raised sash grip handle in vertical center */
+    if ((int)wh > 48 && (int)ww >= 8) {
+        int gh = 36;
+        int gw = 6;
+        int gx = cx - gw / 2;
+        int gy = ((int)wh - gh) / 2;
+        XSetForeground(dpy, gc, bg);
+        XFillRectangle(dpy, win, gc, gx, gy, (unsigned int)gw, (unsigned int)gh);
+        XSetForeground(dpy, gc, ts);
+        XDrawLine(dpy, win, gc, gx, gy, gx + gw - 1, gy);
+        XDrawLine(dpy, win, gc, gx, gy, gx, gy + gh - 1);
+        XSetForeground(dpy, gc, bs);
+        XDrawLine(dpy, win, gc, gx + gw - 1, gy, gx + gw - 1, gy + gh - 1);
+        XDrawLine(dpy, win, gc, gx, gy + gh - 1, gx + gw - 1, gy + gh - 1);
+        for (int i = -1; i <= 1; i++) {
+            int dy = gy + gh / 2 + i * 6;
+            XSetForeground(dpy, gc, bs);
+            XDrawLine(dpy, win, gc, gx + 1, dy, gx + gw - 2, dy);
+            XSetForeground(dpy, gc, ts);
+            XDrawLine(dpy, win, gc, gx + 1, dy + 1, gx + gw - 2, dy + 1);
+        }
+    }
     XFreeGC(dpy, gc);
 }
 
 static void
 insp_sash_event_cb(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
 {
-    (void)w; (void)cd; (void)cont;
-    if (!g_insp_form || !ev) return;
-    if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+    (void)cd; (void)cont;
+    if (!g_insp_form || !ev || !XtIsRealized(w)) return;
+    Display *dpy = XtDisplay(w);
+    Widget parent = XtParent(w);
+    if (ev->type == EnterNotify) {
+        if (g_insp_cursor == None)
+            g_insp_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
+        XDefineCursor(dpy, XtWindow(w), g_insp_cursor);
+    } else if (ev->type == ButtonPress && ev->xbutton.button == Button1) {
+        if (g_insp_cursor == None)
+            g_insp_cursor = XCreateFontCursor(dpy, XC_sb_h_double_arrow);
         g_insp_dragging = True;
         g_insp_drag_x = ev->xbutton.x_root;
         XtVaGetValues(g_insp_form, XmNwidth, &g_insp_drag_w, nullptr);
+        g_insp_last_w = g_insp_drag_w;
+        if (parent) {
+            XtVaGetValues(parent, XmNresizePolicy, &g_insp_saved_rp, nullptr);
+            XtVaSetValues(parent, XmNresizePolicy, XmRESIZE_NONE, nullptr);
+        }
+        XGrabPointer(dpy, XtWindow(w), False,
+                     ButtonReleaseMask | PointerMotionMask,
+                     GrabModeAsync, GrabModeAsync, None,
+                     g_insp_cursor, ev->xbutton.time);
     } else if (ev->type == MotionNotify && g_insp_dragging) {
+        XEvent next;
+        while (XCheckTypedWindowEvent(dpy, XtWindow(w), MotionNotify, &next)) {
+            *ev = next;
+        }
         int nw = (int)g_insp_drag_w - (ev->xmotion.x_root - g_insp_drag_x);
         if (nw < 220) nw = 220;
         if (nw > 580) nw = 580;
-        XtVaSetValues(g_insp_form, XmNwidth, (Dimension)nw, nullptr);
+        if ((Dimension)nw != g_insp_last_w) {
+            g_insp_last_w = (Dimension)nw;
+            XtVaSetValues(g_insp_form, XmNwidth, (Dimension)nw, nullptr);
+            XFlush(dpy);
+        }
     } else if (ev->type == ButtonRelease && ev->xbutton.button == Button1) {
-        g_insp_dragging = False;
-        if (g_insp_cal) {
-            if (g_insp_cal->view->glance == weekGlance)
-                paint_weekview(g_insp_cal, nullptr);
-            else if (g_insp_cal->view->glance == dayGlance)
-                paint_dayview(g_insp_cal, False, nullptr, False);
-            else if (g_insp_cal->view->glance == monthGlance)
-                prepare_to_paint_monthview(g_insp_cal, nullptr);
+        if (g_insp_dragging) {
+            g_insp_dragging = False;
+            XUngrabPointer(dpy, ev->xbutton.time);
+            if (parent)
+                XtVaSetValues(parent, XmNresizePolicy, g_insp_saved_rp, nullptr);
+            if (g_insp_cal) {
+                if (g_insp_cal->view->glance == weekGlance)
+                    paint_weekview(g_insp_cal, nullptr);
+                else if (g_insp_cal->view->glance == dayGlance)
+                    paint_dayview(g_insp_cal, False, nullptr, False);
+                else if (g_insp_cal->view->glance == monthGlance)
+                    prepare_to_paint_monthview(g_insp_cal, nullptr);
+            }
         }
     }
 }
@@ -480,34 +536,41 @@ ensure_inspector_widget(Calendar *c)
         xmFormWidgetClass, c->form,
         XmNtopAttachment, XmATTACH_WIDGET,
         XmNtopWidget, c->toolbar,
+        XmNtopOffset, 4,
         XmNbottomAttachment, XmATTACH_WIDGET,
         XmNbottomWidget, c->message_text,
+        XmNbottomOffset, 4,
         XmNrightAttachment, XmATTACH_FORM,
+        XmNrightOffset, 4,
         XmNleftAttachment, XmATTACH_NONE,
         XmNwidth, insp_w,
         XmNresizable, True,
+        XmNresizePolicy, XmRESIZE_NONE,
         XmNshadowThickness, 1,
         XmNshadowType, XmSHADOW_ETCHED_IN,
-        XmNmarginWidth, 8,
-        XmNmarginHeight, 8,
+        XmNmarginWidth, 12,
+        XmNmarginHeight, 10,
         nullptr);
 
     g_insp_sash = XtVaCreateWidget("inspectorDrawerSash",
         xmDrawingAreaWidgetClass, c->form,
         XmNtopAttachment, XmATTACH_WIDGET,
         XmNtopWidget, c->toolbar,
+        XmNtopOffset, 4,
         XmNbottomAttachment, XmATTACH_WIDGET,
         XmNbottomWidget, c->message_text,
+        XmNbottomOffset, 4,
         XmNrightAttachment, XmATTACH_WIDGET,
         XmNrightWidget, g_insp_form,
         XmNleftAttachment, XmATTACH_NONE,
-        XmNwidth, 6,
+        XmNwidth, 10,
         XmNmarginWidth, 0,
         XmNmarginHeight, 0,
+        XmNtraversalOn, False,
         nullptr);
     XtAddCallback(g_insp_sash, XmNexposeCallback, insp_sash_expose_cb, nullptr);
     XtAddEventHandler(g_insp_sash,
-        ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
+        EnterWindowMask | ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
         False, insp_sash_event_cb, nullptr);
 
     XmString close_s = XmStringCreateLocalized("x");
@@ -878,4 +941,24 @@ Widget
 dtcm_inspector_widget(void)
 {
     return g_insp_visible ? (g_insp_sash ? g_insp_sash : g_insp_form) : nullptr;
+}
+
+void
+dtcm_inspector_set_top_widget(Widget top_w)
+{
+    if (!top_w) return;
+    if (g_insp_form) {
+        XtVaSetValues(g_insp_form,
+            XmNtopAttachment, XmATTACH_WIDGET,
+            XmNtopWidget, top_w,
+            XmNtopOffset, 4,
+            nullptr);
+    }
+    if (g_insp_sash) {
+        XtVaSetValues(g_insp_sash,
+            XmNtopAttachment, XmATTACH_WIDGET,
+            XmNtopWidget, top_w,
+            XmNtopOffset, 4,
+            nullptr);
+    }
 }

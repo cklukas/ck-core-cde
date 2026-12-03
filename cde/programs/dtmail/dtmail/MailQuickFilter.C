@@ -175,11 +175,11 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
 
     bar->form = XtVaCreateManagedWidget("QuickFilterBar", xmFormWidgetClass, parent_form,
         XmNtopAttachment, XmATTACH_FORM,
-        XmNtopOffset, 2,
+        XmNtopOffset, 6,
         XmNleftAttachment, XmATTACH_FORM,
-        XmNleftOffset, 2,
+        XmNleftOffset, 6,
         XmNrightAttachment, XmATTACH_FORM,
-        XmNrightOffset, 2,
+        XmNrightOffset, 6,
         XmNshadowThickness, 1,
         XmNshadowType, XmSHADOW_ETCHED_IN,
         NULL);
@@ -188,23 +188,25 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
     Widget lbl = XtVaCreateManagedWidget("QuickFilterLabel", xmLabelWidgetClass, bar->form,
         XmNlabelString, lbl_s,
         XmNtopAttachment, XmATTACH_FORM,
-        XmNtopOffset, 5,
+        XmNtopOffset, 7,
         XmNbottomAttachment, XmATTACH_FORM,
-        XmNbottomOffset, 4,
+        XmNbottomOffset, 7,
         XmNleftAttachment, XmATTACH_FORM,
-        XmNleftOffset, 6,
+        XmNleftOffset, 8,
         NULL);
     XmStringFree(lbl_s);
 
     XmString clr_s = XmStringCreateLocalized((char *)"Clear");
     Widget clr_btn = XtVaCreateManagedWidget("QuickFilterClear", xmPushButtonWidgetClass, bar->form,
         XmNlabelString, clr_s,
+        XmNmarginWidth, 8,
+        XmNmarginHeight, 3,
         XmNtopAttachment, XmATTACH_FORM,
-        XmNtopOffset, 3,
+        XmNtopOffset, 5,
         XmNbottomAttachment, XmATTACH_FORM,
-        XmNbottomOffset, 3,
+        XmNbottomOffset, 5,
         XmNrightAttachment, XmATTACH_FORM,
-        XmNrightOffset, 5,
+        XmNrightOffset, 8,
         NULL);
     XmStringFree(clr_s);
     XtAddCallback(clr_btn, XmNactivateCallback, on_clear_click, bar);
@@ -214,12 +216,12 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
         XmNlabelString, st_s,
         XmNmarginWidth, 0,
         XmNtopAttachment, XmATTACH_FORM,
-        XmNtopOffset, 5,
+        XmNtopOffset, 6,
         XmNbottomAttachment, XmATTACH_FORM,
-        XmNbottomOffset, 5,
+        XmNbottomOffset, 6,
         XmNrightAttachment, XmATTACH_WIDGET,
         XmNrightWidget, clr_btn,
-        XmNrightOffset, 4,
+        XmNrightOffset, 6,
         NULL);
     XmStringFree(st_s);
 
@@ -229,37 +231,41 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
         XmNpacking, XmPACK_TIGHT,
         XmNmarginHeight, 0,
         XmNmarginWidth, 0,
-        XmNspacing, 3,
+        XmNspacing, 6,
         XmNtopAttachment, XmATTACH_FORM,
-        XmNtopOffset, 3,
+        XmNtopOffset, 5,
         XmNbottomAttachment, XmATTACH_FORM,
-        XmNbottomOffset, 3,
+        XmNbottomOffset, 5,
         XmNrightAttachment, XmATTACH_WIDGET,
         XmNrightWidget, bar->status_lbl,
-        XmNrightOffset, 4,
+        XmNrightOffset, 6,
         NULL);
 
     XmString s_all = XmStringCreateLocalized((char *)"All");
     bar->chip_all = XtVaCreateManagedWidget("ChipAll", xmToggleButtonWidgetClass, chips,
-        XmNlabelString, s_all, XmNset, True, XmNindicatorOn, False, XmNshadowThickness, 2, NULL);
+        XmNlabelString, s_all, XmNset, True, XmNindicatorOn, False, XmNshadowThickness, 2,
+        XmNmarginWidth, 8, XmNmarginHeight, 3, NULL);
     XmStringFree(s_all);
     XtAddCallback(bar->chip_all, XmNvalueChangedCallback, on_chip_toggled, bar);
 
     XmString s_unr = XmStringCreateLocalized((char *)"Unread");
     bar->chip_unread = XtVaCreateManagedWidget("ChipUnread", xmToggleButtonWidgetClass, chips,
-        XmNlabelString, s_unr, XmNset, False, XmNindicatorOn, False, XmNshadowThickness, 2, NULL);
+        XmNlabelString, s_unr, XmNset, False, XmNindicatorOn, False, XmNshadowThickness, 2,
+        XmNmarginWidth, 8, XmNmarginHeight, 3, NULL);
     XmStringFree(s_unr);
     XtAddCallback(bar->chip_unread, XmNvalueChangedCallback, on_chip_toggled, bar);
 
     XmString s_str = XmStringCreateLocalized((char *)"Starred");
     bar->chip_starred = XtVaCreateManagedWidget("ChipStarred", xmToggleButtonWidgetClass, chips,
-        XmNlabelString, s_str, XmNset, False, XmNindicatorOn, False, XmNshadowThickness, 2, NULL);
+        XmNlabelString, s_str, XmNset, False, XmNindicatorOn, False, XmNshadowThickness, 2,
+        XmNmarginWidth, 8, XmNmarginHeight, 3, NULL);
     XmStringFree(s_str);
     XtAddCallback(bar->chip_starred, XmNvalueChangedCallback, on_chip_toggled, bar);
 
     XmString s_att = XmStringCreateLocalized((char *)"Attach");
     bar->chip_attach = XtVaCreateManagedWidget("ChipAttach", xmToggleButtonWidgetClass, chips,
-        XmNlabelString, s_att, XmNset, False, XmNindicatorOn, False, XmNshadowThickness, 2, NULL);
+        XmNlabelString, s_att, XmNset, False, XmNindicatorOn, False, XmNshadowThickness, 2,
+        XmNmarginWidth, 8, XmNmarginHeight, 3, NULL);
     XmStringFree(s_att);
     XtAddCallback(bar->chip_attach, XmNvalueChangedCallback, on_chip_toggled, bar);
 
@@ -267,15 +273,15 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
         XmNcolumns, 22,
         XmNcursorPositionVisible, False,
         XmNtopAttachment, XmATTACH_FORM,
-        XmNtopOffset, 3,
+        XmNtopOffset, 5,
         XmNbottomAttachment, XmATTACH_FORM,
-        XmNbottomOffset, 3,
+        XmNbottomOffset, 5,
         XmNleftAttachment, XmATTACH_WIDGET,
         XmNleftWidget, lbl,
-        XmNleftOffset, 4,
+        XmNleftOffset, 6,
         XmNrightAttachment, XmATTACH_WIDGET,
         XmNrightWidget, chips,
-        XmNrightOffset, 6,
+        XmNrightOffset, 10,
         NULL);
     XtAddCallback(bar->query_field, XmNvalueChangedCallback, on_query_changed, bar);
     XtAddCallback(bar->query_field, XmNfocusCallback, on_query_focus, bar);

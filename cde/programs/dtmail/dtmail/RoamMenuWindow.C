@@ -900,11 +900,11 @@ RoamMenuWindow::createWorkArea(Widget parent)
     _onboarding_bar = XtVaCreateWidget("OnboardingBar", xmFormWidgetClass, form2,
         XmNtopAttachment, XmATTACH_WIDGET,
         XmNtopWidget, dtmail_quick_filter_widget(_quick_filter),
-        XmNtopOffset, 2,
+        XmNtopOffset, 6,
         XmNleftAttachment, XmATTACH_FORM,
-        XmNleftOffset, 2,
+        XmNleftOffset, 6,
         XmNrightAttachment, XmATTACH_FORM,
-        XmNrightOffset, 2,
+        XmNrightOffset, 6,
         XmNshadowThickness, 1,
         XmNshadowType, XmSHADOW_ETCHED_IN,
         NULL);
@@ -912,9 +912,10 @@ RoamMenuWindow::createWorkArea(Widget parent)
     Widget ob_dis = XtVaCreateManagedWidget("OnboardingDismissBtn", xmPushButtonWidgetClass,
         _onboarding_bar,
         XmNlabelString, ob_dis_s,
-        XmNtopAttachment, XmATTACH_FORM, XmNtopOffset, 3,
-        XmNbottomAttachment, XmATTACH_FORM, XmNbottomOffset, 3,
-        XmNrightAttachment, XmATTACH_FORM, XmNrightOffset, 5,
+        XmNmarginWidth, 8, XmNmarginHeight, 3,
+        XmNtopAttachment, XmATTACH_FORM, XmNtopOffset, 5,
+        XmNbottomAttachment, XmATTACH_FORM, XmNbottomOffset, 5,
+        XmNrightAttachment, XmATTACH_FORM, XmNrightOffset, 8,
         NULL);
     XmStringFree(ob_dis_s);
     XtAddCallback(ob_dis, XmNactivateCallback,
@@ -927,9 +928,10 @@ RoamMenuWindow::createWorkArea(Widget parent)
     Widget ob_add = XtVaCreateManagedWidget("OnboardingAddBtn", xmPushButtonWidgetClass,
         _onboarding_bar,
         XmNlabelString, ob_add_s,
-        XmNtopAttachment, XmATTACH_FORM, XmNtopOffset, 3,
-        XmNbottomAttachment, XmATTACH_FORM, XmNbottomOffset, 3,
-        XmNrightAttachment, XmATTACH_WIDGET, XmNrightWidget, ob_dis, XmNrightOffset, 5,
+        XmNmarginWidth, 10, XmNmarginHeight, 3,
+        XmNtopAttachment, XmATTACH_FORM, XmNtopOffset, 5,
+        XmNbottomAttachment, XmATTACH_FORM, XmNbottomOffset, 5,
+        XmNrightAttachment, XmATTACH_WIDGET, XmNrightWidget, ob_dis, XmNrightOffset, 6,
         NULL);
     XmStringFree(ob_add_s);
     XtAddCallback(ob_add, XmNactivateCallback,
