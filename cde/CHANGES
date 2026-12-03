@@ -1,4 +1,7 @@
 2026-12-03
+- Icons: add the Icon Editor toolbar icons (grid, rotate left/right, flip
+  horizontal/vertical, scale, resize icon, add/delete hot spot, grab screen,
+  XPM/XBM format) to the shared CDE toolbar icon set at 16, 24, 32 and 48 px.
 - libDtWidget (DtToolbar): toggle and radio items draw their label and icon
   level with push buttons in Show Labels mode, and their set state is drawn by
   the library (sunken, select-colour fill). Labelled items are evenly spaced

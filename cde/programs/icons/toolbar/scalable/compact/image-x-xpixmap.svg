@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>image-x-xpixmap</title>
+  <path d="M2.5 0.5 L10.5 0.5 L13.5 3.5 L13.5 15.5 L2.5 15.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M10.5 0.5 L10.5 3.5 L13.5 3.5 Z" fill="#dedede" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M4.5 5.5 L11.5 5.5 L11.5 12.5 L4.5 12.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat"/>
+  <path d="M5 6H8V9H5Z" fill="#ff0000"/>
+  <path d="M8 6H11V9H8Z" fill="#00ff00"/>
+  <path d="M5 9H8V12H5Z" fill="#0000ff"/>
+  <path d="M8 9H11V12H8Z" fill="#ffff00"/>
+</svg>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>applets-screenshooter</title>
+  <path d="M0.5 1.5 L15.5 1.5 L15.5 11.5 L0.5 11.5 Z" fill="#bdbdbd" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M2.5 3.5 L13.5 3.5 L13.5 9.5 L2.5 9.5 Z" fill="#7fffff" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-depth="flat" data-key="0"/>
+  <path d="M4.5 11.5 L11.5 11.5 L11.5 14.5 L4.5 14.5 Z" fill="#bdbdbd" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M4 4H7V5H4Z M4 4H5V6H4Z M9 4H12V5H9Z M11 4H12V6H11Z M4 8H7V9H4Z M4 7H5V9H4Z M9 8H12V9H9Z M11 7H12V9H11Z" fill="#000000"/>
+</svg>

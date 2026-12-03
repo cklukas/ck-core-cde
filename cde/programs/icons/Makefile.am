@@ -872,11 +872,14 @@ Fpsound.t.pm                    DtSound.pm
 
 # Toolbar icons, installed as $(icondir)/toolbar/<size>/<icon-name>.png
 nobase_dist_icon_DATA = \
+toolbar/16x16/applets-screenshooter.png \
 toolbar/16x16/appointment-new.png \
 toolbar/16x16/archive-extract.png \
 toolbar/16x16/archive-insert.png \
 toolbar/16x16/bookmark-new.png \
 toolbar/16x16/bookmarks-organize.png \
+toolbar/16x16/crosshairs.png \
+toolbar/16x16/crosshairs-delete.png \
 toolbar/16x16/document-new.png \
 toolbar/16x16/document-open.png \
 toolbar/16x16/document-open-recent.png \
@@ -909,6 +912,9 @@ toolbar/16x16/go-today.png \
 toolbar/16x16/go-up.png \
 toolbar/16x16/help-contents.png \
 toolbar/16x16/help-index.png \
+toolbar/16x16/image-resize.png \
+toolbar/16x16/image-x-xbitmap.png \
+toolbar/16x16/image-x-xpixmap.png \
 toolbar/16x16/insert-text.png \
 toolbar/16x16/library-add.png \
 toolbar/16x16/library-remove.png \
@@ -930,7 +936,11 @@ toolbar/16x16/media-playback-pause.png \
 toolbar/16x16/media-playback-start.png \
 toolbar/16x16/network-server.png \
 toolbar/16x16/note-new.png \
+toolbar/16x16/object-flip-horizontal.png \
+toolbar/16x16/object-flip-vertical.png \
 toolbar/16x16/object-locked.png \
+toolbar/16x16/object-rotate-left.png \
+toolbar/16x16/object-rotate-right.png \
 toolbar/16x16/object-unlocked.png \
 toolbar/16x16/preferences-system.png \
 toolbar/16x16/preferences-system-time.png \
@@ -945,6 +955,7 @@ toolbar/16x16/tab-new.png \
 toolbar/16x16/task-new.png \
 toolbar/16x16/text-x-generic-template.png \
 toolbar/16x16/tools-check-spelling.png \
+toolbar/16x16/transform-scale.png \
 toolbar/16x16/user-trash.png \
 toolbar/16x16/utilities-terminal.png \
 toolbar/16x16/view-booklist.png \
@@ -958,6 +969,7 @@ toolbar/16x16/view-calendar-year.png \
 toolbar/16x16/view-collapse.png \
 toolbar/16x16/view-expand.png \
 toolbar/16x16/view-filter.png \
+toolbar/16x16/view-grid.png \
 toolbar/16x16/view-hidden.png \
 toolbar/16x16/view-line-numbers.png \
 toolbar/16x16/view-list-details.png \
@@ -970,11 +982,14 @@ toolbar/16x16/window-close.png \
 toolbar/16x16/window-new.png \
 toolbar/16x16/zoom-in.png \
 toolbar/16x16/zoom-out.png \
+toolbar/24x24/applets-screenshooter.png \
 toolbar/24x24/appointment-new.png \
 toolbar/24x24/archive-extract.png \
 toolbar/24x24/archive-insert.png \
 toolbar/24x24/bookmark-new.png \
 toolbar/24x24/bookmarks-organize.png \
+toolbar/24x24/crosshairs.png \
+toolbar/24x24/crosshairs-delete.png \
 toolbar/24x24/document-new.png \
 toolbar/24x24/document-open.png \
 toolbar/24x24/document-open-recent.png \
@@ -1007,6 +1022,9 @@ toolbar/24x24/go-today.png \
 toolbar/24x24/go-up.png \
 toolbar/24x24/help-contents.png \
 toolbar/24x24/help-index.png \
+toolbar/24x24/image-resize.png \
+toolbar/24x24/image-x-xbitmap.png \
+toolbar/24x24/image-x-xpixmap.png \
 toolbar/24x24/insert-text.png \
 toolbar/24x24/library-add.png \
 toolbar/24x24/library-remove.png \
@@ -1028,7 +1046,11 @@ toolbar/24x24/media-playback-pause.png \
 toolbar/24x24/media-playback-start.png \
 toolbar/24x24/network-server.png \
 toolbar/24x24/note-new.png \
+toolbar/24x24/object-flip-horizontal.png \
+toolbar/24x24/object-flip-vertical.png \
 toolbar/24x24/object-locked.png \
+toolbar/24x24/object-rotate-left.png \
+toolbar/24x24/object-rotate-right.png \
 toolbar/24x24/object-unlocked.png \
 toolbar/24x24/preferences-system.png \
 toolbar/24x24/preferences-system-time.png \
@@ -1043,6 +1065,7 @@ toolbar/24x24/tab-new.png \
 toolbar/24x24/task-new.png \
 toolbar/24x24/text-x-generic-template.png \
 toolbar/24x24/tools-check-spelling.png \
+toolbar/24x24/transform-scale.png \
 toolbar/24x24/user-trash.png \
 toolbar/24x24/utilities-terminal.png \
 toolbar/24x24/view-booklist.png \
@@ -1056,6 +1079,7 @@ toolbar/24x24/view-calendar-year.png \
 toolbar/24x24/view-collapse.png \
 toolbar/24x24/view-expand.png \
 toolbar/24x24/view-filter.png \
+toolbar/24x24/view-grid.png \
 toolbar/24x24/view-hidden.png \
 toolbar/24x24/view-line-numbers.png \
 toolbar/24x24/view-list-details.png \
@@ -1068,11 +1092,14 @@ toolbar/24x24/window-close.png \
 toolbar/24x24/window-new.png \
 toolbar/24x24/zoom-in.png \
 toolbar/24x24/zoom-out.png \
+toolbar/32x32/applets-screenshooter.png \
 toolbar/32x32/appointment-new.png \
 toolbar/32x32/archive-extract.png \
 toolbar/32x32/archive-insert.png \
 toolbar/32x32/bookmark-new.png \
 toolbar/32x32/bookmarks-organize.png \
+toolbar/32x32/crosshairs.png \
+toolbar/32x32/crosshairs-delete.png \
 toolbar/32x32/document-new.png \
 toolbar/32x32/document-open.png \
 toolbar/32x32/document-open-recent.png \
@@ -1105,6 +1132,9 @@ toolbar/32x32/go-today.png \
 toolbar/32x32/go-up.png \
 toolbar/32x32/help-contents.png \
 toolbar/32x32/help-index.png \
+toolbar/32x32/image-resize.png \
+toolbar/32x32/image-x-xbitmap.png \
+toolbar/32x32/image-x-xpixmap.png \
 toolbar/32x32/insert-text.png \
 toolbar/32x32/library-add.png \
 toolbar/32x32/library-remove.png \
@@ -1126,7 +1156,11 @@ toolbar/32x32/media-playback-pause.png \
 toolbar/32x32/media-playback-start.png \
 toolbar/32x32/network-server.png \
 toolbar/32x32/note-new.png \
+toolbar/32x32/object-flip-horizontal.png \
+toolbar/32x32/object-flip-vertical.png \
 toolbar/32x32/object-locked.png \
+toolbar/32x32/object-rotate-left.png \
+toolbar/32x32/object-rotate-right.png \
 toolbar/32x32/object-unlocked.png \
 toolbar/32x32/preferences-system.png \
 toolbar/32x32/preferences-system-time.png \
@@ -1141,6 +1175,7 @@ toolbar/32x32/tab-new.png \
 toolbar/32x32/task-new.png \
 toolbar/32x32/text-x-generic-template.png \
 toolbar/32x32/tools-check-spelling.png \
+toolbar/32x32/transform-scale.png \
 toolbar/32x32/user-trash.png \
 toolbar/32x32/utilities-terminal.png \
 toolbar/32x32/view-booklist.png \
@@ -1154,6 +1189,7 @@ toolbar/32x32/view-calendar-year.png \
 toolbar/32x32/view-collapse.png \
 toolbar/32x32/view-expand.png \
 toolbar/32x32/view-filter.png \
+toolbar/32x32/view-grid.png \
 toolbar/32x32/view-hidden.png \
 toolbar/32x32/view-line-numbers.png \
 toolbar/32x32/view-list-details.png \
@@ -1166,11 +1202,14 @@ toolbar/32x32/window-close.png \
 toolbar/32x32/window-new.png \
 toolbar/32x32/zoom-in.png \
 toolbar/32x32/zoom-out.png \
+toolbar/48x48/applets-screenshooter.png \
 toolbar/48x48/appointment-new.png \
 toolbar/48x48/archive-extract.png \
 toolbar/48x48/archive-insert.png \
 toolbar/48x48/bookmark-new.png \
 toolbar/48x48/bookmarks-organize.png \
+toolbar/48x48/crosshairs.png \
+toolbar/48x48/crosshairs-delete.png \
 toolbar/48x48/document-new.png \
 toolbar/48x48/document-open.png \
 toolbar/48x48/document-open-recent.png \
@@ -1203,6 +1242,9 @@ toolbar/48x48/go-today.png \
 toolbar/48x48/go-up.png \
 toolbar/48x48/help-contents.png \
 toolbar/48x48/help-index.png \
+toolbar/48x48/image-resize.png \
+toolbar/48x48/image-x-xbitmap.png \
+toolbar/48x48/image-x-xpixmap.png \
 toolbar/48x48/insert-text.png \
 toolbar/48x48/library-add.png \
 toolbar/48x48/library-remove.png \
@@ -1224,7 +1266,11 @@ toolbar/48x48/media-playback-pause.png \
 toolbar/48x48/media-playback-start.png \
 toolbar/48x48/network-server.png \
 toolbar/48x48/note-new.png \
+toolbar/48x48/object-flip-horizontal.png \
+toolbar/48x48/object-flip-vertical.png \
 toolbar/48x48/object-locked.png \
+toolbar/48x48/object-rotate-left.png \
+toolbar/48x48/object-rotate-right.png \
 toolbar/48x48/object-unlocked.png \
 toolbar/48x48/preferences-system.png \
 toolbar/48x48/preferences-system-time.png \
@@ -1239,6 +1285,7 @@ toolbar/48x48/tab-new.png \
 toolbar/48x48/task-new.png \
 toolbar/48x48/text-x-generic-template.png \
 toolbar/48x48/tools-check-spelling.png \
+toolbar/48x48/transform-scale.png \
 toolbar/48x48/user-trash.png \
 toolbar/48x48/utilities-terminal.png \
 toolbar/48x48/view-booklist.png \
@@ -1252,6 +1299,7 @@ toolbar/48x48/view-calendar-year.png \
 toolbar/48x48/view-collapse.png \
 toolbar/48x48/view-expand.png \
 toolbar/48x48/view-filter.png \
+toolbar/48x48/view-grid.png \
 toolbar/48x48/view-hidden.png \
 toolbar/48x48/view-line-numbers.png \
 toolbar/48x48/view-list-details.png \
@@ -1267,6 +1315,8 @@ toolbar/48x48/zoom-out.png
 
 EXTRA_DIST = toolbar/README.md \
 toolbar/render-icons.py \
+toolbar/scalable/applets-screenshooter.svg \
+toolbar/scalable/compact/applets-screenshooter.svg \
 toolbar/scalable/appointment-new.svg \
 toolbar/scalable/compact/appointment-new.svg \
 toolbar/scalable/archive-extract.svg \
@@ -1277,6 +1327,10 @@ toolbar/scalable/bookmark-new.svg \
 toolbar/scalable/compact/bookmark-new.svg \
 toolbar/scalable/bookmarks-organize.svg \
 toolbar/scalable/compact/bookmarks-organize.svg \
+toolbar/scalable/crosshairs.svg \
+toolbar/scalable/compact/crosshairs.svg \
+toolbar/scalable/crosshairs-delete.svg \
+toolbar/scalable/compact/crosshairs-delete.svg \
 toolbar/scalable/document-new.svg \
 toolbar/scalable/compact/document-new.svg \
 toolbar/scalable/document-open.svg \
@@ -1341,6 +1395,12 @@ toolbar/scalable/help-contents.svg \
 toolbar/scalable/compact/help-contents.svg \
 toolbar/scalable/help-index.svg \
 toolbar/scalable/compact/help-index.svg \
+toolbar/scalable/image-resize.svg \
+toolbar/scalable/compact/image-resize.svg \
+toolbar/scalable/image-x-xbitmap.svg \
+toolbar/scalable/compact/image-x-xbitmap.svg \
+toolbar/scalable/image-x-xpixmap.svg \
+toolbar/scalable/compact/image-x-xpixmap.svg \
 toolbar/scalable/insert-text.svg \
 toolbar/scalable/compact/insert-text.svg \
 toolbar/scalable/library-add.svg \
@@ -1383,8 +1443,16 @@ toolbar/scalable/network-server.svg \
 toolbar/scalable/compact/network-server.svg \
 toolbar/scalable/note-new.svg \
 toolbar/scalable/compact/note-new.svg \
+toolbar/scalable/object-flip-horizontal.svg \
+toolbar/scalable/compact/object-flip-horizontal.svg \
+toolbar/scalable/object-flip-vertical.svg \
+toolbar/scalable/compact/object-flip-vertical.svg \
 toolbar/scalable/object-locked.svg \
 toolbar/scalable/compact/object-locked.svg \
+toolbar/scalable/object-rotate-left.svg \
+toolbar/scalable/compact/object-rotate-left.svg \
+toolbar/scalable/object-rotate-right.svg \
+toolbar/scalable/compact/object-rotate-right.svg \
 toolbar/scalable/object-unlocked.svg \
 toolbar/scalable/compact/object-unlocked.svg \
 toolbar/scalable/preferences-system.svg \
@@ -1413,6 +1481,8 @@ toolbar/scalable/text-x-generic-template.svg \
 toolbar/scalable/compact/text-x-generic-template.svg \
 toolbar/scalable/tools-check-spelling.svg \
 toolbar/scalable/compact/tools-check-spelling.svg \
+toolbar/scalable/transform-scale.svg \
+toolbar/scalable/compact/transform-scale.svg \
 toolbar/scalable/user-trash.svg \
 toolbar/scalable/compact/user-trash.svg \
 toolbar/scalable/utilities-terminal.svg \
@@ -1439,6 +1509,8 @@ toolbar/scalable/view-expand.svg \
 toolbar/scalable/compact/view-expand.svg \
 toolbar/scalable/view-filter.svg \
 toolbar/scalable/compact/view-filter.svg \
+toolbar/scalable/view-grid.svg \
+toolbar/scalable/compact/view-grid.svg \
 toolbar/scalable/view-hidden.svg \
 toolbar/scalable/compact/view-hidden.svg \
 toolbar/scalable/view-line-numbers.svg \
