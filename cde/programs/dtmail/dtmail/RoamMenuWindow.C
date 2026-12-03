@@ -93,6 +93,8 @@
 #include <Xm/LabelG.h>
 #include <Xm/List.h>
 #include <Xm/Separator.h>
+#include <Xm/SeparatoG.h>
+#include <Xm/PushBG.h>
 #include <Xm/Xm.h>
 #include <Dt/Dnd.h>
 #include <DtMail/DtMailTypes.h>
@@ -106,6 +108,7 @@
 #include "MailQuickFilter.h"
 #include "MailThreadRules.h"
 #include "ItipBanner.h"
+#include "MailToolbar.h"
 #include <X11/keysym.h>
 #include <Xm/RowColumn.h>
 #include <Xm/PushB.h>
@@ -415,12 +418,13 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
     //
     // Message view pane buttons
     //
-    _delete_button = NULL;
     _next_button = NULL;
     _previous_button = NULL;
-    _replySender_button = NULL;
     _print_button = NULL;
     _move_copy_button = NULL;
+    _toolbar = NULL;
+    _toolbar_cis = NULL;
+    _toolbar_ci_count = 0;
     _folder_sidebar = NULL;
     _quick_filter = NULL;
     _itip_banner = NULL;
@@ -472,7 +476,6 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
     _message = NULL;
     _message_summary = NULL;
     _rowOfLabels = NULL;
-    _rowOfButtons = NULL;
     _rowOfMessageStatus = NULL;
 
     _quitWorkprocID = 0;
@@ -682,10 +685,8 @@ RoamMenuWindow::~RoamMenuWindow()
     delete	_openContainerCmd;
     
     // Message view pane buttons
-    delete	_delete_button;
     delete	_next_button;
     delete	_previous_button;
-    delete      _replySender_button;
     delete	_print_button;
     delete	_move_copy_button;
     
@@ -703,6 +704,12 @@ RoamMenuWindow::~RoamMenuWindow()
     if (_mbox_mask)
 	XmDestroyPixmap(XtScreen(baseWidget()), _mbox_mask);
     delete	_my_editor;
+
+    // The toolbar adapters are registered with Cmds that cannot forget
+    // them, so they go last.
+    for (int i = 0; i < _toolbar_ci_count; i++)
+	delete _toolbar_cis[i];
+    delete [] _toolbar_cis;
 }
 
 void
@@ -710,6 +717,7 @@ RoamMenuWindow::initialize()
 {
     XmRepTypeInstallTearOffModelConverter();
     MenuWindow::initialize();
+    createToolbarCmdInterfaces();
 
     if (!this->baseWidget())
     {
@@ -816,18 +824,15 @@ RoamMenuWindow::createWorkArea(Widget parent)
     // XtAddCallback(form1, XmNhelpCallback, HelpCB, helpId);
     XtAddCallback(form1, XmNhelpCallback, HelpCB, (void *)DTMAILWINDOWID);
 
-    /* Modern full-width Top Toolbar below MenuBar */
-    _rowOfButtons = XtVaCreateManagedWidget(
-        "RowColumn", xmFormWidgetClass, form1,
-        XmNtopAttachment, XmATTACH_FORM,
-        XmNleftAttachment, XmATTACH_FORM,
-        XmNrightAttachment, XmATTACH_FORM,
-        XmNshadowThickness, 1,
-        XmNshadowType, XmSHADOW_ETCHED_IN,
-        XmNresizable, FALSE,
-        NULL);
-    printHelpId ("rowOfButtons", _rowOfButtons);
-    this->addToRowOfButtons();
+    /* Shared CDE toolbar under the menu bar (catalogue "main"). */
+    _toolbar = DtToolbarCreate(dtmail_toolbar_main_catalog(theRoamApp.baseWidget()),
+                               form1, "toolbar", this, NULL, 0);
+    if (_toolbar)
+        DtToolbarSetUpdateProc(_toolbar,
+            [](DtToolbar, XtPointer ud) {
+                RoamMenuWindow *rw = (RoamMenuWindow *)ud;
+                if (rw) rw->toolbarUpdate();
+            });
 
     panedW = XtCreateManagedWidget("panedW", xmPanedWindowWidgetClass,
 				   form1, NULL, 0);
@@ -838,8 +843,7 @@ RoamMenuWindow::createWorkArea(Widget parent)
     XtVaSetValues(panedW,
 	XmNrightAttachment,XmATTACH_FORM, 
 	XmNleftAttachment,XmATTACH_FORM, 
-	XmNtopAttachment,XmATTACH_WIDGET,
-	XmNtopWidget, _rowOfButtons,
+	XmNtopAttachment,XmATTACH_FORM,
 	XmNbottomAttachment, XmATTACH_FORM,
 	XmNsashIndent, -30,
 	XmNsashWidth, 18,
@@ -854,7 +858,15 @@ RoamMenuWindow::createWorkArea(Widget parent)
             if (r) r->openFolderFromSidebar(mbox_path);
         },
         this);
-    dtmail_folder_sidebar_set_top_widget(_folder_sidebar, _rowOfButtons);
+    dtmail_folder_sidebar_set_top_widget(_folder_sidebar, NULL);
+    if (_toolbar) {
+        // Hiding the toolbar re-attaches these to the top of the form.
+        DtToolbarAddFollower(_toolbar, panedW, 0);
+        DtToolbarAddFollower(_toolbar,
+                             dtmail_folder_sidebar_widget(_folder_sidebar), 0);
+        DtToolbarAddFollower(_toolbar,
+                             dtmail_folder_sidebar_sash_widget(_folder_sidebar), 0);
+    }
 
 
     form2 = XtCreateManagedWidget("form2", xmFormWidgetClass, panedW, NULL, 0);
@@ -2415,7 +2427,6 @@ RoamMenuWindow::mapnotify()
 		_msg_delete->deactivate();
 		_msg_undelete_last->deactivate();
 		_msg_undelete_from_list->deactivate();
-		if (_delete_button) _delete_button->deactivate();
 		_file_destroy_deleted_msgs->deactivate();
 		if (NULL != _move_cascade)
 		  XtSetSensitive(_move_cascade, FALSE);
@@ -2610,6 +2621,7 @@ RoamMenuWindow::message_summary(
     updateListEmptyState();
     XmUpdateDisplay(this->baseWidget());
 
+    requestToolbarUpdate();
     XmStringFree(labelStr);
     delete [] buf;
 }    
@@ -3154,169 +3166,6 @@ RoamMenuWindow::ifViewExists(DtMailMessageHandle msg_num)
 }
 
 	
-static Widget
-dtmail_add_toolbar_btn(Widget parent, const char *name, const char *label,
-                       Widget prev_w, int left_gap,
-                       XtCallbackProc cb, XtPointer userdata)
-{
-    XmString s = XmStringCreateLocalized((char *)label);
-    Widget w;
-    if (prev_w) {
-        w = XtVaCreateManagedWidget(name, xmPushButtonWidgetClass, parent,
-            XmNlabelString, s,
-            XmNleftAttachment, XmATTACH_WIDGET,
-            XmNleftWidget, prev_w,
-            XmNleftOffset, left_gap,
-            XmNtopAttachment, XmATTACH_FORM,
-            XmNtopOffset, 4,
-            XmNbottomAttachment, XmATTACH_FORM,
-            XmNbottomOffset, 4,
-            XmNmarginLeft, 8,
-            XmNmarginRight, 8,
-            XmNtraversalOn, False,
-            NULL);
-    } else {
-        w = XtVaCreateManagedWidget(name, xmPushButtonWidgetClass, parent,
-            XmNlabelString, s,
-            XmNleftAttachment, XmATTACH_FORM,
-            XmNleftOffset, 6,
-            XmNtopAttachment, XmATTACH_FORM,
-            XmNtopOffset, 4,
-            XmNbottomAttachment, XmATTACH_FORM,
-            XmNbottomOffset, 4,
-            XmNmarginLeft, 10,
-            XmNmarginRight, 10,
-            XmNtraversalOn, False,
-            NULL);
-    }
-    XmStringFree(s);
-    if (cb) XtAddCallback(w, XmNactivateCallback, cb, userdata);
-    return w;
-}
-
-static Widget
-dtmail_add_toolbar_sep(Widget parent, const char *name, Widget prev_w)
-{
-    return XtVaCreateManagedWidget(name, xmSeparatorWidgetClass, parent,
-        XmNorientation, XmVERTICAL,
-        XmNseparatorType, XmSHADOW_ETCHED_IN,
-        XmNleftAttachment, XmATTACH_WIDGET,
-        XmNleftWidget, prev_w,
-        XmNleftOffset, 8,
-        XmNtopAttachment, XmATTACH_FORM,
-        XmNtopOffset, 5,
-        XmNbottomAttachment, XmATTACH_FORM,
-        XmNbottomOffset, 5,
-        NULL);
-}
-
-void
-RoamMenuWindow::addToRowOfButtons()
-{
-    FORCE_SEGV_DECL(CmdInterface, ci);
-    Widget w, prev_widget;
-
-    /* Group 1: Compose (primary accent) + Sync */
-    prev_widget = dtmail_add_toolbar_btn(
-        _rowOfButtons, "ToolbarComposeBtn", "Compose", NULL, 0,
-        [](Widget, XtPointer ud, XtPointer) {
-            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
-            if (rw) rw->invokeComposeNew();
-        }, this);
-    {
-        Pixel compose_px = 0;
-        if (dtmail_alloc_tinted_pixel(prev_widget, 0x2b2b, 0x6c6c, 0xb0b0, 0.22, &compose_px)) {
-            XtVaSetValues(prev_widget, XmNbackground, compose_px, NULL);
-        }
-    }
-
-    prev_widget = dtmail_add_toolbar_btn(
-        _rowOfButtons, "ToolbarSyncBtn", "Sync", prev_widget, 6,
-        [](Widget, XtPointer ud, XtPointer) {
-            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
-            if (rw) rw->invokeSync();
-        }, this);
-
-    prev_widget = dtmail_add_toolbar_sep(_rowOfButtons, "ToolbarSep1", prev_widget);
-
-    /* Group 2: Reply, Reply All, Forward */
-    _replySender_button = new ReplyCmd (
-				"Reply",
-				(char *)"Reply",
-				TRUE, 
-				this, 
-				FALSE );
-    ci  = new ButtonInterface (_rowOfButtons, _replySender_button);
-    w = ci->baseWidget();
-    XtAddCallback(w, XmNhelpCallback, HelpCB, (void *)DTMAILREPLYBTNID);
-    XtVaSetValues(w,
-	XmNleftAttachment, XmATTACH_WIDGET,
-	XmNleftWidget, prev_widget,
-	XmNleftOffset, 8,
-	XmNtopAttachment, XmATTACH_FORM,
-	XmNtopOffset, 4,
-	XmNbottomAttachment, XmATTACH_FORM,
-	XmNbottomOffset, 4,
-	XmNmarginLeft, 8,
-	XmNmarginRight, 8,
-	XmNtraversalOn, False,
- 	NULL );
-    ci->manage();
-    prev_widget = w;
-
-    prev_widget = dtmail_add_toolbar_btn(
-        _rowOfButtons, "ToolbarReplyAllBtn", "Reply All", prev_widget, 6,
-        [](Widget, XtPointer ud, XtPointer) {
-            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
-            if (rw) rw->invokeReplyAll();
-        }, this);
-
-    prev_widget = dtmail_add_toolbar_btn(
-        _rowOfButtons, "ToolbarForwardBtn", "Forward", prev_widget, 6,
-        [](Widget, XtPointer ud, XtPointer) {
-            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
-            if (rw) rw->invokeForward();
-        }, this);
-
-    prev_widget = dtmail_add_toolbar_sep(_rowOfButtons, "ToolbarSep2", prev_widget);
-
-    /* Group 3: Archive, Star, Delete */
-    prev_widget = dtmail_add_toolbar_btn(
-        _rowOfButtons, "ToolbarArchiveBtn", "Archive", prev_widget, 8,
-        [](Widget, XtPointer ud, XtPointer) {
-            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
-            if (rw) rw->archiveSelected();
-        }, this);
-
-    prev_widget = dtmail_add_toolbar_btn(
-        _rowOfButtons, "ToolbarStarBtn", "Star", prev_widget, 6,
-        [](Widget, XtPointer ud, XtPointer) {
-            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
-            if (rw) rw->toggleStarSelected();
-        }, this);
-
-    _delete_button = new DeleteCmd ( 
-				"Delete",
-				CATGETS(DT_catd, 1, 9, "Delete"),
-				TRUE, this );
-    ci  = new ButtonInterface (_rowOfButtons, _delete_button);
-    w = ci->baseWidget();
-    XtAddCallback(w, XmNhelpCallback, HelpCB, (void *)DTMAILDELBTNID);
-    XtVaSetValues(w,
-	XmNleftAttachment, XmATTACH_WIDGET,
-	XmNleftWidget, prev_widget,
-	XmNleftOffset, 6,
-	XmNtopAttachment, XmATTACH_FORM,
-	XmNtopOffset, 4,
-	XmNbottomAttachment, XmATTACH_FORM,
-	XmNbottomOffset, 4,
-	XmNmarginLeft, 8,
-	XmNmarginRight, 8,
-	XmNtraversalOn, False,
- 	NULL );
-    ci->manage();
-}
-
 // Can the label's own font draw U+25B2 from a UTF-8 string?  Only Xft is
 // trusted: it draws UTF-8 directly.  A font set is not, even in a UTF-8
 // locale with an ISO 10646 member: CK Core Motif's Wayland core-font engine
@@ -4323,7 +4172,10 @@ void RoamMenuWindow::construct_view_menu()
     cmdList->add(new ToggleQuickFilterCmd((char *)"ToggleQuickFilter", (char *)"Quick Filter (Ctrl+/)", TRUE, this));
     cmdList->add(new ToggleThreadModeCmd((char *)"ToggleThreadMode", (char *)"Thread by Conversation", TRUE, this));
     
-    _menuBar->addCommands ( cmdList );
+    Widget view_pane = _menuBar->addCommands ( cmdList );
+    dtmail_toolbar_add_menu_entries(
+		dtmail_toolbar_main_catalog(theRoamApp.baseWidget()),
+		view_pane, -1);
 }
 
 
@@ -5347,6 +5199,7 @@ RoamMenuWindow::activate_default_message_menu()
 
     _msg_delete->activate();
 
+    requestToolbarUpdate();
 }
 
 void
@@ -5363,6 +5216,7 @@ RoamMenuWindow::deactivate_default_message_menu()
 
     _msg_delete->deactivate();
 
+    requestToolbarUpdate();
 }  
 
 void
@@ -6478,6 +6332,7 @@ RoamMenuWindow::toggleFolderSidebar()
     if (!_folder_sidebar) return;
     int vis = dtmail_folder_sidebar_is_visible(_folder_sidebar);
     dtmail_folder_sidebar_set_visible(_folder_sidebar, !vis);
+    requestToolbarUpdate();
 }
 
 void
@@ -6486,12 +6341,14 @@ RoamMenuWindow::toggleQuickFilter()
     if (!_quick_filter) return;
     int vis = dtmail_quick_filter_is_visible(_quick_filter);
     dtmail_quick_filter_set_visible(_quick_filter, !vis);
+    requestToolbarUpdate();
 }
 
 void
 RoamMenuWindow::focusQuickFilter()
 {
     if (_quick_filter) dtmail_quick_filter_focus(_quick_filter);
+    requestToolbarUpdate();
 }
 
 void
@@ -6502,6 +6359,7 @@ RoamMenuWindow::toggleThreadMode()
     if (!lw) return;
 
     _thread_mode = !_thread_mode;
+    requestToolbarUpdate();
     if (!_thread_mode) {
         if (_filter_active && _filter_saved_items) {
             XmListDeleteAllItems(lw);
@@ -6611,6 +6469,7 @@ RoamMenuWindow::refreshFolderSidebar()
     if (_folder_sidebar) dtmail_folder_sidebar_refresh(_folder_sidebar);
     refreshOnboardingBanner();
     scheduleAutoSync();
+    requestToolbarUpdate();
 }
 
 void
@@ -6620,6 +6479,7 @@ RoamMenuWindow::invokeSync()
         dtmail_show_accounts_dialog(this->baseWidget(), NULL, NULL);
     } else {
         this->message((char *)"Syncing remote mail...");
+        requestToolbarUpdate();
         dtmail_start_async_sync(XtWidgetToApplicationContext(this->baseWidget()),
             [](int added, const char *msg, void *u) {
                 RoamMenuWindow *rw = (RoamMenuWindow *)u;
@@ -6632,6 +6492,195 @@ RoamMenuWindow::invokeSync()
                 }
                 if (msg && msg[0]) rw->message((char *)msg);
             }, this);
+    }
+}
+
+//-------------------------------------------------------------------------
+// Shared CDE toolbar (catalogue "main" in MailToolbar.C)
+//-------------------------------------------------------------------------
+
+// Items whose sensitivity follows a Cmd.  reply, replyAll and forward
+// additionally need a selected message (see toolbarUpdate).
+static const char *const dtmail_toolbar_cmd_ids[] = {
+    "compose", "reply", "replyAll", "forward", "delete", "undelete",
+    "previousMessage", "nextMessage", "findMessages", "print", "openMessage"
+};
+
+Cmd *
+RoamMenuWindow::toolbarCmd(const char *id)
+{
+    if (!id) return NULL;
+    if (strcmp(id, "compose") == 0) return _comp_new;
+    if (strcmp(id, "reply") == 0) return _comp_replySender;
+    if (strcmp(id, "replyAll") == 0) return _comp_replyAll;
+    if (strcmp(id, "forward") == 0) return _comp_forward;
+    if (strcmp(id, "delete") == 0) return _msg_delete;
+    if (strcmp(id, "undelete") == 0) return _msg_undelete_last;
+    if (strcmp(id, "previousMessage") == 0) return _view_previous;
+    if (strcmp(id, "nextMessage") == 0) return _view_next;
+    if (strcmp(id, "findMessages") == 0) return _msg_find;
+    if (strcmp(id, "print") == 0) return _msg_print;
+    if (strcmp(id, "openMessage") == 0) return _msg_open;
+    return NULL;
+}
+
+void
+RoamMenuWindow::createToolbarCmdInterfaces()
+{
+    int n = (int) XtNumber(dtmail_toolbar_cmd_ids);
+
+    if (!_toolbar || _toolbar_cis) return;
+    _toolbar_cis = new ToolbarCmdInterface *[n];
+    _toolbar_ci_count = 0;
+    for (int i = 0; i < n; i++) {
+        Cmd *cmd = toolbarCmd(dtmail_toolbar_cmd_ids[i]);
+        if (cmd)
+            _toolbar_cis[_toolbar_ci_count++] =
+                new ToolbarCmdInterface(_toolbar, dtmail_toolbar_cmd_ids[i], cmd);
+    }
+    requestToolbarUpdate();
+}
+
+void
+RoamMenuWindow::requestToolbarUpdate()
+{
+    if (_toolbar) DtToolbarRequestUpdate(_toolbar);
+}
+
+// Get Mail synchronizes the remote accounts when there are any, and
+// otherwise checks the local mailbox for new mail.
+void
+RoamMenuWindow::getMail()
+{
+    if (dtmail_accounts_count() > 0)
+        invokeSync();
+    else if (_file_check_new_mail)
+        _file_check_new_mail->execute();
+}
+
+void
+RoamMenuWindow::toolbarActivate(DtToolbarCallbackStruct *cbs)
+{
+    const char *id = cbs ? cbs->id : NULL;
+
+    if (!id || cbs->reason == DtTOOLBAR_REASON_MENU_POST) return;
+
+    if (strcmp(id, "getMail") == 0) {
+        getMail();
+    } else if (strcmp(id, "archive") == 0) {
+        archiveSelected();
+    } else if (strcmp(id, "star") == 0) {
+        toggleStarSelected();
+    } else if (strcmp(id, "readUnread") == 0) {
+        toggleReadUnreadSelected();
+    } else if (strcmp(id, "junk") == 0) {
+        junkSelected();
+    } else if (strcmp(id, "search") == 0) {
+        if (cbs->set)
+            focusQuickFilter();
+        else if (_quick_filter && dtmail_quick_filter_is_visible(_quick_filter))
+            toggleQuickFilter();
+    } else if (strcmp(id, "folders") == 0) {
+        Boolean vis = (_folder_sidebar &&
+                       dtmail_folder_sidebar_is_visible(_folder_sidebar)) ? TRUE : FALSE;
+        if (vis != (cbs->set ? TRUE : FALSE)) toggleFolderSidebar();
+    } else if (strcmp(id, "threads") == 0) {
+        if ((_thread_mode ? 1 : 0) != (cbs->set ? 1 : 0)) toggleThreadMode();
+    } else {
+        for (int i = 0; i < _toolbar_ci_count; i++) {
+            if (strcmp(_toolbar_cis[i]->itemId(), id) == 0) {
+                _toolbar_cis[i]->execute();
+                break;
+            }
+        }
+    }
+    requestToolbarUpdate();
+}
+
+// Update procedure of the toolbar: selection- and mode-dependent state.
+// Cmd-backed items are kept current by their ToolbarCmdInterface.
+void
+RoamMenuWindow::toolbarUpdate()
+{
+    if (!_toolbar) return;
+
+    int nsel = 0;
+    Widget lw = _list ? _list->get_scrolling_list() : NULL;
+    if (lw) XtVaGetValues(lw, XmNselectedItemCount, &nsel, NULL);
+    Boolean has_sel = nsel > 0 ? TRUE : FALSE;
+
+    Boolean writable = TRUE;
+    if (_mailbox) {
+        DtMailEnv err;
+        err.clear();
+        writable = _mailbox->mailBoxWritable(err) == DTM_FALSE ? FALSE : TRUE;
+    }
+
+    for (int i = 0; i < _toolbar_ci_count; i++) {
+        const char *id = _toolbar_cis[i]->itemId();
+        if (strcmp(id, "reply") == 0 || strcmp(id, "replyAll") == 0 ||
+            strcmp(id, "forward") == 0)
+            _toolbar_cis[i]->setGate(has_sel);
+    }
+
+    DtToolbarSetSensitive(_toolbar, "archive", (has_sel && writable) ? TRUE : FALSE);
+    DtToolbarSetSensitive(_toolbar, "junk", (has_sel && writable) ? TRUE : FALSE);
+    DtToolbarSetSensitive(_toolbar, "moveTo", (has_sel && writable) ? TRUE : FALSE);
+    DtToolbarSetSensitive(_toolbar, "star", has_sel);
+    DtToolbarSetSensitive(_toolbar, "readUnread", has_sel);
+    DtToolbarSetSensitive(_toolbar, "getMail", dtmail_sync_in_flight() ? FALSE : TRUE);
+
+    DtToolbarSetState(_toolbar, "search",
+        (_quick_filter && dtmail_quick_filter_is_visible(_quick_filter)) ? TRUE : FALSE);
+    DtToolbarSetState(_toolbar, "folders",
+        (_folder_sidebar && dtmail_folder_sidebar_is_visible(_folder_sidebar)) ? TRUE : FALSE);
+    DtToolbarSetState(_toolbar, "threads", _thread_mode ? TRUE : FALSE);
+}
+
+// Rebuild the Move To pulldown from the Move menu's commands each time it
+// posts, so recent mailboxes and their sensitivity are always current.
+void
+RoamMenuWindow::toolbarFillMoveMenu(Widget pulldown)
+{
+    WidgetList kids = NULL;
+    Cardinal nkids = 0;
+
+    XtVaGetValues(pulldown, XmNchildren, &kids, XmNnumChildren, &nkids, NULL);
+    if (nkids > 0) {
+        Widget *old = new Widget[nkids];
+        memcpy(old, kids, nkids * sizeof(Widget));
+        XtUnmanageChildren(old, nkids);
+        for (Cardinal i = 0; i < nkids; i++) XtDestroyWidget(old[i]);
+        delete [] old;
+    }
+    if (!_move_cmdlist) return;
+
+    Boolean pending_sep = FALSE;
+    int nbuttons = 0;
+    for (int i = 0; i < _move_cmdlist->size(); i++) {
+        Cmd *cmd = (*_move_cmdlist)[i];
+        if (!cmd) continue;
+        if (strcmp(cmd->className(), "SeparatorCmd") == 0) {
+            pending_sep = nbuttons > 0 ? TRUE : FALSE;
+            continue;
+        }
+        if (strcmp(cmd->className(), "CmdList") == 0) continue;
+        if (pending_sep)
+            XtVaCreateManagedWidget("separator", xmSeparatorGadgetClass,
+                                    pulldown, NULL);
+        pending_sep = FALSE;
+
+        XmString label = XmStringCreateLocalized(cmd->getLabel());
+        Widget b = XtVaCreateManagedWidget("moveToItem", xmPushButtonGadgetClass,
+                                           pulldown, XmNlabelString, label, NULL);
+        XmStringFree(label);
+        XtSetSensitive(b, cmd->active() ? TRUE : FALSE);
+        XtAddCallback(b, XmNactivateCallback,
+            [](Widget, XtPointer cd, XtPointer) {
+                Cmd *c = (Cmd *)cd;
+                if (c) c->execute();
+            }, (XtPointer) cmd);
+        nbuttons++;
     }
 }
 
@@ -6994,12 +7043,10 @@ RoamMenuWindow::switch_mailbox_in_place(const char *mbox_path, DtMailBoolean cre
         DtMailBoolean writable = _mailbox->mailBoxWritable(werr);
         if (writable == DTM_FALSE) {
             if (_msg_delete) _msg_delete->deactivate();
-            if (_delete_button) _delete_button->deactivate();
             if (_move_cascade) XtSetSensitive(_move_cascade, FALSE);
             setTitle(CATGETS(DT_catd, 20, 3, "Read Only"));
         } else {
             if (_msg_delete) _msg_delete->activate();
-            if (_delete_button) _delete_button->activate();
             if (_move_cascade) XtSetSensitive(_move_cascade, TRUE);
         }
         if (_list && _list->get_num_messages() > 0) {

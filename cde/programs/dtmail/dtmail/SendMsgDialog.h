@@ -55,6 +55,8 @@
 #include "RoamMenuWindow.h"
 #include "DtMailGenDialog.hh"
 #include "DtVirtArray.hh"
+#include "ToolbarCmdInterface.h"
+#include <Dt/Toolbar.h>
 
 class MailBox;
 class Cmd;
@@ -88,6 +90,13 @@ class SendMsgDialog : public MenuWindow, public AbstractEditorParent {
   private:
     
     Widget	_main_form;
+
+    // Shared CDE toolbar (MailToolbar.C, catalogue "compose")
+    DtToolbar		_toolbar;
+    ToolbarCmdInterface	**_toolbar_cis;
+    int			_toolbar_ci_count;
+    void		createToolbarCmdInterfaces();
+    static void		wordWrapChangedCB(Widget, XtPointer, XtPointer);
     DtMailEditor  *_my_editor;
     DtMailGenDialog *_genDialog; 
 
@@ -333,6 +342,12 @@ class SendMsgDialog : public MenuWindow, public AbstractEditorParent {
     virtual const char *const className () { return "SendMsgDialog"; }
     void initialize();
     void send_message( const char *, int );
+
+    // Shared CDE toolbar
+    void toolbarActivate(DtToolbarCallbackStruct *cbs);
+    void toolbarFillTemplatesMenu(Widget pulldown);
+    void toolbarUpdate();
+    void requestToolbarUpdate();
 
     void include_file(char *);
     void add_att(char *);

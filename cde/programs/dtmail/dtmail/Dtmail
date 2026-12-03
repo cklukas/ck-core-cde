@@ -294,6 +294,17 @@ Dtmail*menubar*View.Abbreviated_Headers.visibleWhenOff: TRUE
 *Message_View*Work_Area.height: 740
 Dtmail*separateViewWindow*Work_Area.width: 600
 Dtmail*separateViewWindow*Work_Area.height: 400
+!
+! Toolbars of the mailbox window (main) and the compose window (compose).
+! The defaults are compiled in; a user's ~/.dt/toolbars/dtmail.conf, written
+! by View > Show Toolbar, Show Labels and Customize Toolbar..., takes
+! precedence over these resources.  Uncomment to change the site defaults.
+!Dtmail.toolbar.main.defaultItems: compose, getMail, separator, reply, replyAll, forward, separator, archive, star, junk, delete, separator, moveTo, space, search
+!Dtmail.toolbar.main.showToolbar: True
+!Dtmail.toolbar.main.showLabels: False
+!Dtmail.toolbar.main.iconSize: 24
+!Dtmail.toolbar.compose.defaultItems: composeSend, composeAttach, separator, composeUndo, composeCut, composeCopy, composePaste, separator, composeFindChange, composeSpell, separator, composeTemplates
+!Dtmail.toolbar.compose.showToolbar: True
 !###########################   eof   ###########################
 !
 Dtmail*dtb_options_fields_hide.columns: %|nls-201-#IBM#|

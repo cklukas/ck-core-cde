@@ -46,6 +46,7 @@
 #include "RoamApp.h"
 #include "SendMsgDialog.h"
 #include "MailAccountStore.h"
+#include "MailToolbar.h"
 #include "CurlMailEngine.h"
 #include "OAuth2Client.h"
 #include "AddressAutocomplete.h"
@@ -75,6 +76,7 @@
 #include <Xm/PushB.h>
 #include <Xm/CascadeB.h>
 #include <Xm/SeparatoG.h>
+#include <Xm/PushBG.h>
 #include <DtMail/IO.hh>
 #include <DtMail/DtMailP.hh>
 #include <DtMail/TextBuffer.hh>
@@ -244,6 +246,9 @@ SendMsgDialog::SendMsgDialog()
 _header_list(16)
 {
     _main_form = NULL;
+    _toolbar = NULL;
+    _toolbar_cis = NULL;
+    _toolbar_ci_count = 0;
     _num_sendAs = 0;
     _genDialog = NULL;
 
@@ -461,6 +466,10 @@ SendMsgDialog::~SendMsgDialog()
     delete _attachmentPopupMenuList;
     delete _textPopupMenuList;
 
+    // Registered with Cmds that cannot forget them; delete last.
+    for (int i = 0; i < _toolbar_ci_count; i++)
+        delete _toolbar_cis[i];
+    delete [] _toolbar_cis;
 }
 
 // Callback for each header row
@@ -1573,6 +1582,17 @@ SendMsgDialog::createWorkArea ( Widget parent )
     XtVaSetValues(_main_form, XmNallowResize, True, NULL);
     
     
+    // Shared CDE toolbar under the menu bar (catalogue "compose").
+    _toolbar = DtToolbarCreate(
+		dtmail_toolbar_compose_catalog(theRoamApp.baseWidget()),
+		_main_form, "toolbar", this, NULL, 0);
+    if (_toolbar)
+	DtToolbarSetUpdateProc(_toolbar,
+	    [](DtToolbar, XtPointer ud) {
+		SendMsgDialog *smd = (SendMsgDialog *)ud;
+		if (smd) smd->toolbarUpdate();
+	    });
+
     // Create the area for status messages.
     //
     _status_form = XtVaCreateManagedWidget("StatusForm",
@@ -1594,6 +1614,8 @@ SendMsgDialog::createWorkArea ( Widget parent )
 					   NULL);
 
     clearStatus();
+    if (_toolbar)
+	DtToolbarAddFollower(_toolbar, _status_form, 0);
 
     Widget s_sep = XtVaCreateManagedWidget("StatusSep",
 					   xmSeparatorGadgetClass,
@@ -2933,6 +2955,17 @@ SendMsgDialog::createFormatMenu()
     _format_menu = _menuBar->addCommands ( &_format_cascade, cmdList, 
 			FALSE, XmMENU_BAR);
 
+    // Show Toolbar and Customize Toolbar... after Word Wrap and Settings...
+    dtmail_toolbar_add_menu_entries(
+		dtmail_toolbar_compose_catalog(theRoamApp.baseWidget()),
+		_format_menu, 2);
+    {
+	Widget wrap = XtNameToWidget(_format_menu, "Word_Wrap");
+	if (wrap)
+	    XtAddCallback(wrap, XmNvalueChangedCallback,
+			  &SendMsgDialog::wordWrapChangedCB, (XtPointer) this);
+    }
+
     delete cmdList;
 
     doDynamicHeaderMenus();
@@ -2942,6 +2975,124 @@ SendMsgDialog::createFormatMenu()
 	XtSetSensitive(_templates->getPaneWidget(), FALSE);
     }
     
+}
+
+//-------------------------------------------------------------------------
+// Shared CDE toolbar (catalogue "compose" in MailToolbar.C)
+//-------------------------------------------------------------------------
+
+void
+SendMsgDialog::createToolbarCmdInterfaces()
+{
+    struct { const char *id; Cmd *cmd; } map[] = {
+	{ "composeSend",       _file_send },
+	{ "composeAttach",     _att_add },
+	{ "composeInclude",    _file_include },
+	{ "composeUndo",       _edit_undo },
+	{ "composeCut",        _edit_cut },
+	{ "composeCopy",       _edit_copy },
+	{ "composePaste",      _edit_paste },
+	{ "composeFindChange", _format_find_change },
+	{ "composeSpell",      _format_spell },
+    };
+    int n = (int) XtNumber(map);
+
+    if (!_toolbar || _toolbar_cis) return;
+
+    // The spell checker is offered in single-byte locales only, like the
+    // Edit menu entry.
+    DtToolbarCatalogSetItemAvailable(DtToolbarGetCatalog(_toolbar),
+				     "composeSpell", MB_CUR_MAX == 1);
+
+    _toolbar_cis = new ToolbarCmdInterface *[n];
+    _toolbar_ci_count = 0;
+    for (int i = 0; i < n; i++) {
+	if (map[i].cmd)
+	    _toolbar_cis[_toolbar_ci_count++] =
+		new ToolbarCmdInterface(_toolbar, map[i].id, map[i].cmd);
+    }
+    requestToolbarUpdate();
+}
+
+void
+SendMsgDialog::requestToolbarUpdate()
+{
+    if (_toolbar) DtToolbarRequestUpdate(_toolbar);
+}
+
+void
+SendMsgDialog::wordWrapChangedCB(Widget, XtPointer client, XtPointer)
+{
+    SendMsgDialog *smd = (SendMsgDialog *) client;
+    if (smd) smd->requestToolbarUpdate();
+}
+
+void
+SendMsgDialog::toolbarActivate(DtToolbarCallbackStruct *cbs)
+{
+    const char *id = cbs ? cbs->id : NULL;
+
+    if (!id || cbs->reason == DtTOOLBAR_REASON_MENU_POST) return;
+
+    if (strcmp(id, "composeWrap") == 0) {
+	// Notify, so the Format menu toggle runs WordWrapCmd as if clicked.
+	if (_format_word_wrap)
+	    ((ToggleButtonCmd *)_format_word_wrap)->setButtonState(cbs->set, TRUE);
+    } else {
+	for (int i = 0; i < _toolbar_ci_count; i++) {
+	    if (strcmp(_toolbar_cis[i]->itemId(), id) == 0) {
+		_toolbar_cis[i]->execute();
+		break;
+	    }
+	}
+    }
+    requestToolbarUpdate();
+}
+
+void
+SendMsgDialog::toolbarUpdate()
+{
+    if (!_toolbar) return;
+    DtToolbarSetSensitive(_toolbar, "composeTemplates",
+			  _template_count > 0 ? TRUE : FALSE);
+    if (_format_word_wrap)
+	DtToolbarSetState(_toolbar, "composeWrap",
+	    ((ToggleButtonCmd *)_format_word_wrap)->getButtonState());
+}
+
+// Fill the Templates pulldown from the Format > Templates commands.
+void
+SendMsgDialog::toolbarFillTemplatesMenu(Widget pulldown)
+{
+    WidgetList kids = NULL;
+    Cardinal nkids = 0;
+
+    XtVaGetValues(pulldown, XmNchildren, &kids, XmNnumChildren, &nkids, NULL);
+    if (nkids > 0) {
+	Widget *old = new Widget[nkids];
+	memcpy(old, kids, nkids * sizeof(Widget));
+	XtUnmanageChildren(old, nkids);
+	for (Cardinal i = 0; i < nkids; i++) XtDestroyWidget(old[i]);
+	delete [] old;
+    }
+    if (!_templates) return;
+
+    for (int i = 0; i < _templates->size(); i++) {
+	Cmd *cmd = (*_templates)[i];
+	if (!cmd || strcmp(cmd->className(), "SeparatorCmd") == 0 ||
+	    strcmp(cmd->className(), "CmdList") == 0)
+	    continue;
+	XmString label = XmStringCreateLocalized(cmd->getLabel());
+	Widget b = XtVaCreateManagedWidget("templateItem", xmPushButtonGadgetClass,
+					   pulldown, XmNlabelString, label, NULL);
+	XmStringFree(label);
+	XtSetSensitive(b, cmd->active() ? TRUE : FALSE);
+	XtAddCallback(b, XmNactivateCallback,
+	    [](Widget, XtPointer cd, XtPointer) {
+		Cmd *c = (Cmd *)cd;
+		if (c) c->execute();
+	    }, (XtPointer) cmd);
+    }
 }
 
 void
@@ -2996,6 +3147,7 @@ SendMsgDialog::initialize()
     
     XmRepTypeInstallTearOffModelConverter();
     MenuWindow::initialize();
+    createToolbarCmdInterfaces();
 
     char *ttl = CATGETS(DT_catd, 1, 160, "New Message");
     setTitle(ttl);

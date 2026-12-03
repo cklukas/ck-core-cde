@@ -71,6 +71,8 @@
 #include "DtMailEditor.hh"
 
 #include "Undelete.hh"
+#include "ToolbarCmdInterface.h"
+#include <Dt/Toolbar.h>
 
 /*  ROMENU_*       msgid 400 - 499
  */
@@ -231,7 +233,6 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
 	    // Mutators
 //-----------------------------------------------------------------------
 	    
-    void	addToRowOfButtons();
     void  	addToRowOfLabels(MsgScrollingList *msglist);
     void  	addToRowOfMessageStatus();
 
@@ -522,13 +523,11 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     OpenContainerCmd    *_openContainerCmd;
     
     //
-    // This is the set of buttons below the scrolling list
-    // They get used in the addToRowOfButtons() method
+    // Leftovers of the old row of buttons; _move_copy_button backs the
+    // "Other Mailboxes..." entries of the Copy To and Move menus.
     //
-    DeleteCmd		*_delete_button;
     Cmd			*_next_button;
     Cmd			*_previous_button;
-    Cmd			*_replySender_button;
     Cmd			*_print_button;
     Cmd			*_move_copy_button;
 
@@ -586,7 +585,20 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     void	dismissOnboardingBanner();
     void	handleFilteredSelection(int visible_pos);
 
+    // Shared CDE toolbar (MailToolbar.C, catalogue "main")
+    DtToolbar	toolbar() { return _toolbar; }
+    void	toolbarActivate(DtToolbarCallbackStruct *cbs);
+    void	toolbarFillMoveMenu(Widget pulldown);
+    void	toolbarUpdate();
+    void	requestToolbarUpdate();
+    void	getMail();
+
   private:
+    void		createToolbarCmdInterfaces();
+    Cmd			*toolbarCmd(const char *id);
+    DtToolbar		_toolbar;
+    ToolbarCmdInterface	**_toolbar_cis;
+    int			_toolbar_ci_count;
     DtMailFolderSidebar *_folder_sidebar;
     DtMailQuickFilterBar *_quick_filter;
     DtMailItipBanner    *_itip_banner;
@@ -631,7 +643,6 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     Widget		_message;
     Widget		_message_summary;
     Widget		_rowOfLabels;
-    Widget		_rowOfButtons;
     Widget		_rowOfMessageStatus;
     XtWorkProcId	_quitWorkprocID;
     Boolean		_clear_message_p;

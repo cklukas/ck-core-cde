@@ -336,6 +336,11 @@ int dtmail_folder_sidebar_is_visible(const DtMailFolderSidebar *sb)
     return sb ? sb->visible : 0;
 }
 
+Widget dtmail_folder_sidebar_sash_widget(const DtMailFolderSidebar *sb)
+{
+    return sb ? sb->sash : NULL;
+}
+
 Widget dtmail_folder_sidebar_widget(const DtMailFolderSidebar *sb)
 {
     return sb ? sb->form : NULL;

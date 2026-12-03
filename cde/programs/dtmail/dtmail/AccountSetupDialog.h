@@ -11,6 +11,8 @@ typedef void (*DtMailSyncDoneCb)(int total_added, const char *status_msg, void *
 
 void dtmail_show_accounts_dialog(Widget parent, DtMailSyncDoneCb on_sync_done, void *user_data);
 void dtmail_start_async_sync(XtAppContext app, DtMailSyncDoneCb on_sync_done, void *user_data);
+/* Non-zero while a background sync started by dtmail_start_async_sync runs. */
+int  dtmail_sync_in_flight(void);
 
 #ifdef __cplusplus
 }

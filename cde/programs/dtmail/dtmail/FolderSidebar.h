@@ -22,6 +22,8 @@ void dtmail_folder_sidebar_refresh(DtMailFolderSidebar *sb);
 void dtmail_folder_sidebar_set_visible(DtMailFolderSidebar *sb, int visible);
 int  dtmail_folder_sidebar_is_visible(const DtMailFolderSidebar *sb);
 Widget dtmail_folder_sidebar_widget(const DtMailFolderSidebar *sb);
+/* The resize grip beside the sidebar, or NULL. */
+Widget dtmail_folder_sidebar_sash_widget(const DtMailFolderSidebar *sb);
 void dtmail_folder_sidebar_set_top_widget(DtMailFolderSidebar *sb, Widget top_w);
 void dtmail_folder_sidebar_select_path(DtMailFolderSidebar *sb, const char *mbox_path);
 

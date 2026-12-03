@@ -20,7 +20,8 @@ libMotifApp_a_SOURCES = Application.C           AskFirstCmd.C \
 			PixmapCycler.C          PromptDialogManager.C \
 			QuestionDialogManager.C QuitCmd.C \
 			ScrollingList.C         SelectFileCmd.C \
-			ToggleButtonInterface.C UIComponent.C \
+			ToggleButtonInterface.C ToolbarCmdInterface.C \
+			UIComponent.C \
 			UndoCmd.C               WarnNoUndoCmd.C \
 			WorkingDialogManager.C
 

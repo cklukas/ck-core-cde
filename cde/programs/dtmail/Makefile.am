@@ -16,7 +16,8 @@ EXTRA_DIST = tests/check-spool-helper.py tests/check-message-text.py \
              tests/check-oauth2-pkce.py \
              tests/check-carddav-contacts.py tests/check-carddav-contacts.cc \
              tests/check-mail-p3.py tests/check-mail-p3.cc tests/check-mail-child-processes.py \
-             tests/check-window-activation.py tests/check-window-activation.cc
+             tests/check-window-activation.py tests/check-window-activation.cc \
+             tests/check-toolbar-catalogue.py
 
 check-local:
 	DTMAIL_CC='$(CC) $(DEFS) $(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS)' \
@@ -38,3 +39,4 @@ check-local:
 	CXX="$(CXX)" python3 $(srcdir)/tests/check-mail-p3.py
 	CXX="$(CXX)" python3 $(srcdir)/tests/check-mail-child-processes.py
 	CXX="$(CXX)" python3 $(srcdir)/tests/check-window-activation.py
+	CXX="$(CXX)" python3 $(srcdir)/tests/check-toolbar-catalogue.py

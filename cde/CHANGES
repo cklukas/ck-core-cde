@@ -38,6 +38,21 @@
   Copy work with several objects selected. Docs: "Toolbar" in
   `docs/improvements/file-manager.md`. Tests:
   `dtfile/tests/check-toolbar-catalogue.py`.
+- dtmail: The mailbox and compose windows use the shared CDE toolbar instead
+  of the fixed row of text buttons. The mailbox toolbar has DPI-scaled icons
+  for New Message, Get Mail (sync remote accounts, or check the mailbox for
+  new mail), Reply, Reply All, Forward, Archive, Star, Junk, Delete, Move To
+  and Search; Read/Unread, Undelete, Previous, Next, Find Messages, Print,
+  Open in Window, Folders and Threads can be added. The compose window gains a
+  toolbar with Send, Attach, Undo, Cut, Copy, Paste, Find and Replace, Check
+  Spelling and Templates (plus Include File and Wrap Lines), next to the
+  classic Send/Close buttons. View > Show Toolbar / Customize Toolbar...
+  (Format menu in the compose window) and the right-click Show Labels are kept
+  per user in `~/.dt/toolbars/dtmail.conf`. Buttons follow their menu entries'
+  sensitivity, so a read-only mailbox or an empty selection dims them too. A
+  Solaris-era `~/.mailrc` `toolbarcommands`/`toolbarusetext` setting is
+  imported once. Docs: "Toolbars" in `docs/improvements/mail.md`. Tests:
+  `dtmail/tests/check-toolbar-catalogue.py`.
 - dtsession, cde-color-sync: In a Wayland session without Xwayland the
   colour-scheme daemon is now started and tracked by `dtsession`, so it also
   ends at logout; before, the first palette `cde-color-sync --apply` started

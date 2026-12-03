@@ -517,7 +517,7 @@ local `/usr/sbin/sendmail` MTA to be usable on a modern desktop:
   left sidebar (open by default, toggleable via **View → Folders Sidebar** or
   `Ctrl+B`) showing Local Inbox, Drafts, and each configured account's folders
   with live message counts. The sidebar only lists folders: syncing and
-  account management live in the toolbar (**Sync**) and the **Mailbox** menu
+  account management live in the toolbar (**Get Mail**) and the **Mailbox** menu
   (**Sync Remote Mail**, **Accounts & Servers...**), and the first-run banner
   offers **Add Account...**. The selected folder and the selected message
   row are drawn on a blue selection bar derived from the list colours: deep
@@ -600,14 +600,74 @@ local `/usr/sbin/sendmail` MTA to be usable on a modern desktop:
   mailboxes in place (`switch_mailbox_in_place()`) without spawning additional
   windows, auto-selects the first message, and restores keyboard focus to the
   message list (with a `1060x740` default window so the **Size** column is not
-  clipped). A full-width top toolbar (**Compose**, **Sync**, **Reply**,
-  **Reply All**, **Forward**, **Archive**, **Star**, **Delete**) replaces the
-  middle **Next/Previous** row; a fixed **Message Header Card** replaces raw
+  clipped). A toolbar under the menu bar (see [Toolbars](#toolbars)) replaces
+  the middle **Next/Previous** row; a fixed **Message Header Card** replaces raw
   RFC headers in the reading pane (raw headers remain available via
   **View → Full Header**); and theme-aware semantic tints highlight the
-  onboarding banner, iTip invitation banner, Header Card, **Compose** button,
-  and unread message rows.
+  onboarding banner, iTip invitation banner, Header Card and unread message
+  rows.
 - Verified under ASan/UBSan by `tests/check-oauth2-pkce.py`.
+
+## Toolbars
+
+The mailbox window and the compose window use the shared CDE toolbar
+([Toolbars](toolbars.md)): icons with tooltips at the display's scale (48 px
+on a 192 DPI screen), **New Message** and **Send** with their label beside the
+icon, a right-click menu with **Show Labels** and **Customize Toolbar...**,
+and overflow into a `>>` menu when the window is narrow. **View > Show
+Toolbar** and **View > Customize Toolbar...** in the mailbox window, and
+**Format > Show Toolbar** and **Format > Customize Toolbar...** in the compose
+window, show the same settings in every Mailer window. Both toolbars are
+stored in `~/.dt/toolbars/dtmail.conf`, sections `[main]` and `[compose]`.
+
+Mailbox window (`main`); the default toolbar is **New Message**, **Get
+Mail** | **Reply**, **Reply All**, **Forward** | **Archive**, **Star**,
+**Junk**, **Delete** | **Move To**, and **Search** at the right end.
+
+| Item | Does | Available when |
+| --- | --- | --- |
+| New Message | Compose > New Message (`Ctrl+N`) | always |
+| Get Mail | synchronizes the remote accounts; without accounts, checks the mailbox for new mail | no sync is running |
+| Reply, Reply All, Forward | Compose > Reply to Sender, Reply to All, Forward Message (`R`, `A`, `F`) | a message is selected |
+| Archive, Junk | moves the selected messages to the Archive or Junk folder (`E`) | messages are selected and the mailbox is writable |
+| Star, Read/Unread | stars or marks the selected messages (`S`, `U`) | messages are selected |
+| Delete, Undelete | Message > Delete (`Delete`) and Undelete Last | as the menu entries |
+| Move To | pull-down with the Move menu's mailboxes, recent mailboxes and **Other Mailboxes...** | messages are selected and the mailbox is writable |
+| Previous, Next | View > Previous, Next (`K`, `J`) | as the menu entries |
+| Search | shows the quick filter and puts the cursor in it (`Ctrl+/`); sunken while the filter bar is shown | always |
+| Find Messages, Print, Open in Window | Message > Find..., Print..., Open | as the menu entries |
+| Folders, Threads | View > Folders Sidebar (`Ctrl+B`), Thread by Conversation; sunken while on | always |
+
+Compose window (`compose`); the default toolbar is **Send**, **Attach** |
+**Undo**, **Cut**, **Copy**, **Paste** | **Find and Replace**, **Check
+Spelling** | **Templates**. The catalogue also offers **Include File** and
+**Wrap Lines** (a toggle that follows **Format > Word Wrap**). Each button
+follows its menu entry: **Cut** and **Copy** need selected text, **Templates**
+lists the templates from Mail Options and is dimmed when there are none, and
+**Check Spelling** is offered only where the Edit menu offers it (single-byte
+locales). The classic **Send** and **Close** buttons at the bottom of the
+compose window stay, as the window's action area.
+
+The toolbar replaces the earlier row of text buttons (**Compose**, **Sync**,
+**Reply**, **Reply All**, **Forward**, **Archive**, **Star**, **Delete**),
+which could not be hidden, changed or scaled. **Compose** is now **New
+Message** and **Sync** is **Get Mail**; the tinted **Compose** background gave
+way to the label beside the icon. A command's sensitivity reaches its button
+through the same command object as its menu entry, so a read-only mailbox
+dims **Delete**, **Archive**, **Junk** and **Move To** together with the
+menus.
+
+Settings from an older Mailer are imported once: when `dtmail.conf` has no
+`items` line for the mailbox window and `~/.mailrc` sets `toolbarcommands`,
+the known command names (`compose`, `reply`, `replyall`, `forward`,
+`delete`, `undelete`, `print`, `next`, `previous`, `separator`) become the
+toolbar, and `toolbarusetext` turns on labels. Site defaults can be set with
+the `Dtmail.toolbar.main.*` and `Dtmail.toolbar.compose.*` resources listed in
+the `Dtmail` app-defaults file.
+
+`tests/check-toolbar-catalogue.py` checks the ids, default layouts, icons and
+message catalogue set 28 of both catalogues, that every item reaches a
+command, and the `.mailrc` import (under ASan/UBSan).
 
 ## Window title, sort indicator and empty states
 
@@ -627,7 +687,7 @@ local `/usr/sbin/sendmail` MTA to be usable on a modern desktop:
   overlap their right-hand neighbour.
 - **Empty states**: while the message list has no rows it is replaced by a
   centred **No messages** title with a hint line below it (add an account through
-  **Mailbox → Accounts & Servers...**, or press **Sync** when accounts
+  **Mailbox → Accounts & Servers...**, or press **Get Mail** when accounts
   exist); an empty quick-filter result says **No matching messages**. While
   no message is displayed the header card and reading pane give way to a
   quiet **No message selected**.

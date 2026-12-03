@@ -136,6 +136,12 @@ sync_pipe_ready_cb(XtPointer cd, int *fd, XtInputId *id)
     if (cb) cb(added, msg, ud);
 }
 
+int
+dtmail_sync_in_flight(void)
+{
+    return g_sync_in_flight;
+}
+
 void
 dtmail_start_async_sync(XtAppContext app, DtMailSyncDoneCb on_sync_done, void *user_data)
 {

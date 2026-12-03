@@ -56,6 +56,8 @@ dtmail_SOURCES = AccountSetupDialog.C            AccountSetupDialog.h \
 		 MailRetrievalOptions.C		 MailSession.C \
 		 MailSignature.C                  MailSignature.h \
 		 MailThreadRules.C               MailThreadRules.h \
+		 MailToolbar.C                   MailToolbar.h \
+		 MailToolbarImport.h             \
 		 MoveMenuListUiItem.C            MsgHndArray.C \
 		 MsgScrollingList.C              NoOpCmd.C \
 		 OAuth2Client.C                  OAuth2Client.h \
