@@ -1,4 +1,13 @@
 2026-12-03
+- dtinfo: The Book List and reading windows use the shared desktop toolbar. It
+  has scalable icons, tooltips, Show Labels, a right-click menu and the
+  Customize Toolbar dialog, Options > Show Toolbar is now saved, and settings
+  are kept in ~/.dt/toolbars/dtinfo.conf. Status-line help, context help,
+  section previews, Retain and sensitivity work as before. Where the dtinfo
+  symbol font is missing (always on Wayland), the Book List now shows readable
+  +/- expanders and indentation instead of stray letters such as "ÖVÌn" and
+  ">o". The Book List and reading windows open wide enough for their default
+  toolbars at 192 DPI.
 - dtcm: the Calendar toolbar is now the shared CDE toolbar. It shows DPI-aware
   icons with tooltips: New Appointment, New To Do | Previous, Today, Next,
   then the Day/Week/Month/Year/Agenda view switcher in the middle, then Find

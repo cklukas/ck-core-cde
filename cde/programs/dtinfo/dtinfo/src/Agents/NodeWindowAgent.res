@@ -78,10 +78,6 @@ Dtinfo*title_menu.button.positionIndex: 0
 
 Dtinfo.nodeview.mainw.form.resizePolicy:                       resize_grow
 
-Dtinfo.nodeview.mainw.tool_bar.lock.indicatorSize: 15
-! Pixmaps are specified in the code since they are dynamic.
-! Place pixmaps named locked.xbm and unlocked.xbm in ~/bitmaps or
-! ~/bitmaps/Dtinfo to change the pixmaps used.
 
 Dtinfo
   nodeview
@@ -109,8 +105,6 @@ Dtinfo
         *options_menu
           detach_graphic
             sensitive: false
-          show_tool_bar
-            set: on
           show_search_area
             set: on
         debug
@@ -121,46 +115,9 @@ Dtinfo
             sensitive: False
           on_item
             labelString: On Item
-      tool_bar
-        space
-          width: 5
-          borderWidth: 0
-          labelString: 
-        history_prev
-          labelPixmap: Dthistprev.m.pm
-          labelInsensitivePixmap: Dthistprevi.m.pm
-          labelType: pixmap
-        history_next
-          labelPixmap: Dthistnext.m.pm
-          labelInsensitivePixmap: Dthistnexti.m.pm
-          labelType: pixmap
-        section_prev
-          labelPixmap: Dtsectprev.m.pm
-          labelType: pixmap
-        section_next
-          labelPixmap: Dtsectnext.m.pm
-          labelType: pixmap
-        search_prev
-          labelPixmap: Dtsrchprev.m.pm
-          labelInsensitivePixmap: Dtsrchprevi.m.pm
-          labelType: pixmap
-        search_next
-          labelPixmap: Dtsrchnext.m.pm
-          labelType: pixmap
-          labelInsensitivePixmap: Dtsrchnexti.m.pm
-        print
-          labelPixmap: Dtinfopr.m.pm
-          labelInsensitivePixmap: Dtinfopri.m.pm
-          labelType: pixmap
-          sensitive: False
-        booklist
-          labelPixmap: Dtbooklst.m.pm
-          labelType: pixmap
-        graphical_map
-          labelPixmap: Dtgraphmap.m.pm
-          labelType: pixmap
-        lock
-          set: off
+
+! The toolbar is the shared DtToolbar (catalogue "reader", shared by all
+! reading windows); see Dtinfo.toolbar.reader.* resources.
 
 Dtinfo.nodeview.mainw.form.scrolledw.scrollingPolicy: APPLICATION_DEFINED
 Dtinfo.nodeview.mainw.form.scrolledw.hsb.orientation: HORIZONTAL

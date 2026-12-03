@@ -121,6 +121,7 @@ using namespace std;
 #define USES_OLIAS_FONT
 
 #include "Managers/CatMgr.hh"
+#include "InfoToolbar.hh"
 #include "Managers/WString.hh"
 #include "Other/XmStringLocalized.hh"
 
@@ -777,6 +778,7 @@ NodeWindowAgent::NodeWindowAgent (u_int serial_no)
   f_shell (NULL),
   f_help_dsp_area (NULL),
   f_close(NULL),
+  f_toolbar(NULL),
   f_frame(NULL),
   f_create_bmrk(NULL),
   f_create_anno(NULL),
@@ -797,7 +799,6 @@ NodeWindowAgent::NodeWindowAgent (u_int serial_no)
   f_search_form(NULL),
   f_search_menu_button(NULL),
   f_print(NULL),
-  f_print2(NULL),
   f_print_as(NULL),
   f_current_ancestor (NULL),
   f_form(NULL),
@@ -901,19 +902,6 @@ exitCB(Widget, XtPointer client_data, XtPointer)
 // /////////////////////////////////////////////////////////////////
 
 static void
-tool_bar_toggleCB(Widget, XtPointer client_data, XtPointer call_data)
-{
-  Widget tool_bar = (Widget) client_data;
-  XmToggleButtonCallbackStruct *cdata =
-      (XmToggleButtonCallbackStruct *) call_data;
-
-  if (cdata->set)
-      XtManageChild(tool_bar);
-  else
-      XtUnmanageChild(tool_bar);
-}
-
-static void
 search_area_toggleCB(Widget, XtPointer client_data, XtPointer call_data)
 {
   Widget search_area = (Widget) client_data;
@@ -997,11 +985,13 @@ NodeWindowAgent::create_ui()
   XtSetArg(args[n], XmNscrolledWindowChildType, XmMENU_BAR); n++;
   Widget menu_bar = XmCreateMenuBar(mainw, (char*)"menu_bar", args, n);
 
-  n = 0;
-  XtSetArg(args[n], XmNorientation, XmHORIZONTAL); n++;
-  XtSetArg(args[n], XmNscrolledWindowChildType, XmCOMMAND_WINDOW); n++;
-  Widget tool_bar = XtCreateWidget("tool_bar", xmRowColumnWidgetClass,
-				   mainw, args, n);
+  // Toolbar: the shared DtToolbar in the main window's command area.
+  // Every reading window shares the "reader" catalogue and its settings.
+  DtToolbarCatalog toolbar_cat = toolbar_catalog();
+  Widget toolbar_area = info_toolbar_main_window_area(mainw);
+  f_toolbar = DtToolbarCreate(toolbar_cat, toolbar_area, "toolbar",
+			      (XtPointer) this, NULL, 0);
+  DtToolbarSetUpdateProc(f_toolbar, toolbar_update);
 
   n = 0;
   XtSetArg(args[n], XmNscrolledWindowChildType, XmMESSAGE_WINDOW); n++;
@@ -1409,15 +1399,10 @@ NodeWindowAgent::create_ui()
 
   XtCreateManagedWidget("sep2", xmSeparatorGadgetClass, optionsM, 0, 0);
 
-  Widget tool_barT = XtCreateManagedWidget("show_tool_bar",
-					   xmToggleButtonGadgetClass,
-					   optionsM, 0, 0);
-  XtAddCallback(tool_barT, XmNvalueChangedCallback,
-		tool_bar_toggleCB, tool_bar);
-
-  mtfstring =  MCATGETS(Set_AgentLabel, 126, "Show Tool Bar");
-  mnemonic  = *MCATGETS(Set_AgentLabel, 127, "");
-  XtVaSetValues(tool_barT, XmNlabelString, (XmString)mtfstring, XmNmnemonic, mnemonic, NULL);
+  // Show Toolbar (persisted per user) and Customize Toolbar...
+  DtToolbarCreateMenuEntries(toolbar_cat, optionsM,
+			     DtTOOLBAR_MENU_SHOW_TOOLBAR |
+			     DtTOOLBAR_MENU_CUSTOMIZE);
 
   Widget search_areaT = XtCreateManagedWidget("show_search_area",
 					      xmToggleButtonGadgetClass,
@@ -1559,160 +1544,13 @@ NodeWindowAgent::create_ui()
   help_agent().add_activate_help ((Widget)on_about, (char*)"on_about");
 
 
-  // Tools
-  f_history_prev2 = XtCreateManagedWidget("history_prev",
-					  xmPushButtonWidgetClass,
-					  tool_bar, 0, 0);
-  XtAddCallback(f_history_prev2, XmNactivateCallback, history_prevCB, this);
-  XtAddCallback(f_history_prev2, XmNarmCallback, preview_history_prevCB, this);
-  XtAddCallback(f_history_prev2, XmNdisarmCallback, unpreviewCB, this);
-  help_agent().add_help_cb (f_history_prev2);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 1,
-				"Go to the previous section in history"));
-  add_quick_help(f_history_prev2, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-  f_history_next2 = XtCreateManagedWidget("history_next",
-					  xmPushButtonWidgetClass,
-					  tool_bar, 0, 0);
-  XtAddCallback(f_history_next2, XmNactivateCallback, history_nextCB, this);
-  XtAddCallback(f_history_next2, XmNarmCallback, preview_history_nextCB, this);
-  XtAddCallback(f_history_next2, XmNdisarmCallback, unpreviewCB, this);
-  help_agent().add_help_cb (f_history_next2);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 2,
-				"Go to the next section in history"));
-  add_quick_help(f_history_next2, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-  widget = XtCreateManagedWidget("space",
-				xmLabelGadgetClass,
-				tool_bar, 0, 0);
-
-  f_node_prev2 = XtCreateManagedWidget("section_prev",
-				       xmPushButtonWidgetClass,
-				       tool_bar, 0, 0);
-  XtAddCallback(f_node_prev2, XmNactivateCallback, node_previousCB, this);
-  XtAddCallback(f_node_prev2, XmNarmCallback, preview_previousCB, this);
-  XtAddCallback(f_node_prev2, XmNdisarmCallback, unpreviewCB, this);
-  help_agent().add_help_cb (f_node_prev2);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 3,
-				"Go to the previous section in document"));
-  add_quick_help(f_node_prev2, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-  f_node_next2 = XtCreateManagedWidget("section_next",
-				       xmPushButtonWidgetClass,
-				       tool_bar, 0, 0);
-  XtAddCallback(f_node_next2, XmNactivateCallback, node_nextCB, this);
-  XtAddCallback(f_node_next2, XmNarmCallback, preview_nextCB, this);
-  XtAddCallback(f_node_next2, XmNdisarmCallback, unpreviewCB, this);
-  help_agent().add_help_cb (f_node_next2);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 4,
-				"Go to the next section in document"));
-  add_quick_help(f_node_next2, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-  widget = XtCreateManagedWidget("space",
-				xmLabelGadgetClass,
-				tool_bar, 0, 0);
-
-  f_search_prev2 = XtCreateManagedWidget("search_prev",
-					 xmPushButtonWidgetClass,
-					 tool_bar, 0, 0);
-  XtAddCallback(f_search_prev2, XmNactivateCallback, search_previousCB, this);
-  help_agent().add_help_cb (f_search_prev2);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 5,
-				"Go to the previous search match"));
-  add_quick_help(f_search_prev2, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-  f_search_next2 = XtCreateManagedWidget("search_next",
-					 xmPushButtonWidgetClass,
-					 tool_bar, 0, 0);
-  XtAddCallback(f_search_next2, XmNactivateCallback, search_nextCB, this);
-  help_agent().add_help_cb (f_search_next2);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 6,
-				"Go to the next search match"));
-  add_quick_help(f_search_next2, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-
-  widget = XtCreateManagedWidget("space",
-				xmLabelGadgetClass,
-				tool_bar, 0, 0);
-
-
-  f_print2 = XtCreateManagedWidget("print", xmPushButtonWidgetClass,
-				   tool_bar, 0, 0);
-  XtAddCallback(f_print2, XmNactivateCallback, printCB, this);
-  help_agent().add_help_cb (f_print2);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 7,
-				"Print current section"));
-  add_quick_help(f_print2, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-  widget = XtCreateManagedWidget("booklist", xmPushButtonWidgetClass,
-			      tool_bar, 0, 0);
-  XtAddCallback(widget, XmNactivateCallback, show_booklistCB, 0);
-  help_agent().add_help_cb (widget);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 8, "Display Book List"));
-  add_quick_help(widget, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-  widget = XtCreateManagedWidget("graphical_map", xmPushButtonWidgetClass,
-			      tool_bar, 0, 0);
-  XtAddCallback(widget, XmNactivateCallback, show_mapCB, this);
-  help_agent().add_help_cb (widget);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 9,
-					"Display Graphical Map"));
-  add_quick_help(widget, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
+  // The retain (lock) state starts from the preference; the toolbar
+  // item shows it.
   f_locked = pref_mgr().get_boolean (PrefMgr::BrowseLock);
-  n = 0;
-  XtSetArg(args[n], XmNlabelType, XmPIXMAP); n++;
+  DtToolbarSetState(f_toolbar, "lock", f_locked);
+  DtToolbarSetItemIcon(f_toolbar, "lock",
+		       f_locked ? "object-locked" : "object-unlocked");
 
-  // The opposite state always needs to be the semilocked pixmap. 
-  if (f_locked)
-    {
-	XtSetArg(args[n], XmNset, True); n++;
-	XtSetArg(args[n], XmNselectPixmap,
-		 window_system().locked_pixmap(tool_bar)); n++;
-	XtSetArg(args[n], XmNlabelPixmap,
-		 window_system().semilocked_pixmap(tool_bar)); n++;
-      }
-  else
-    {
-	XtSetArg(args[n], XmNset, False); n++;
-	XtSetArg(args[n], XmNlabelPixmap,
-		 window_system().unlocked_pixmap(tool_bar)); n++;
-	XtSetArg(args[n], XmNselectPixmap,
-		 window_system().semilocked_pixmap(tool_bar)); n++;
-    }
-
-  widget = XtCreateManagedWidget("lock", xmToggleButtonWidgetClass,
-			      tool_bar, args, n);
-  XtAddCallback(widget, XmNvalueChangedCallback, lock_toggleCB, this);
-  help_agent().add_help_cb (widget);
-
-  textstore = new UAS_String(MCATGETS(Set_AgentQHelp, 10,
-		"Pin (unpin) this window, "
-		"to prevent (allow) use for new documents."));
-  add_quick_help(widget, (char*)*textstore);
-  f_textstore.insert_item(textstore);
-
-  mtfstring =  MCATGETS(Set_AgentLabel, 159, "Retain");
-  XtVaSetValues(widget, XmNlabelString, (XmString)mtfstring, NULL);
-  
   // Work Window
   n = 0;
   XtSetArg(args[n], XmNscrolledWindowChildType, XmWORK_AREA); n++;
@@ -2054,8 +1892,6 @@ NodeWindowAgent::create_ui()
 
   XtManageChild(f_form);
   XtManageChild(menu_bar);
-  if (XmToggleButtonGadgetGetState(tool_barT))
-      XtManageChild(tool_bar);
   if (XmToggleButtonGadgetGetState(search_areaT))
       XtManageChild(search_area);
   XtManageChild(mainw);
@@ -2064,40 +1900,174 @@ NodeWindowAgent::create_ui()
 }
 
 // /////////////////////////////////////////////////////////////////
-// lock_toggle - callback for lock button
+// set_locked - Retain toolbar toggle
 // /////////////////////////////////////////////////////////////////
 
-void 
-NodeWindowAgent::lock_toggleCB(Widget lock,
-			       XtPointer client_data, XtPointer call_data)
+void
+NodeWindowAgent::set_locked(bool locked, XEvent *event)
 {
-  NodeWindowAgent *agent = (NodeWindowAgent *)client_data;
-  XmToggleButtonCallbackStruct *cdata =
-      (XmToggleButtonCallbackStruct*) call_data;
-  Arg args[3];
-  int n;
-  
-  agent->f_locked = cdata->set;
-
-  n = 0;
-  if (agent->f_locked)
+  f_locked = locked;
+  if (f_toolbar != NULL)
     {
-	XtSetArg(args[n], XmNselectPixmap,
-		 window_system().locked_pixmap(DtinfoXtParent(lock))); n++;
-	XtSetArg(args[n], XmNlabelPixmap,
-		 window_system().semilocked_pixmap(DtinfoXtParent(lock))); n++;
-      }
-  else
-    {
-	XtSetArg(args[n], XmNlabelPixmap,
-		 window_system().unlocked_pixmap(DtinfoXtParent(lock))); n++;
-	XtSetArg(args[n], XmNselectPixmap,
-		 window_system().semilocked_pixmap(DtinfoXtParent(lock))); n++;
+      DtToolbarSetState(f_toolbar, "lock", locked);
+      DtToolbarSetItemIcon(f_toolbar, "lock",
+			   locked ? "object-locked" : "object-unlocked");
     }
-  XtSetValues(lock, args, n);
-  
+
   // NOTE: This needs to be real time, not bogus X event time. [DJB]
-  agent->f_last_access_time = (unsigned int) cdata->event->xany.serial;
+  if (event != NULL)
+    f_last_access_time = (unsigned int) event->xany.serial;
+}
+
+// /////////////////////////////////////////////////////////////////
+// Reading window toolbar
+// /////////////////////////////////////////////////////////////////
+
+static InfoToolbarTable g_reader_toolbar = { NULL, 0 };
+
+DtToolbarCatalog
+NodeWindowAgent::toolbar_catalog()
+{
+  DtToolbarCatalog cat =
+      DtToolbarCatalogFind(INFO_TOOLBAR_APP, INFO_TOOLBAR_READER);
+  if (cat != NULL)
+    return cat;
+
+  g_reader_toolbar =
+      info_toolbar_table(info_reader_specs, XtNumber(info_reader_specs),
+			 toolbar_activateCB);
+  cat = DtToolbarCatalogCreate(window_system().toplevel(),
+	    INFO_TOOLBAR_APP, INFO_TOOLBAR_READER,
+	    MCATGETS(Set_AgentLabel, 341, "Information Manager Reader"),
+	    g_reader_toolbar.items, g_reader_toolbar.n_items,
+	    info_reader_layout, 0);
+  DtToolbarCatalogSetItemHook(cat, toolbar_item_hook, NULL);
+  return cat;
+}
+
+// A toolbar button was (re)created: give it the context help card
+// (Help.res *toolbar.<id>.helpcard), the status-line quick help and, for
+// the history and section arrows, the preview of the target section in
+// the status line while the button is pressed.
+void
+NodeWindowAgent::toolbar_item_hook (DtToolbar tb, const char *id,
+				    Widget button, XtPointer)
+{
+  NodeWindowAgent *agent = (NodeWindowAgent *) DtToolbarGetInstanceData(tb);
+  if (agent == NULL)
+    return;
+  help_agent().add_help_cb(button);
+  const char *tip = info_toolbar_tooltip(g_reader_toolbar, id);
+  if (tip != NULL)
+    agent->add_quick_help(button, tip);
+
+  XtCallbackProc preview = NULL;
+  if (strcmp(id, "history_prev") == 0)
+    preview = preview_history_prevCB;
+  else if (strcmp(id, "history_next") == 0)
+    preview = preview_history_nextCB;
+  else if (strcmp(id, "section_prev") == 0)
+    preview = preview_previousCB;
+  else if (strcmp(id, "section_next") == 0)
+    preview = preview_nextCB;
+  if (preview != NULL && XmIsPushButton(button))
+    {
+      XtAddCallback(button, XmNarmCallback, preview, (XtPointer) agent);
+      XtAddCallback(button, XmNdisarmCallback, unpreviewCB, (XtPointer) agent);
+    }
+}
+
+void
+NodeWindowAgent::toolbar_activateCB (DtToolbarCallbackStruct *cbs, XtPointer)
+{
+  NodeWindowAgent *agent = (NodeWindowAgent *) cbs->instance_data;
+  if (agent != NULL)
+    agent->toolbar_command(cbs->id, cbs);
+}
+
+// The same commands as the menu items with the same names.
+void
+NodeWindowAgent::toolbar_command (const char *id, DtToolbarCallbackStruct *cbs)
+{
+  Widget w = cbs->widget;
+  XtPointer self = (XtPointer) this;
+
+  if (strcmp(id, "history_prev") == 0)
+    history_prevCB(w, self, NULL);
+  else if (strcmp(id, "history_next") == 0)
+    history_nextCB(w, self, NULL);
+  else if (strcmp(id, "section_prev") == 0)
+    node_previousCB(w, self, NULL);
+  else if (strcmp(id, "section_next") == 0)
+    node_nextCB(w, self, NULL);
+  else if (strcmp(id, "section_history") == 0)
+    section_historyCB(w, NULL, NULL);
+  else if (strcmp(id, "query") == 0)
+    query_editorCB(w, NULL, NULL);
+  else if (strcmp(id, "search_prev") == 0)
+    search_previousCB(w, self, NULL);
+  else if (strcmp(id, "search_next") == 0)
+    search_nextCB(w, self, NULL);
+  else if (strcmp(id, "clear_search") == 0)
+    clear_searchCB(w, self, NULL);
+  else if (strcmp(id, "search_history") == 0)
+    search_historyCB(w, NULL, NULL);
+  else if (strcmp(id, "create_bmrk") == 0)
+    create_bookmarkCB(w, self, NULL);
+  else if (strcmp(id, "create_anno") == 0)
+    create_annotationCB(w, self, NULL);
+  else if (strcmp(id, "marks_list") == 0)
+    mark_listCB(w, NULL, NULL);
+  else if (strcmp(id, "print") == 0)
+    printCB(w, self, NULL);
+  else if (strcmp(id, "booklist") == 0)
+    show_booklistCB(w, NULL, NULL);
+  else if (strcmp(id, "graphical_map") == 0)
+    show_mapCB(w, self, NULL);
+  else if (strcmp(id, "clone") == 0)
+    cloneCB(w, self, NULL);
+  else if (strcmp(id, "lock") == 0)
+    set_locked(cbs->set, cbs->event);
+  else if (strcmp(id, "preferences") == 0)
+    prefsCB(w, NULL, NULL);
+}
+
+// Set a command's menu item and its toolbar button together.
+void
+NodeWindowAgent::set_cmd_sensitive (Widget menu_item, const char *id,
+				    Boolean sensitive)
+{
+  if (menu_item != NULL)
+    XtSetSensitive(menu_item, sensitive);
+  if (f_toolbar != NULL)
+    DtToolbarSetSensitive(f_toolbar, id, sensitive);
+}
+
+// Mirror the menu items into the toolbar (after a relayout or on show;
+// the pushes in set_cmd_sensitive keep it current otherwise).
+void
+NodeWindowAgent::sync_toolbar()
+{
+  if (f_toolbar == NULL)
+    return;
+  Widget items[] = { f_history_prev, f_history_next, f_node_prev, f_node_next,
+		     f_search_prev, f_search_next, f_clear_search_hits,
+		     f_create_bmrk, f_create_anno, f_print_as };
+  const char *ids[] = { "history_prev", "history_next", "section_prev",
+			"section_next", "search_prev", "search_next",
+			"clear_search", "create_bmrk", "create_anno", "print" };
+  for (unsigned int i = 0; i < XtNumber(items); i++)
+    if (items[i] != NULL)
+      DtToolbarSetSensitive(f_toolbar, ids[i], XtIsSensitive(items[i]));
+  DtToolbarSetState(f_toolbar, "lock", f_locked);
+}
+
+void
+NodeWindowAgent::toolbar_update (DtToolbar tb, XtPointer instance_data)
+{
+  NodeWindowAgent *agent = (NodeWindowAgent *) instance_data;
+  if (agent != NULL && agent->f_toolbar == tb)
+    agent->sync_toolbar();
 }
 
 // /////////////////////////////////////////////////////////////////
@@ -2454,19 +2424,15 @@ NodeWindowAgent::initialize_history()
     f_history_display = FALSE;	// reset 
   
   if (f_history_list.previous() != (UAS_Pointer<UAS_Common>)NULL) {
-    XtSetSensitive(f_history_prev, True);
-    XtSetSensitive(f_history_prev2, True);
+    set_cmd_sensitive(f_history_prev, "history_prev", True);
   } else {
-    XtSetSensitive(f_history_prev, False);
-    XtSetSensitive(f_history_prev2, False);
+    set_cmd_sensitive(f_history_prev, "history_prev", False);
   }
   
   if (f_history_list.next() != (UAS_Pointer<UAS_Common>)NULL) {
-    XtSetSensitive(f_history_next, True);
-    XtSetSensitive(f_history_next2, True);
+    set_cmd_sensitive(f_history_next, "history_next", True);
   } else {
-    XtSetSensitive(f_history_next, False);
-    XtSetSensitive(f_history_next2, False);
+    set_cmd_sensitive(f_history_next, "history_next", False);
   }
 }
 
@@ -2554,13 +2520,10 @@ NodeWindowAgent::initialize_controls()
       search_next_sensitive = TRUE;
   }
 
-  XtSetSensitive(f_search_prev, search_previous_sensitive);
-  XtSetSensitive(f_search_prev2, search_previous_sensitive);
-  XtSetSensitive(f_search_next, search_next_sensitive);
-  XtSetSensitive(f_search_next2, search_next_sensitive);
+  set_cmd_sensitive(f_search_prev, "search_prev", search_previous_sensitive);
+  set_cmd_sensitive(f_search_next, "search_next", search_next_sensitive);
 
-  XtSetSensitive(f_print2, True);
-  XtSetSensitive(f_print_as, True);
+  set_cmd_sensitive(f_print_as, "print", True);
 
   XtSetSensitive(f_detach_graphic, True);
 
@@ -2568,13 +2531,11 @@ NodeWindowAgent::initialize_controls()
   // See if next and previous exist and sensitize buttons accordingly.
   if (f_node_handle->node().next_node() != NULL)
     {
-      XtSetSensitive(f_node_next, True);
-      XtSetSensitive(f_node_next2, True);
+      set_cmd_sensitive(f_node_next, "section_next", True);
     }
   else
     {
-      XtSetSensitive(f_node_next, False);
-      XtSetSensitive(f_node_next2, False);
+      set_cmd_sensitive(f_node_next, "section_next", False);
     }
   
   if (f_node_handle->node().previous_node() != NULL)
@@ -2781,13 +2742,11 @@ NodeWindowAgent::search_previous()
 
 	if (! XtIsSensitive(f_search_next))
 	  {
-	    XtSetSensitive(f_search_next, True);
-	    XtSetSensitive(f_search_next2, True);
+	    set_cmd_sensitive(f_search_next, "search_next", True);
 	  }
 	if (status == NodeViewInfo::REACH_LIMIT)
 	  {
-	    XtSetSensitive(f_search_prev, False);
-	    XtSetSensitive(f_search_prev2, False);
+	    set_cmd_sensitive(f_search_prev, "search_prev", False);
 	  }
 
 	_DtCvUnit width, height;
@@ -2825,13 +2784,11 @@ NodeWindowAgent::search_next()
 
 	if (! XtIsSensitive(f_search_prev))
 	  {
-	    XtSetSensitive(f_search_prev, True);
-	    XtSetSensitive(f_search_prev2, True);
+	    set_cmd_sensitive(f_search_prev, "search_prev", True);
 	  }
 	if (status == NodeViewInfo::REACH_LIMIT)
 	  {
-	    XtSetSensitive(f_search_next, False);
-	    XtSetSensitive(f_search_next2, False);
+	    set_cmd_sensitive(f_search_next, "search_next", False);
 	  }
 	
 	_DtCvUnit width, height;
@@ -3249,8 +3206,8 @@ NodeWindowAgent::make_bookmark (Boolean edit, MarkCanvas* refmark)
 	      mark->edit();
 	  }
 
-          XtSetSensitive(f_create_bmrk, False);
-          XtSetSensitive(f_create_anno, False);
+          set_cmd_sensitive(f_create_bmrk, "create_bmrk", False);
+          set_cmd_sensitive(f_create_anno, "create_anno", False);
 
 	  status = 0; // success
     }
@@ -3345,8 +3302,8 @@ NodeWindowAgent::receive (SelectionChanged &, void* /*client_data*/)
   Boolean sensitivity  = f_help_dsp_area->primary ;
 #endif
 
-  XtSetSensitive(f_create_bmrk, sensitivity);
-  XtSetSensitive(f_create_anno, sensitivity);
+  set_cmd_sensitive(f_create_bmrk, "create_bmrk", sensitivity);
+  set_cmd_sensitive(f_create_anno, "create_anno", sensitivity);
 
   if (MarkCanvas::selected_mark() &&
       MarkCanvas::selected_mark()->agent() == this)
@@ -3548,8 +3505,8 @@ NodeWindowAgent::delete_mark()
     {
       MarkCanvas::selected_mark()->mark_ptr()->remove();
 
-      XtSetSensitive(f_create_bmrk, False);
-      XtSetSensitive(f_create_anno, False);
+      set_cmd_sensitive(f_create_bmrk, "create_bmrk", False);
+      set_cmd_sensitive(f_create_anno, "create_anno", False);
     }
   mcatch_any()
     {
@@ -3808,16 +3765,14 @@ NodeWindowAgent::clear_search_hits_activate()
 #endif
 
     if (XtIsSensitive(f_search_next)) {
-	XtSetSensitive(f_search_next, False);
-	XtSetSensitive(f_search_next2, False);
+	set_cmd_sensitive(f_search_next, "search_next", False);
     }
     if (XtIsSensitive(f_search_prev)) {
-	XtSetSensitive(f_search_prev, False);
-	XtSetSensitive(f_search_prev2, False);
+	set_cmd_sensitive(f_search_prev, "search_prev", False);
     }
 
     if (XtIsSensitive(f_clear_search_hits))
-	XtSetSensitive(f_clear_search_hits, False);
+	set_cmd_sensitive(f_clear_search_hits, "clear_search", False);
 }
 
 
@@ -3921,7 +3876,7 @@ NodeWindowAgent::display (UAS_Pointer<UAS_Common> &node_ptr)
       f_node_view_info->set_search_hits(current_search_hits);
 
       if (! XtIsSensitive(f_clear_search_hits))
-	XtSetSensitive(f_clear_search_hits, True);
+	set_cmd_sensitive(f_clear_search_hits, "clear_search", True);
   }
 
   f_node_view_info->comp_pixel_values(
@@ -4221,23 +4176,19 @@ NodeWindowAgent::initialize_path()
   
     if ((path != (UAS_Pointer<UAS_Common>)NULL)
 	&& (path->next() != (UAS_Pointer<UAS_Common>)NULL)) {
-	XtSetSensitive(f_node_next, True);
-	XtSetSensitive(f_node_next2, True);
+	set_cmd_sensitive(f_node_next, "section_next", True);
 	XtSetSensitive(f_node_next3, True);
     } else {
-	XtSetSensitive(f_node_next, False);
-	XtSetSensitive(f_node_next2, False);
+	set_cmd_sensitive(f_node_next, "section_next", False);
 	XtSetSensitive(f_node_next3, False);
     }
     
     if ((path != (UAS_Pointer<UAS_Common>)NULL) && 
 	(path->previous() != (UAS_Pointer<UAS_Common>)NULL)) {
-	XtSetSensitive(f_node_prev, True);
-	XtSetSensitive(f_node_prev2, True);
+	set_cmd_sensitive(f_node_prev, "section_prev", True);
 	XtSetSensitive(f_node_prev3, True);
     } else {
-	XtSetSensitive(f_node_prev, False);
-	XtSetSensitive(f_node_prev2, False);
+	set_cmd_sensitive(f_node_prev, "section_prev", False);
 	XtSetSensitive(f_node_prev3, False);
     }
 }
@@ -5171,19 +5122,15 @@ NodeWindowAgent::receive (UAS_LibraryDestroyedMsg &msg, void* /*client_data*/)
   f_history_list.library_removed (msg.fLib);
 
   if (f_history_list.previous() != (UAS_Pointer<UAS_Common>)NULL) {
-    XtSetSensitive(f_history_prev, True);
-    XtSetSensitive(f_history_prev2, True);
+    set_cmd_sensitive(f_history_prev, "history_prev", True);
   } else {
-    XtSetSensitive(f_history_prev, False);
-    XtSetSensitive(f_history_prev2, False);
+    set_cmd_sensitive(f_history_prev, "history_prev", False);
   }
   
   if (f_history_list.next() != (UAS_Pointer<UAS_Common>)NULL) {
-    XtSetSensitive(f_history_next, True);
-    XtSetSensitive(f_history_next2, True);
+    set_cmd_sensitive(f_history_next, "history_next", True);
   } else {
-    XtSetSensitive(f_history_next, False);
-    XtSetSensitive(f_history_next2, False);
+    set_cmd_sensitive(f_history_next, "history_next", False);
   }
 }
 

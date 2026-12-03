@@ -19,3 +19,5 @@ CLEANFILES = $(BUILT_SOURCES)
 
 Agents.msg: $(addprefix $(srcdir)/,$(Agents_MSGS))
 	cat $^ > $@
+
+noinst_HEADERS = InfoToolbar.hh

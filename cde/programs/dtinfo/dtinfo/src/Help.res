@@ -40,7 +40,7 @@ Dtinfo.mainw
   *menu_bar.options.helpcard:		dtinfo.booklist.options-menu.ctx
   *menu_bar.windows.helpcard:		dtinfo.booklist.windows-menu.ctx
 
-! +++ Booklist Tool Bar +++
+! +++ Booklist Toolbar (shared DtToolbar; ids keep the old button names) +++
 
   *view.helpcard:			dtinfo.booklist.browse.ctx
   *print.helpcard:			dtinfo.booklist.print.ctx
@@ -82,16 +82,16 @@ Dtinfo.nodeview.mainw
 
 ! +++ Nodeview Toolbar +++
 
-  .tool_bar.history_prev.helpcard:  dtinfo.nodeview.tool-bar.history-prev.ctx
-  .tool_bar.history_next.helpcard:  dtinfo.nodeview.tool-bar.history-next.ctx
-  .tool_bar.section_prev.helpcard:  dtinfo.nodeview.tool-bar.section-prev.ctx
-  .tool_bar.section_next.helpcard:  dtinfo.nodeview.tool-bar.section-next.ctx
-  .tool_bar.search_prev.helpcard:   dtinfo.nodeview.tool-bar.search-prev.ctx
-  .tool_bar.search_next.helpcard:   dtinfo.nodeview.tool-bar.search-next.ctx
-  .tool_bar.print.helpcard:         dtinfo.nodeview.tool-bar.print.ctx
-  .tool_bar.booklist.helpcard:      dtinfo.nodeview.tool-bar.booklist.ctx
-  .tool_bar.graphical_map.helpcard: dtinfo.nodeview.tool-bar.graphical-map.ctx
-  .tool_bar.lock.helpcard:          dtinfo.nodeview.tool-bar.lock.ctx
+  *toolbar.history_prev.helpcard:    dtinfo.nodeview.tool-bar.history-prev.ctx
+  *toolbar.history_next.helpcard:    dtinfo.nodeview.tool-bar.history-next.ctx
+  *toolbar.section_prev.helpcard:    dtinfo.nodeview.tool-bar.section-prev.ctx
+  *toolbar.section_next.helpcard:    dtinfo.nodeview.tool-bar.section-next.ctx
+  *toolbar.search_prev.helpcard:     dtinfo.nodeview.tool-bar.search-prev.ctx
+  *toolbar.search_next.helpcard:     dtinfo.nodeview.tool-bar.search-next.ctx
+  *toolbar.print.helpcard:           dtinfo.nodeview.tool-bar.print.ctx
+  *toolbar.booklist.helpcard:        dtinfo.nodeview.tool-bar.booklist.ctx
+  *toolbar.graphical_map.helpcard:   dtinfo.nodeview.tool-bar.graphical-map.ctx
+  *toolbar.lock.helpcard:            dtinfo.nodeview.tool-bar.lock.ctx
 
 ! +++ Nodeview Option Menu +++
 

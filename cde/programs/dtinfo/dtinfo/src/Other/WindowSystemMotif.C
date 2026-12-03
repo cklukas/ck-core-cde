@@ -292,6 +292,14 @@ WindowSystem::WindowSystem (int &argc, char *argv[])
 					      XmFONT_IS_FONT, (char*)"ospace");
     XFreeFontNames(names);
   }
+
+  // Without the dtinfo symbol font there is no "olias" rendition, and its
+  // symbol bytes would be drawn as letters of the text font ("Vn", ">o",
+  // Latin-1 accents in the Book List).  This is always the case on
+  // Wayland, which has no core X fonts.  Use the portable no-font
+  // presentation then, as the NoFonts resource would.
+  if (f_dtinfo_font == NULL)
+    f_nofonts = True;
 }
 
 // /////////////////////////////////////////////////////////////////////////

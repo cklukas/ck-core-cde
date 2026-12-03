@@ -99,6 +99,7 @@ using namespace std;
 #include "Prelude.h"
 
 #include "Registration.hh"
+#include "InfoToolbar.hh"
 
 #include <WWL/WTopLevelShell.h>
 #include <Xm/MainW.h>
@@ -263,19 +264,6 @@ prefsCB(Widget, XtPointer, XtPointer)
 }
 
 static void
-tool_bar_toggleCB(Widget, XtPointer client_data, XtPointer call_data)
-{
-  Widget tool_bar = (Widget) client_data;
-  XmToggleButtonCallbackStruct *cdata =
-      (XmToggleButtonCallbackStruct *) call_data;
-
-  if (cdata->set)
-      XtManageChild(tool_bar);
-  else
-      XtUnmanageChild(tool_bar);
-}
-
-static void
 search_area_toggleCB(Widget, XtPointer client_data, XtPointer call_data)
 {
   Widget search_area = (Widget) client_data;
@@ -365,11 +353,12 @@ LibraryAgent::create_ui()
   XtSetArg(args[n], XmNscrolledWindowChildType, XmMENU_BAR); n++;
   Widget menu_bar = XmCreateMenuBar(mainw, (char*)"menu_bar", args, n);
 
-  n = 0;
-  XtSetArg(args[n], XmNorientation, XmHORIZONTAL); n++;
-  XtSetArg(args[n], XmNscrolledWindowChildType, XmCOMMAND_WINDOW); n++;
-  Widget tool_bar = XtCreateWidget("tool_bar", xmRowColumnWidgetClass,
-				   mainw, args, n);
+  // Toolbar: the shared DtToolbar in the main window's command area
+  DtToolbarCatalog toolbar_cat = toolbar_catalog();
+  Widget toolbar_area = info_toolbar_main_window_area(mainw);
+  f_toolbar = DtToolbarCreate(toolbar_cat, toolbar_area, "toolbar",
+			      (XtPointer) this, NULL, 0);
+  DtToolbarSetUpdateProc(f_toolbar, toolbar_update);
 
   n = 0;
   XtSetArg(args[n], XmNscrolledWindowChildType, XmMESSAGE_WINDOW); n++;
@@ -547,18 +536,10 @@ LibraryAgent::create_ui()
 	*MCATGETS(Set_AgentLabel, 29, ""),
 	NULL);
 
-  Widget tool_barT = XtCreateManagedWidget("show_tool_bar",
-					   xmToggleButtonGadgetClass,
-					   optionsM, 0, 0);
-  XtAddCallback(tool_barT, XmNvalueChangedCallback,
-		tool_bar_toggleCB, tool_bar);
-  // add labelString to "show_tool_bar"
-  XtVaSetValues(tool_barT,
-	XmNlabelString,
-	(XmString)XmStringLocalized(MCATGETS(Set_AgentLabel, 30, "Show ToolBar")),
-	XmNmnemonic,
-	*MCATGETS(Set_AgentLabel, 31, ""),
-	NULL);
+  // Show Toolbar (persisted per user) and Customize Toolbar...
+  DtToolbarCreateMenuEntries(toolbar_cat, optionsM,
+			     DtTOOLBAR_MENU_SHOW_TOOLBAR |
+			     DtTOOLBAR_MENU_CUSTOMIZE);
 
   Widget search_areaT = XtCreateManagedWidget("show_search_area",
 					      xmToggleButtonGadgetClass,
@@ -745,73 +726,6 @@ LibraryAgent::create_ui()
   WXmPushButtonGadget on_about_pbg(on_about);
   help_agent().add_activate_help (on_about, (char*)"on_about");
 
-  // Tools
-  f_view2 = XtCreateManagedWidget("view", xmPushButtonWidgetClass,
-				  tool_bar, 0, 0);
-  XtAddCallback(f_view2, XmNactivateCallback, display_nodeCB, this);
-  help_text = new UAS_String(
-		MCATGETS(Set_AgentQHelp, 52, "Display selected section"));
-  add_quick_help(f_view2, (char*)*help_text);
-  f_help_text.insert_item(help_text);
-  help_agent().add_help_cb(f_view2);
-
-
-
-#ifdef AllowDetach
-  // decision made to remove detach capabilities from CDE 2.1, rCs 6-14-96
-  f_detach2 = XtCreateManagedWidget("detach", xmPushButtonWidgetClass,
-				    tool_bar, 0, 0);
-  XtAddCallback(f_detach2, XmNactivateCallback, detach_subtreeCB, this);
-  help_text = new UAS_String(MCATGETS(Set_AgentQHelp, 53, "Display selected section in a separate Book List"));
-  add_quick_help(f_detach2, (char*)*help_text);
-  f_help_text.insert_item(help_text);
-#endif
-
-  f_print2 = XtCreateManagedWidget("print", xmPushButtonWidgetClass,
-				   tool_bar, 0, 0);
-  XtAddCallback(f_print2, XmNactivateCallback, printCB, this);
-  help_text = new UAS_String(MCATGETS(Set_AgentQHelp, 54,
-				     "Print selected section"));
-  add_quick_help(f_print2, (char*)*help_text);
-  f_help_text.insert_item(help_text);
-  help_agent().add_help_cb(f_print2);
-
-  widget = XtCreateManagedWidget("add", xmPushButtonWidgetClass, tool_bar, 0, 0);
-  XtAddCallback(widget, XmNactivateCallback, add_libraryCB, this);
-  help_text = new UAS_String(MCATGETS(Set_AgentQHelp, 55,
-				"Open an additional information library"));
-  add_quick_help(widget, (char*)*help_text);
-  f_help_text.insert_item(help_text);
-  help_agent().add_help_cb(widget);
-
-  f_remove2 = XtCreateManagedWidget("remove", xmPushButtonWidgetClass,
-				    tool_bar, 0, 0);
-  XtAddCallback(f_remove2, XmNactivateCallback, remove_libraryCB, this);
-  help_text = new UAS_String(MCATGETS(Set_AgentQHelp, 56,
-				"Close selected information library"));
-  add_quick_help(f_remove2, (char*)*help_text);
-  f_help_text.insert_item(help_text);
-  help_agent().add_help_cb(f_remove2);
-
-  widget = XtCreateManagedWidget("query", xmPushButtonWidgetClass,
-			      tool_bar, 0, 0);
-  XtAddCallback(widget, XmNactivateCallback, query_editorCB, 0);
-  help_text = new UAS_String(MCATGETS(Set_AgentQHelp, 57,
-				"Perform a search using the Query Editor"));
-  add_quick_help(widget, (char*)*help_text);
-  f_help_text.insert_item(help_text);
-  help_agent().add_help_cb(widget);
-
-
-  widget = XtCreateManagedWidget("marks_list", xmPushButtonWidgetClass,
-			      tool_bar, 0, 0);
-  XtAddCallback(widget, XmNactivateCallback, mark_listCB, 0);
-  help_text = new UAS_String(MCATGETS(Set_AgentQHelp, 58,
-				"Display the bookmarks and notes list"));
-  add_quick_help(widget, (char*)*help_text);
-  f_help_text.insert_item(help_text);
-  help_agent().add_help_cb(widget);
-
   n = 0;
   XtSetArg(args[n], XmNscrolledWindowChildType, XmWORK_AREA); n++;
   Widget form = XtCreateWidget("form", xmFormWidgetClass, mainw, args, n);
@@ -927,8 +841,6 @@ LibraryAgent::create_ui()
 
   XtManageChild(form);
   XtManageChild(menu_bar);
-  if (XmToggleButtonGadgetGetState(tool_barT))
-      XtManageChild(tool_bar);
   if (XmToggleButtonGadgetGetState(search_areaT))
       XtManageChild(search_area);
   XtManageChild(frame);
@@ -937,6 +849,114 @@ LibraryAgent::create_ui()
   f_wm_delete_callback =
     new WCallback (f_shell, window_system().WM_DELETE_WINDOW(),
 		   this, WWL_FUN_OF(&LibraryAgent::close_window));
+
+  // The toolbar follows the menu items' initial sensitivity.
+  sync_toolbar();
+}
+
+// /////////////////////////////////////////////////////////////////
+// Book List toolbar
+// /////////////////////////////////////////////////////////////////
+
+static InfoToolbarTable g_booklist_toolbar = { NULL, 0 };
+
+DtToolbarCatalog
+LibraryAgent::toolbar_catalog()
+{
+  DtToolbarCatalog cat =
+      DtToolbarCatalogFind(INFO_TOOLBAR_APP, INFO_TOOLBAR_BOOKLIST);
+  if (cat != NULL)
+    return cat;
+
+  g_booklist_toolbar =
+      info_toolbar_table(info_booklist_specs, XtNumber(info_booklist_specs),
+			 toolbar_activateCB);
+  cat = DtToolbarCatalogCreate(window_system().toplevel(),
+	    INFO_TOOLBAR_APP, INFO_TOOLBAR_BOOKLIST,
+	    MCATGETS(Set_AgentLabel, 340, "Information Manager Book List"),
+	    g_booklist_toolbar.items, g_booklist_toolbar.n_items,
+	    info_booklist_layout, 0);
+  DtToolbarCatalogSetItemHook(cat, toolbar_item_hook, NULL);
+  return cat;
+}
+
+// A toolbar button was (re)created: give it the context help card
+// (Help.res *toolbar.<id>.helpcard) and the status-line quick help.
+void
+LibraryAgent::toolbar_item_hook (DtToolbar tb, const char *id,
+				 Widget button, XtPointer)
+{
+  LibraryAgent *agent = (LibraryAgent *) DtToolbarGetInstanceData(tb);
+  if (agent == NULL)
+    return;
+  help_agent().add_help_cb(button);
+  const char *tip = info_toolbar_tooltip(g_booklist_toolbar, id);
+  if (tip != NULL)
+    agent->add_quick_help(button, tip);
+}
+
+void
+LibraryAgent::toolbar_activateCB (DtToolbarCallbackStruct *cbs, XtPointer)
+{
+  LibraryAgent *agent = (LibraryAgent *) cbs->instance_data;
+  if (agent != NULL)
+    agent->toolbar_command(cbs->id, cbs->widget);
+}
+
+// The same commands as the menu items with the same names.
+void
+LibraryAgent::toolbar_command (const char *id, Widget w)
+{
+  if (strcmp(id, "view") == 0)
+    display_nodeCB(w, (XtPointer) this, NULL);
+  else if (strcmp(id, "print") == 0)
+    printCB(w, (XtPointer) this, NULL);
+  else if (strcmp(id, "copy") == 0)
+    copyCB(w, (XtPointer) this, NULL);
+  else if (strcmp(id, "add") == 0)
+    add_libraryCB(w, (XtPointer) this, NULL);
+  else if (strcmp(id, "remove") == 0)
+    remove_libraryCB(w, (XtPointer) this, NULL);
+  else if (strcmp(id, "query") == 0)
+    query_editorCB(w, NULL, NULL);
+  else if (strcmp(id, "search_history") == 0)
+    search_historyCB(w, NULL, NULL);
+  else if (strcmp(id, "section_history") == 0)
+    section_historyCB(w, NULL, NULL);
+  else if (strcmp(id, "marks_list") == 0)
+    mark_listCB(w, NULL, NULL);
+  else if (strcmp(id, "preferences") == 0)
+    prefsCB(w, NULL, NULL);
+}
+
+// Set a command's menu item and its toolbar button together.
+void
+LibraryAgent::set_cmd_sensitive (Widget menu_item, const char *id,
+				 Boolean sensitive)
+{
+  if (menu_item != NULL)
+    XtSetSensitive(menu_item, sensitive);
+  if (f_toolbar != NULL)
+    DtToolbarSetSensitive(f_toolbar, id, sensitive);
+}
+
+void
+LibraryAgent::sync_toolbar()
+{
+  if (f_toolbar == NULL)
+    return;
+  if (f_view)     DtToolbarSetSensitive(f_toolbar, "view", XtIsSensitive(f_view));
+  if (f_print_as) DtToolbarSetSensitive(f_toolbar, "print", XtIsSensitive(f_print_as));
+  if (f_remove)   DtToolbarSetSensitive(f_toolbar, "remove", XtIsSensitive(f_remove));
+  if (f_copy)     DtToolbarSetSensitive(f_toolbar, "copy", XtIsSensitive(f_copy));
+}
+
+void
+LibraryAgent::toolbar_update (DtToolbar tb, XtPointer instance_data)
+{
+  LibraryAgent *agent = (LibraryAgent *) instance_data;
+  if (agent != NULL && agent->f_toolbar == tb)
+    agent->sync_toolbar();
 }
 
 //////////////////////////////////////////////////////////////////
@@ -1292,13 +1312,10 @@ LibraryAgent::entry_selected (void *, u_int notify_type)
       XtSetSensitive(f_detach2, False);
 #endif
 
-      XtSetSensitive(f_view, False);
-      XtSetSensitive(f_view2, False);
-      XtSetSensitive(f_remove, False);
-      XtSetSensitive(f_remove2, False);
-      XtSetSensitive(f_print2, False);
-      XtSetSensitive(f_print_as, False);
-      XtSetSensitive(f_copy, False);
+      set_cmd_sensitive(f_view, "view", False);
+      set_cmd_sensitive(f_remove, "remove", False);
+      set_cmd_sensitive(f_print_as, "print", False);
+      set_cmd_sensitive(f_copy, "copy", False);
     }
   else if (selected_item_count == 1)
     {
@@ -1324,13 +1341,11 @@ LibraryAgent::entry_selected (void *, u_int notify_type)
 
       if (((TOC_Element *) f_oe)->toc()->data_length() != 0)
 	{
-	  XtSetSensitive(f_view, True);
-	  XtSetSensitive(f_view2, True);
+	  set_cmd_sensitive(f_view, "view", True);
 	}
       else
 	{
-	  XtSetSensitive(f_view, False);
-	  XtSetSensitive(f_view2, False);
+	  set_cmd_sensitive(f_view, "view", False);
 	}
       //
       //  Only enable remove if the selected item is one
@@ -1350,10 +1365,9 @@ LibraryAgent::entry_selected (void *, u_int notify_type)
 	      }
 	  }
       }
-      XtSetSensitive(f_remove, removeSensitive);
-      XtSetSensitive(f_remove2, removeSensitive);
+      set_cmd_sensitive(f_remove, "remove", removeSensitive);
       sensitize_print = True;
-      XtSetSensitive(f_copy, True);
+      set_cmd_sensitive(f_copy, "copy", True);
     }
   else // (selected_item_count > 1)
     {
@@ -1364,11 +1378,9 @@ LibraryAgent::entry_selected (void *, u_int notify_type)
       XtSetSensitive(f_detach2, False);
 #endif
 
-      XtSetSensitive(f_view, False);
-      XtSetSensitive(f_view2, False);
-      XtSetSensitive(f_remove, False);
-      XtSetSensitive(f_remove2, False);
-      XtSetSensitive(f_copy, True);
+      set_cmd_sensitive(f_view, "view", False);
+      set_cmd_sensitive(f_remove, "remove", False);
+      set_cmd_sensitive(f_copy, "copy", True);
       sensitize_print = True;
     }
 
@@ -1393,8 +1405,7 @@ LibraryAgent::entry_selected (void *, u_int notify_type)
       delete select_list;
     }
 
-    XtSetSensitive(f_print2, sensitize_print);
-    XtSetSensitive(f_print_as, sensitize_print);
+    set_cmd_sensitive(f_print_as, "print", sensitize_print);
 }
 
 // /////////////////////////////////////////////////////////////////

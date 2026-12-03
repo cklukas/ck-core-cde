@@ -349,6 +349,41 @@ $            a File Selection Box. The object is to select an Infolib
 $            path.
 270	"..."
 
+$ Toolbar button labels (Book List and reading windows).  They are shown
+$ under the icons in "Show Labels" mode and in the Customize Toolbar dialog.
+300	"Display"
+301	"Print"
+302	"Add Library"
+303	"Remove Library"
+304	"Search"
+305	"Search History"
+306	"History"
+307	"Bookmarks"
+308	"Copy"
+309	"Preferences"
+310	"Back"
+311	"Forward"
+312	"Previous Section"
+313	"Next Section"
+314	"Previous Match"
+315	"Next Match"
+316	"Clear Search"
+317	"Bookmark"
+318	"Note"
+319	"Book List"
+320	"Map"
+321	"Retain"
+322	"New Window"
+$ Toolbar group headings in the Customize Toolbar dialog
+330	"Documents"
+331	"Navigation"
+332	"Search"
+333	"Marks"
+334	"Windows"
+$ Toolbar owner names in the Customize Toolbar dialog title
+340	"Information Manager Book List"
+341	"Information Manager Reader"
+
 
 $set	Set_AgentQHelp
 $ 
@@ -380,3 +415,29 @@ $ descriptive.
 62	"Specify search scope using the Scope Editor"
 64	"Search %s"
 
+$ Toolbar tooltips; also shown in the status line while the pointer is
+$ over a toolbar button.
+100	"Display the selected section in a reading window"
+101	"Print the selected sections"
+102	"Open an additional information library"
+103	"Close the selected information library"
+104	"Search the libraries with the Query Editor"
+105	"Show your earlier searches and their results"
+106	"Show the sections you have read"
+107	"Show your bookmarks and notes"
+108	"Copy the selected entry"
+109	"Change Information Manager settings"
+110	"Go to the previous section in history"
+111	"Go to the next section in history"
+112	"Go to the previous section in the document"
+113	"Go to the next section in the document"
+114	"Go to the previous search match"
+115	"Go to the next search match"
+116	"Remove the search highlighting"
+117	"Add a bookmark for the selected text"
+118	"Attach a note to the selected text"
+119	"Show the Book List"
+120	"Show a graphical map of this document"
+121	"Keep this window for the current document; new documents open in another window"
+122	"Open this section in another reading window"
+123	"Print the current section"

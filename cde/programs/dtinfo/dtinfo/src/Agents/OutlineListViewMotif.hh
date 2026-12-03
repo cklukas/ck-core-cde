@@ -117,6 +117,11 @@ protected: // functions
 		     char track_icon = 0);
   XmString create_xm_string (OutlineElement*, int base_level, 
 			     unsigned char track, char icon); 
+  // Expander/tracker prefix drawn in the list's own font, used when the
+  // dtinfo symbol font is not available (see OutlineListViewMotif.C).
+  XmString portable_prefix (OutlineElement*, int base_level,
+			    unsigned char track, char icon,
+			    bool upto_expander) const;
 
   // update visuals to correspond with internal list 
   void update_highlighting (OutlineList *, u_int &item_pos);

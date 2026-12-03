@@ -182,7 +182,8 @@ Dtinfo
 ! Default Preference values.  These are only the initial values!
 ! Once changed with the Preferences dialog they are no longer used.
 
-Dtinfo*BrowseGeometry:   640x720
+!  960 wide: the default reading-window toolbar fits at 192 DPI (2x scale)
+Dtinfo*BrowseGeometry:   960x720
 Dtinfo*FontScale:        1
 Dtinfo*BrowseLock:       off
 Dtinfo*MapGeometry:      520x350

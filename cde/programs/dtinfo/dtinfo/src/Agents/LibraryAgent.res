@@ -6,7 +6,8 @@ Dtinfo
   deleteResponse: do_nothing
   allowShellResize: false
 ! geometry values are added to the min sizes!
-  geometry: 120x400
+! 240: wide enough for the default toolbar at 192 DPI (2x scale)
+  geometry: 240x400
   minWidth: 380
   minHeight: 200
   mainw
@@ -28,8 +29,6 @@ Dtinfo
       *options_menu
         auto_track
           set: on
-        show_tool_bar
-          set: on
         show_search_area
           set: on
         on_intro
@@ -49,40 +48,10 @@ Dtinfo
         on_about
           labelString: About Information Manager...
           mnemonic: A
-!------ Tools
-    tool_bar
-      view
-        labelPixmap: Dtview.m.pm
-        labelInsensitivePixmap: Dtviewi.m.pm
-        labelType: pixmap
-        sensitive: False
-      detach
-        labelPixmap: Dtdetach.m.pm
-        labelInsensitivePixmap: Dtdetachi.m.pm
-        labelType: pixmap
-        sensitive: False
-      print
-        labelPixmap: Dtinfopr.m.pm
-        labelInsensitivePixmap: Dtinfopri.m.pm
-        labelType: pixmap
-        sensitive: False
-      add
-        labelPixmap: Dtinfoadd.m.pm
-        labelInsensitivePixmap: Dtinfoaddi.m.pm
-        labelType: pixmap
-      remove
-        labelPixmap: Dtinfosub.m.pm
-        labelInsensitivePixmap: Dtinfosubi.m.pm
-        labelType: pixmap
-        sensitive: False
-      query
-        labelPixmap: Dteditqry.m.pm
-        labelInsensitivePixmap: Dteditqryi.m.pm
-        labelType: pixmap
-      marks_list
-        labelPixmap: Dtbmark.m.pm
-        labelInsensitivePixmap: Dtbmarki.m.pm
-        labelType: pixmap
+!------ Toolbar
+! The toolbar is the shared DtToolbar (catalogue "booklist"); its buttons,
+! icons and layout come from the code and ~/.dt/toolbars/dtinfo.conf.
+! Defaults can be changed with Dtinfo.toolbar.booklist.* resources.
 !------ Search area
     search_area
       leftOffset: 3; rightOffset: 3

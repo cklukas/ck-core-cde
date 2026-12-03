@@ -97,6 +97,7 @@ class GraphicsHandler ;
 
 
 #include <DtI/DisplayAreaP.h>
+#include <Dt/Toolbar.h>
 #undef XtIsManaged
 #undef XtWindow
 #undef XtDisplay
@@ -180,7 +181,7 @@ private: // functions
   static void dismissCB(Widget, XtPointer, XtPointer);
   void dismiss ();		// close the window, blow away the node
   static void cloneCB(Widget, XtPointer, XtPointer);
-  static void lock_toggleCB(Widget, XtPointer, XtPointer);
+  void set_locked(bool locked, XEvent *event);
   static void node_nextCB(Widget, XtPointer, XtPointer);
   static void node_previousCB(Widget, XtPointer, XtPointer);
   static void preview_nextCB(Widget, XtPointer, XtPointer);
@@ -224,6 +225,16 @@ private: // functions
 
   void add_quick_help (Widget, const char*);
   static void quick_helpEH (Widget, XtPointer, XEvent *, Boolean *);
+
+  // Reading window toolbar (shared DtToolbar, catalogue "reader")
+  static DtToolbarCatalog toolbar_catalog();
+  static void toolbar_activateCB (DtToolbarCallbackStruct *, XtPointer);
+  static void toolbar_item_hook (DtToolbar, const char *id,
+				 Widget button, XtPointer);
+  static void toolbar_update (DtToolbar, XtPointer);
+  void toolbar_command (const char *id, DtToolbarCallbackStruct *cbs);
+  void set_cmd_sensitive (Widget menu_item, const char *id, Boolean sensitive);
+  void sync_toolbar();
 
   void receive (MarkSelectionChanged &, void *client_data);
 
@@ -291,12 +302,13 @@ private: // variables
   DtHelpDispAreaStruct *f_help_dsp_area ;
 
   Widget        f_close;
-  Widget        f_node_prev, f_node_prev2, f_node_prev3;
-  Widget        f_node_next, f_node_next2, f_node_next3;
-  Widget        f_history_prev, f_history_prev2;
-  Widget        f_history_next, f_history_next2;
-  Widget        f_search_prev, f_search_prev2;
-  Widget        f_search_next, f_search_next2;
+  Widget        f_node_prev, f_node_prev3;
+  Widget        f_node_next, f_node_next3;
+  Widget        f_history_prev;
+  Widget        f_history_next;
+  Widget        f_search_prev;
+  Widget        f_search_next;
+  DtToolbar     f_toolbar;
   WXmOptionMenu         *f_title_option;
   WXmPulldownMenu       *f_title_menu;
   Widget        f_status_text;
@@ -323,7 +335,7 @@ private: // variables
   WXmPushButton		*f_graphical_map;
   WXmForm		*f_search_form;
   Widget	f_search_menu_button;
-  Widget	f_print, f_print2;
+  Widget	f_print;
   Widget	f_print_as;
   xList<Ancestor *>      f_ancestor_list;
   Ancestor              *f_current_ancestor;

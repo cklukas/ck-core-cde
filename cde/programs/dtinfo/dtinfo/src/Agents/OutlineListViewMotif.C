@@ -76,6 +76,9 @@
 using namespace std;
 #include <unistd.h>
 #include <sys/param.h>
+#include <langinfo.h>
+#include <strings.h>
+#include <string>
 
 #ifdef DEBUG
 #define DEBUGF(X) printf X
@@ -197,6 +200,109 @@ icon_width(Widget w)
 }
 
 // /////////////////////////////////////////////////////////////////
+// Portable outline glyphs
+// /////////////////////////////////////////////////////////////////
+
+// The tracker, indentation, expand/contract arrows and entry icons of an
+// outline list are characters of the "olias" rendition, which names the
+// core X font -dt-dtinfo-*.  Where that font is absent (always on Wayland,
+// and on X servers without the dtinfo fonts in their font path) no such
+// rendition exists, so Motif drew the symbol bytes in the list's text font:
+// 'V' and '>' for the arrows, 'n'/'o'/'p' for the library, bookcase and
+// book icons and Latin-1 letters for the special spaces ("\xd6V\xccn").
+// WindowSystem then sets NoFonts, and the list draws its prefix with
+// ordinary characters of its own font: U+25BE/U+25B8 triangles and
+// U+2022/U+25E6 trackers where that font draws UTF-8 (Xft), ASCII
+// '-', '+', '*' and 'o' otherwise.
+
+static bool
+outline_locale_is_utf8()
+{
+  const char *cs = nl_langinfo (CODESET);
+  return cs && (strcasecmp (cs, "UTF-8") == 0 || strcasecmp (cs, "utf8") == 0);
+}
+
+// Only Xft renditions are trusted to draw UTF-8 text; a font set or core
+// font may draw a multibyte sequence as several Latin-1 glyphs.
+static bool
+outline_font_draws_utf8 (Widget w)
+{
+  static int cached = -1;
+  if (cached >= 0)
+    return cached;
+  cached = 0;
+#if defined(USE_XFT) && USE_XFT
+  if (!outline_locale_is_utf8())
+    return cached;
+  XmRenderTable rt = NULL;
+  XtVaGetValues (w, XmNrenderTable, &rt, NULL);
+  if (rt == NULL)
+    return cached;
+  XmStringTag *tags = NULL;
+  int ntags = XmRenderTableGetTags (rt, &tags);
+  if (ntags > 0)
+    {
+      XmRendition rend = XmRenderTableGetRendition (rt, tags[0]);
+      if (rend)
+	{
+	  XmFontType type = XmFONT_IS_FONT;
+	  Arg args[1];
+	  XtSetArg (args[0], XmNfontType, &type);
+	  XmRenditionRetrieve (rend, args, 1);
+	  if (type == XmFONT_IS_XFT)
+	    cached = 1;
+	  XmRenditionFree (rend);
+	}
+    }
+  for (int i = 0; i < ntags; i++)
+    XtFree ((char *) tags[i]);
+  XtFree ((char *) tags);
+#endif
+  return cached;
+}
+
+XmString
+OutlineListView::portable_prefix (OutlineElement *oe, int base_level,
+				  unsigned char track, char icon,
+				  bool upto_expander) const
+{
+  const bool utf8 = outline_font_draws_utf8 (widget);
+  std::string s;
+
+  if (track)
+    {
+      if (icon == OLIAS_SOLID_TRACKER)
+	s += utf8 ? "\xe2\x80\xa2" : "*";	// U+2022 BULLET
+      else if (icon == OLIAS_HOLLOW_TRACKER)
+	s += utf8 ? "\xe2\x97\xa6" : "o";	// U+25E6 WHITE BULLET
+      else
+	s += " ";
+    }
+
+  int depth = oe->level() - base_level;
+  for (int i = 0; i < depth; i++)
+    s += "  ";
+
+  if (oe->has_children() &&
+      (f_max_level == LEVEL_UNLIMITED || f_max_level > oe->level()))
+    {
+      if (oe->is_expanded (f_data_handle))
+	s += utf8 ? "\xe2\x96\xbe" : "-";	// U+25BE DOWN-POINTING SMALL TRIANGLE
+      else
+	s += utf8 ? "\xe2\x96\xb8" : "+";	// U+25B8 RIGHT-POINTING SMALL TRIANGLE
+    }
+  else
+    s += " ";
+
+  if (!upto_expander)
+    s += " ";
+
+  return XmStringCreate ((char *) s.c_str(),
+			 utf8 ? (char *) XmFONTLIST_DEFAULT_TAG
+			      : (char *) OLIAS_FONT);
+}
+
+// /////////////////////////////////////////////////////////////////
 // class destructor
 // /////////////////////////////////////////////////////////////////
 
@@ -303,6 +409,17 @@ OutlineListView::create_xm_string (OutlineElement *oe, int base_level,
   XmString string, tmp, next;
 
   unsigned char track = track_on ? 1 : 0; // normalize track_on into 1 or 0
+
+  if (window_system().nofonts())
+    {
+      string = portable_prefix (oe, base_level, track, icon, false);
+      next = XmStringCreateLocalized ((String) oe->display_as());
+      tmp = string;
+      string = XmStringConcat (tmp, next);
+      XmStringFree (tmp);
+      XmStringFree (next);
+      return (string);
+    }
 
   // First component is pointer to original element.  Motif 1.2
   // will ignore this component. 
@@ -561,6 +678,18 @@ OutlineListView::icon_extent(OutlineElement *oe) const
 		    f_margin - WXmScrollBar(HorizontalScrollBar()).Value() +
 		    icon_width(*this) * (oe->level() - f_base_level + 1 + f_tracking_possible)));
   
+  if (window_system().nofonts())
+    {
+      // The prefix is text of the list's own font: measure it up to and
+      // including the expander.
+      XmFontList fl = NULL;
+      XtVaGetValues (widget, XmNfontList, &fl, NULL);
+      XmString prefix = portable_prefix (oe, f_base_level, f_tracking_possible,
+					 0, true);
+      Position w = fl ? (Position) XmStringWidth (fl, prefix) : 0;
+      XmStringFree (prefix);
+      return (f_margin - WXmScrollBar(HorizontalScrollBar()).Value() + w);
+    }
   return (f_margin - WXmScrollBar(HorizontalScrollBar()).Value() +
 	  icon_width(*this) * (oe->level() - f_base_level + 1 + f_tracking_possible));
 }

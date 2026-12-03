@@ -52,6 +52,8 @@
 #include "UAS.hh"
 #include <X11/Intrinsic.h>
 
+#include <Dt/Toolbar.h>
+
 class OutlineListView;
 class WTopLevelShell;
 class ScopeMenu;
@@ -117,6 +119,16 @@ protected: // functions
 			   XEvent *event, Boolean *);
   void add_quick_help (Widget, const char* help_text);
   static void quick_helpEH (Widget, XtPointer, XEvent *, Boolean *);
+
+  // Book List toolbar (shared DtToolbar, catalogue "booklist")
+  static DtToolbarCatalog toolbar_catalog();
+  static void toolbar_activateCB (DtToolbarCallbackStruct *, XtPointer);
+  static void toolbar_item_hook (DtToolbar, const char *id,
+				 Widget button, XtPointer);
+  static void toolbar_update (DtToolbar, XtPointer);
+  void toolbar_command (const char *id, Widget w);
+  void set_cmd_sensitive (Widget menu_item, const char *id, Boolean sensitive);
+  void sync_toolbar();
 //  void test();
 
 private: // variables
@@ -133,12 +145,10 @@ private: // variables
   Widget     f_detach;
   Widget     f_detach2;
   Widget     f_view;
-  Widget     f_view2;
   Widget     f_print;
-  Widget     f_print2;
   Widget     f_print_as;
   Widget     f_remove;
-  Widget     f_remove2;
+  DtToolbar  f_toolbar;
   Widget     f_auto_track;
   bool                    f_close_sensitive;
   Widget     f_status_text;
@@ -163,12 +173,10 @@ LibraryAgent::LibraryAgent()
   f_detach(NULL),
   f_detach2(NULL),
   f_view(NULL),
-  f_view2(NULL),
   f_print(NULL),
-  f_print2(NULL),
   f_print_as(NULL),
   f_remove(NULL),
-  f_remove2(NULL),
+  f_toolbar(NULL),
   f_auto_track(NULL),
   f_close_sensitive (FALSE),
   f_status_text(NULL),
