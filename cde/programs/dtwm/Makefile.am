@@ -47,6 +47,7 @@ EXTRA_DIST = tests/check-property-readers.py tests/property-client.c \
              tests/check-dtwm-push-recall.py \
              tests/check-panel-recall-registry.py \
              tests/check-panel-recall-inference.py \
+             tests/check-dtwm-decor-font-clock.py \
              tests/check-color-sync-theme.py \
              wayland/protocols/wlr-layer-shell-unstable-v1.xml \
              wayland/protocols/wlr-output-power-management-unstable-v1.xml \
@@ -63,6 +64,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-hardening.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-panel-recall-registry.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-panel-recall-inference.py
+	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-decor-font-clock.py
 	python3 $(srcdir)/tests/check-dtappintegrate-curated.py
 	python3 $(srcdir)/tests/check-color-sync-theme.py --tool ./cde-color-sync
 if BUILD_DTWM_WAYLAND
@@ -250,6 +252,7 @@ wayland/xdg-toplevel-drag-v1-protocol.c: $(WAYLAND_PROTOCOLS_DATADIR)/staging/xd
 
 dtwm_wayland_SOURCES = wayland/dtwm_wayland.h \
                        wayland/cde_evdev_compat.h \
+                       wayland/cde_ui_font.h \
                        wayland/cde_bevel.c \
                        wayland/cde_workspace.c \
                        wayland/cde_icons.c \
@@ -270,6 +273,7 @@ dtwm_wayland_LDADD = $(WAYLAND_COMP_LIBS) -lxcb-randr -lxcb-xfixes -linput $(LIB
 
 dtwm_panel_SOURCES = wayland/WmFpWayland.c \
                      Button.c        Callback.c      Clock.c \
+                     ClockContrast.h \
                      DataBaseLoad.c  PanelS.c        Parse.c \
                      PopupMenu.c     Session.c       UI.c \
                      WmFP.c          WmParse.c

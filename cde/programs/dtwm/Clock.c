@@ -70,6 +70,7 @@ SOFTWARE.
 #include <Xm/GadgetP.h>
 #include <Xm/ManagerP.h>
 #include "ClockP.h"
+#include "ClockContrast.h"
 #include <Dt/Control.h>
 
 
@@ -381,20 +382,23 @@ ClockTick(
 	w->clock.segbuffptr = w->clock.segbuff;
 	w->clock.numseg = 0;
 
-/*	Calculate the hour hand, fill it in with its color.
+/*	Hour hand first (wide, short), then the minute hand on top of it
+*	(narrow, long) so the two read differently at a glance.  Both are
+*	filled polygons outlined in the same colour.
 */
-	DrawHand (w, w->clock.minute_hand_length, w->clock.hand_width,
-				((double) tm.tm_min)/60.0);
-	XDrawLines (dpy, win, G_ClockHandGC (w), w->clock.segbuff,
-			VERTICES_IN_HANDS, CoordModeOrigin);
-	XFillPolygon (dpy, win, G_ClockHandGC (w), w->clock.segbuff,
-			VERTICES_IN_HANDS, Convex, CoordModeOrigin);
-
-	w->clock.hour = w->clock.segbuffptr;
-
 	DrawHand (w, w->clock.hour_hand_length, w->clock.hand_width,
 			 ((((double)tm.tm_hour) + 
 				(((double)tm.tm_min)/60.0)) / 12.0));
+	XFillPolygon (dpy, win, G_ClockHandGC (w), w->clock.segbuff,
+			VERTICES_IN_HANDS, Convex, CoordModeOrigin);
+	XDrawLines (dpy, win, G_ClockHandGC (w), w->clock.segbuff,
+			VERTICES_IN_HANDS, CoordModeOrigin);
+
+	w->clock.hour = w->clock.segbuffptr;
+
+	DrawHand (w, w->clock.minute_hand_length,
+			(Dimension) DtClockMinuteHalfWidth (w->clock.hand_width),
+			((double) tm.tm_min)/60.0);
 	XFillPolygon (dpy, win, G_ClockHandGC (w), w->clock.hour,
 			VERTICES_IN_HANDS, Convex, CoordModeOrigin);
 	XDrawLines (dpy, win, G_ClockHandGC (w), w->clock.hour,
@@ -1009,6 +1013,86 @@ Draw(
 
 
 /*-------------------------------------------------------------
+**	ClockFacePixel
+**		Colour the hands are drawn on (and erased with).
+*/
+static Pixel
+ClockFacePixel (
+	DtClockGadget g )
+{
+	if (((G_PixmapForeground (g) == WhitePixelOfScreen (XtScreen (g))) &&
+	     (G_PixmapBackground (g) == BlackPixelOfScreen (XtScreen (g)))) ||
+	    ((G_PixmapForeground (g) == BlackPixelOfScreen (XtScreen (g))) &&
+	     (G_PixmapBackground (g) == WhitePixelOfScreen (XtScreen (g)))))
+		return G_PixmapForeground (g);
+	return G_ArmColor (g);
+}
+
+/*-------------------------------------------------------------
+**	ClockHandPixel
+**		Pick a hand colour that stays readable on the face.
+**		The configured pixmap foreground (traditionally the top
+**		shadow) is kept when it contrasts enough with the face;
+**		otherwise the palette foreground, bottom shadow, top
+**		shadow and finally black or white are used.
+*/
+static Pixel
+ClockHandPixel (
+	DtClockGadget g )
+{
+	XmManagerWidget	mw = (XmManagerWidget) XtParent (g);
+	Screen *	scr = XtScreen (g);
+	Pixel		classic;
+	Pixel		cand[6];
+	XColor		colors[7];
+	double		lum[6];
+	int		i, n = 0, pick;
+	Colormap	cmap;
+
+	/* Monochrome / inverted bitmap faces: the classic rule is exact. */
+	if (((G_PixmapForeground (g) == WhitePixelOfScreen (scr)) &&
+	     (G_PixmapBackground (g) == BlackPixelOfScreen (scr))) ||
+	    ((G_PixmapForeground (g) == BlackPixelOfScreen (scr)) &&
+	     (G_PixmapBackground (g) == WhitePixelOfScreen (scr))))
+		return G_PixmapBackground (g);
+
+	if (G_PixmapForeground (g) != G_ArmColor (g) &&
+	    G_PixmapForeground (g) != G_PixmapBackground (g))
+		classic = G_PixmapForeground (g);
+	else
+		classic = mw->manager.top_shadow_color;
+
+	if (DefaultDepthOfScreen (scr) == 1)
+		return classic;
+
+	cand[n++] = classic;
+	cand[n++] = G_Foreground (g);
+	cand[n++] = mw->manager.bottom_shadow_color;
+	cand[n++] = mw->manager.top_shadow_color;
+	cand[n++] = BlackPixelOfScreen (scr);
+	cand[n++] = WhitePixelOfScreen (scr);
+
+	colors[0].pixel = ClockFacePixel (g);
+	for (i = 0; i < n; i++)
+		colors[i + 1].pixel = cand[i];
+
+	cmap = mw->core.colormap;
+	if (cmap == None)
+		cmap = DefaultColormapOfScreen (scr);
+	XQueryColors (XtDisplay (g), cmap, colors, n + 1);
+
+	for (i = 0; i < n; i++)
+		lum[i] = DtClockLuminance (colors[i + 1].red, colors[i + 1].green,
+					   colors[i + 1].blue);
+	pick = DtClockPickHandColor (
+		DtClockLuminance (colors[0].red, colors[0].green, colors[0].blue),
+		lum, n, DT_CLOCK_MIN_HAND_CONTRAST);
+	return cand[pick];
+}
+
+
+
+/*-------------------------------------------------------------
 **	UpdateGCs
 **		Get normal and background graphics contexts.
 **		Use standard mask to maximize caching opportunities.
@@ -1046,16 +1130,7 @@ if (XmeRenderTableGetDefaultFont (G_FontList (g), &font)) {
   values.font = font->fid;
 }
 
-if (((G_PixmapForeground (g) == WhitePixelOfScreen (XtScreen (g))) &&
-     (G_PixmapBackground (g) == BlackPixelOfScreen (XtScreen (g)))) ||
-    ((G_PixmapForeground (g) == BlackPixelOfScreen (XtScreen (g))) &&
-     (G_PixmapBackground (g) == WhitePixelOfScreen (XtScreen (g)))))
-    values.foreground = G_PixmapBackground (g);
-else if (G_PixmapForeground (g) != G_ArmColor (g) &&
-         G_PixmapForeground (g) != G_PixmapBackground (g))
-    values.foreground = G_PixmapForeground (g);
-else
-    values.foreground = mw->manager.top_shadow_color;
+values.foreground = ClockHandPixel (g);
 values.fill_style = FillSolid;
 
 
@@ -1066,13 +1141,7 @@ G_ClockHandGC (g) = XtGetGC ((Widget) mw, value_mask, &values);
 
 value_mask |= GCBackground;
 
-if (((G_PixmapForeground (g) == WhitePixelOfScreen (XtScreen (g))) &&
-     (G_PixmapBackground (g) == BlackPixelOfScreen (XtScreen (g)))) ||
-    ((G_PixmapForeground (g) == BlackPixelOfScreen (XtScreen (g))) &&
-     (G_PixmapBackground (g) == WhitePixelOfScreen (XtScreen (g)))))
-    values.foreground = G_PixmapForeground (g);
-else
-    values.foreground = G_ArmColor (g);
+values.foreground = ClockFacePixel (g);
 values.background = G_PixmapBackground (g);
 
 G_ClockBackgroundGC (g) = XtGetGC ((Widget) mw, value_mask, &values);

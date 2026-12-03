@@ -98,6 +98,8 @@
 #include <cairo/cairo.h>
 #include <pango/pangocairo.h>
 
+#include "cde_ui_font.h"
+
 #define DTWM_BORDER_WIDTH 6
 #define DTWM_TITLE_HEIGHT 24
 #define DTWM_CORNER_HANDLE_LEN 24
@@ -849,6 +851,18 @@ void dtwm_cairo_buffer_finish(cairo_t *cr, cairo_surface_t *surf);
 void dtwm_draw_bevel(cairo_t *cr, double x, double y, double w, double h, double t, DtwmRgba tl_col, DtwmRgba br_col);
 void dtwm_draw_label(cairo_t *cr, const char *text, double x, double y, double w, double h, DtwmRgba fg, bool centered, bool bold);
 void dtwm_draw_label_dpi(cairo_t *cr, int dpi, const char *text, double x, double y, double w, double h, DtwmRgba fg, bool centered, bool bold);
+
+/* Desktop UI font for every compositor-drawn text (titles, menus, icon labels). */
+typedef enum {
+    DTWM_UI_FONT_LABEL = 0,      /* titles, menu items */
+    DTWM_UI_FONT_LABEL_BOLD = 1, /* menu headers, modern-profile titles */
+    DTWM_UI_FONT_ICON = 2,       /* icon and icon box labels */
+    DTWM_UI_FONT_ROLE_COUNT
+} DtwmUiFontRole;
+const DtwmUiFontSpec *dtwm_ui_font_current(void);
+/* Returns true when the font changed (callers then redraw); nullptr restores the default. */
+bool dtwm_ui_font_set(const DtwmUiFontSpec *spec);
+const PangoFontDescription *dtwm_ui_font_desc(DtwmUiFontRole role);
 void dtwm_palette_init_default(DtwmPalette *pal);
 DtwmAppearanceProfile dtwm_parse_appearance_profile(const char *name);
 void dtwm_palette_init_profile(DtwmPalette *pal, DtwmAppearanceProfile profile);

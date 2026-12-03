@@ -1,4 +1,13 @@
 2026-12-03
+- dtwm, dtwm-wayland, dtwm-panel: On Wayland, window titles, window and
+  workspace menus, the window list and icon labels use the desktop sans UI
+  font (Style Manager *systemFont, or Dtwm*fontList, Dtwm*client*fontList,
+  Dtwm*client*title*fontList) instead of a hard-coded serif; it matches CK
+  Core Motif's own font mapping, scales with the output DPI and follows font
+  changes live. The Front Panel analog clock draws its hands in a colour with
+  readable contrast against the face in every palette, with a narrower minute
+  hand (X11 dtwm and dtwm-panel). Tests:
+  `dtwm/tests/check-dtwm-decor-font-clock.py`.
 - libDtWidget, dtpad: The editor's horizontal scroll bar appears only while a
   line is wider than the edit area; empty and narrow documents no longer show
   an empty bar, and with Wrap To Fit there is none. The window keeps its size

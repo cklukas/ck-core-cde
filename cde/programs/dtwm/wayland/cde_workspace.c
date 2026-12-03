@@ -1925,8 +1925,28 @@ static bool parse_xrdb_bool(const char *val, bool fallback) {
     return fallback;
 }
 
+/* Follow the Style Manager font (*systemFont, or Dtwm*client*fontList and
+ * friends) for titles, menus and icon labels, live. */
+static void apply_ui_font_from_resources(DtwmServer *server, const char *raw_data, size_t len) {
+    DtwmUiFontSpec spec;
+    dtwm_ui_font_spec_from_resources(raw_data, len, &spec);
+    if (!dtwm_ui_font_set(&spec)) return;
+    fprintf(
+        stderr, "dtwm-wayland: UI font %s %.1fpx%s\n", spec.family, spec.px96, spec.bold ? " bold" : ""
+    );
+    DtwmView *v;
+    wl_list_for_each(v, &server->views, link) {
+        if (v->mapped) {
+            dtwm_view_update_frame(v);
+        }
+    }
+    dtwm_icons_invalidate_theme_icons(server);
+    dtwm_icons_relayout(server);
+}
+
 void dtwm_apply_resource_manager_string(DtwmServer *server, const char *raw_data, size_t len) {
     if (!server || !raw_data || len == 0) return;
+    apply_ui_font_from_resources(server, raw_data, len);
     char *txt = calloc(len + 1, 1);
     if (!txt) return;
     memcpy(txt, raw_data, len);

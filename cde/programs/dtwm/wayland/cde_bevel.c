@@ -411,28 +411,58 @@ const char *dtwm_view_title(const DtwmView *view) {
     return (title && title[0]) ? title : "Untitled";
 }
 
-static PangoFontDescription *get_cached_font_desc(const char *font_spec) {
-    static PangoFontDescription *desc_serif_10 = nullptr;
-    static PangoFontDescription *desc_serif_bold_10 = nullptr;
-    static PangoFontDescription *desc_sans_bold_95 = nullptr;
-    if (!strcmp(font_spec, "Serif 10")) {
-        if (!desc_serif_10) desc_serif_10 = pango_font_description_from_string("Serif 10");
-        return desc_serif_10;
+/* --- Desktop UI font (Style Manager *systemFont) for compositor-drawn text --- */
+
+static DtwmUiFontSpec g_ui_font_spec = {DTWM_UI_FONT_SANS, DTWM_UI_FONT_DEFAULT_PX96, false};
+static PangoFontDescription *g_ui_font_desc[DTWM_UI_FONT_ROLE_COUNT];
+
+const DtwmUiFontSpec *dtwm_ui_font_current(void) {
+    return &g_ui_font_spec;
+}
+
+bool dtwm_ui_font_set(const DtwmUiFontSpec *spec) {
+    DtwmUiFontSpec next;
+    if (spec) {
+        next = *spec;
+    } else {
+        dtwm_ui_font_spec_default(&next);
     }
-    if (!strcmp(font_spec, "Serif Bold 10")) {
-        if (!desc_serif_bold_10) desc_serif_bold_10 = pango_font_description_from_string("Serif Bold 10");
-        return desc_serif_bold_10;
+    if (dtwm_ui_font_spec_equal(&next, &g_ui_font_spec)) {
+        return false;
     }
-    if (!strcmp(font_spec, "Sans Bold 9.5")) {
-        if (!desc_sans_bold_95) desc_sans_bold_95 = pango_font_description_from_string("Sans Bold 9.5");
-        return desc_sans_bold_95;
+    g_ui_font_spec = next;
+    for (int i = 0; i < DTWM_UI_FONT_ROLE_COUNT; ++i) {
+        if (g_ui_font_desc[i]) {
+            pango_font_description_free(g_ui_font_desc[i]);
+            g_ui_font_desc[i] = nullptr;
+        }
     }
-    return nullptr;
+    return true;
+}
+
+/* Pango sizes are points at the layout resolution, which callers set to the
+ * output DPI: points = px96 * 72 / 96 yields px96 * dpi / 96 device pixels. */
+const PangoFontDescription *dtwm_ui_font_desc(DtwmUiFontRole role) {
+    if (role < 0 || role >= DTWM_UI_FONT_ROLE_COUNT) {
+        role = DTWM_UI_FONT_LABEL;
+    }
+    if (!g_ui_font_desc[role]) {
+        const DtwmUiFontSpec *s = &g_ui_font_spec;
+        double px = (role == DTWM_UI_FONT_ICON) ? dtwm_ui_font_icon_px96(s) : dtwm_ui_font_frame_px96(s);
+        bool bold = s->bold || role == DTWM_UI_FONT_LABEL_BOLD;
+        PangoFontDescription *d = pango_font_description_new();
+        pango_font_description_set_family(d, s->family[0] ? s->family : DTWM_UI_FONT_SANS);
+        pango_font_description_set_weight(d, bold ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL);
+        pango_font_description_set_style(d, PANGO_STYLE_NORMAL);
+        pango_font_description_set_size(d, (gint)lround(px * 72.0 / 96.0 * PANGO_SCALE));
+        g_ui_font_desc[role] = d;
+    }
+    return g_ui_font_desc[role];
 }
 
 static void draw_pango_label_with_font_dpi(
     cairo_t *cr,
-    const char *font_spec,
+    const PangoFontDescription *font_desc,
     int dpi,
     const char *text,
     double x,
@@ -450,9 +480,7 @@ static void draw_pango_label_with_font_dpi(
     }
     PangoLayout *layout = pango_cairo_create_layout(cr);
     pango_cairo_context_set_resolution(pango_layout_get_context(layout), (double)dpi);
-    PangoFontDescription *cached = get_cached_font_desc(font_spec);
-    PangoFontDescription *owned = cached ? nullptr : pango_font_description_from_string(font_spec);
-    pango_layout_set_font_description(layout, cached ? cached : owned);
+    pango_layout_set_font_description(layout, font_desc);
     pango_layout_set_text(layout, text ? text : "", -1);
     pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
     pango_layout_set_width(layout, (int)((w - pad * 1.35) * PANGO_SCALE));
@@ -468,10 +496,6 @@ static void draw_pango_label_with_font_dpi(
     set_rgba(cr, fg);
     cairo_move_to(cr, floor(tx), floor(ty));
     pango_cairo_show_layout(cr, layout);
-
-    if (owned) {
-        pango_font_description_free(owned);
-    }
     g_object_unref(layout);
 }
 
@@ -479,7 +503,8 @@ static void draw_pango_label_dpi(
     cairo_t *cr, int dpi, const char *text, double x, double y, double w, double h, DtwmRgba fg, bool centered, bool bold
 ) {
     draw_pango_label_with_font_dpi(
-        cr, bold ? "Serif Bold 10" : "Serif 10", dpi, text, x, y, w, h, fg, centered
+        cr, dtwm_ui_font_desc(bold ? DTWM_UI_FONT_LABEL_BOLD : DTWM_UI_FONT_LABEL),
+        dpi, text, x, y, w, h, fg, centered
     );
 }
 
@@ -681,8 +706,12 @@ static void render_frame_strip(
             } else {
                 draw_bevel(cr, title_x, ty, title_w, th, ib, cs->top_shadow, cs->bottom_shadow);
             }
-            const char *tfont =
-                (view->server->palette.profile == DTWM_PROFILE_CLASSIC) ? "Serif 10" : "Sans Bold 9.5";
+            /* Classic CDE titles use the plain system font; the modern
+             * profiles keep their bold title emphasis in the same family. */
+            const PangoFontDescription *tfont = dtwm_ui_font_desc(
+                (view->server->palette.profile == DTWM_PROFILE_CLASSIC) ? DTWM_UI_FONT_LABEL
+                                                                        : DTWM_UI_FONT_LABEL_BOLD
+            );
             const char *base_title = dtwm_view_title(view);
             char cap_title[384];
             const char *disp_title = base_title;

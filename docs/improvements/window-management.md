@@ -53,6 +53,31 @@ selection visible and supports pointer hover and pinning. It is enabled by the
   (default, with late symmetric near-icon crossfade), `Titlebar Shuttle`, and
   `Wireframe` on [Wayland (`dtwm-wayland`)](wayland.md).
 
+## Title and menu fonts
+
+On Wayland, `dtwm-wayland` draws window titles, the window and workspace
+menus, the window list and icon labels in the desktop UI font, the same
+sans-serif family and size class that CK Core Motif applications use for their
+menus and labels. The font follows the Style Manager **Font** choice
+(`*systemFont`) live. A more specific `Dtwm*fontList`, `Dtwm*client*fontList`
+or `Dtwm*client*title*fontList` resource takes precedence. Core XLFD names
+are mapped the way CK Core Motif maps them, with sizes `xs` 10, `s` 12, `m` 14,
+`l` 16, `xl` 18 and `xxl` 22 pixels at 96 DPI, scaled with the output DPI.
+Fontconfig names such as `DejaVu Sans-11:bold` are also accepted. Title bars
+and menu rows have a fixed height, so their text is capped at the `l` size.
+Icon labels use one size step smaller. The classic profile draws titles in the
+regular weight, and the modern profiles use bold.
+
+## Front Panel clock
+
+The analog Front Panel clock draws its hands in a colour chosen for contrast
+against the clock face. The configured hand colour (traditionally the top
+shadow) is kept when it reaches a 3:1 contrast ratio against the face. If it
+does not, the palette foreground, bottom shadow or top shadow is used, and
+black or white is the last resort. The hour hand is short and wide. The minute
+hand is long, narrower, and drawn on top. Both scale with the clock at HiDPI.
+This applies to X11 `dtwm` and to `dtwm-panel` on Wayland.
+
 Open-window desktop icons and the optional **Icon Box** (`Dtwm*useIconBox:
 True`) keep running applications in invariant mental-map order across minimize,
 restore, maximize, and focus changes on both X11 and Wayland. Desktop icons can

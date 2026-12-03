@@ -1736,14 +1736,13 @@ static void draw_cde_icon_title_box(
     DtwmRgba fg
 ) {
     if (!text || !text[0] || w <= 2.0 || h <= 2.0) return;
-    const char *fspec = (server->palette.profile == DTWM_PROFILE_CLASSIC) ? "Serif 9" : "Sans 9";
+    (void)server;
     PangoLayout *layout = pango_cairo_create_layout(cr);
     PangoContext *pctx = pango_layout_get_context(layout);
     if (pctx) {
         pango_cairo_context_set_resolution(pctx, (double)(dpi > 0 ? dpi : 96));
     }
-    PangoFontDescription *desc = pango_font_description_from_string(fspec);
-    pango_layout_set_font_description(layout, desc);
+    pango_layout_set_font_description(layout, dtwm_ui_font_desc(DTWM_UI_FONT_ICON));
     pango_layout_set_text(layout, text, -1);
 
     int tw = 0, th = 0;
@@ -1760,7 +1759,6 @@ static void draw_cde_icon_title_box(
     pango_cairo_show_layout(cr, layout);
     cairo_restore(cr);
 
-    pango_font_description_free(desc);
     g_object_unref(layout);
 }
 
