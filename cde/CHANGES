@@ -1,4 +1,19 @@
 2026-12-03
+- ttsession, libDtSvc, dtwm-wayland, dtsession: The native Wayland desktop no
+  longer leaks session processes. New `ttsession -W pid` ends a session, and
+  removes it from the portmapper, when its owner exits; dtwm-wayland and
+  dtsession start their `ttsession -p` with their own pid. Before, every
+  logout and every headless run left a ttsession behind, and after about a
+  hundred leaks new sessions could not register and got no ToolTalk.
+  dtwm-wayland waits up to 15 s for the ToolTalk session id (was 4 s), so a
+  slow start no longer makes the Front Panel start a second session, and reaps
+  a Front Panel that exits. dtsession reaps the ttsession it starts. The
+  libDtSvc action invoker detaches dtexec, so clients without a child reaper
+  (dtwm-panel, dtpad, dtmail, dtcm) no longer collect `[dtexec] <defunct>`
+  zombies. Deploy ttsession together with dtwm-wayland and dtsession. Tests:
+  ttsession `tests/check-owner-exit.py`,
+  `lib/DtSvc/tests/check-cmd-fork-detached.py`,
+  `dtwm/tests/check-dtwm-wayland-session-lifecycle.py`.
 - dtwm, dtwm-wayland, dtwm-panel: On Wayland, window titles, window and
   workspace menus, the window list and icon labels use the desktop sans UI
   font (Style Manager *systemFont, or Dtwm*fontList, Dtwm*client*fontList,

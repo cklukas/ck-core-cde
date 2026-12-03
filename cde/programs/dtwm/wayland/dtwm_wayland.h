@@ -580,6 +580,10 @@ struct DtwmServer {
     struct wlr_scene_buffer *icon_box_bg_buf;
     bool panel_user_moved;
     pid_t panel_pid;
+    /* pidfd of panel_pid in the event loop: reaps the Front Panel when it
+     * exits on its own, so it does not stay a zombie of the compositor. */
+    struct wl_event_source *panel_exit_source;
+    int panel_pidfd;
     DtwmView *panel_view;
     int panel_x, panel_y, panel_w, panel_h;
     int clock_slot_x, clock_slot_y, clock_slot_w, clock_slot_h;

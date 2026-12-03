@@ -53,7 +53,11 @@
 #include "util/tt_host.h"
 #include "util/tt_port.h"
 #include <errno.h>
+#include <signal.h>
 #include <sys/resource.h>
+#if defined(__linux__)
+#include <sys/syscall.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 #include <util/tt_gettext.h>
@@ -79,6 +83,9 @@ _Tt_s_mp() : _Tt_mp()
 	_min_timeout = -1;
 	_next_procid_key = 0;
 	xfd = -1;
+	owner_pid = 0;
+	owner_fd = -1;
+	owner_gone = 0;
 	exit_main_loop = 0;
 	max_active_messages = 2000;
 	fin = 0;
@@ -171,6 +178,58 @@ init()
 #endif	// OPT_UNIX_SOCKET_RPC
 
 	return(TT_OK);
+}
+
+//
+// Ties the session to its owner, the process that started it (ttsession -p
+// -W pid): when the owner exits the main loop ends and ttsession exits, so a
+// session that nothing can reach any longer does not stay behind.  A
+// process-tree session started with -p has no root process of its own to
+// watch, unlike one started with -c.  Where the system has pidfds the owner
+// is watched with one, which also cannot mistake a later process with the
+// same pid for the owner; otherwise the main loop checks owner_pid every
+// few seconds.  Returns 0 if the owner does not exist (any more).
+//
+int _Tt_s_mp::
+watch_owner(pid_t pid)
+{
+	owner_pid = pid;
+	owner_fd = -1;
+	owner_gone = 0;
+#if defined(__linux__) && defined(SYS_pidfd_open)
+	int fd = (int)syscall(SYS_pidfd_open, pid, 0);
+	if (fd >= 0) {
+		(void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+		owner_fd = fd;
+		_active_fds->push(new _Tt_int_rec(owner_fd));
+		_active_fds_procids->push(_Tt_string("W"));
+		return(1);
+	}
+	if (errno == ESRCH) {
+		owner_gone = 1;
+		return(0);
+	}
+#endif
+	if (!owner_alive()) {
+		owner_gone = 1;
+		return(0);
+	}
+	return(1);
+}
+
+//
+// Whether the owner of the session is still running (see watch_owner).
+//
+int _Tt_s_mp::
+owner_alive()
+{
+	if (owner_pid <= 0 || owner_gone) {
+		return(!owner_gone);
+	}
+	if (kill(owner_pid, 0) == 0 || errno == EPERM) {
+		return(1);
+	}
+	return(errno != ESRCH);
 }
 
 //
@@ -531,8 +590,20 @@ main_loop()
 	_Tt_s_procid_ptr		sp;
 
 	while (! exit_main_loop && (fin == fout)) {
+		// Without a pidfd for the owner of the session, look for
+		// it every few seconds (see watch_owner).
+		int timeout = _min_timeout;
+		int poll_owner = owner_pid > 0 && owner_fd < 0;
+		if (poll_owner && (timeout < 0 || timeout > 2)) {
+			timeout = 2;
+		}
+		if (poll_owner && !owner_alive()) {
+			owner_gone = 1;
+			exit_main_loop = 1;
+			break;
+		}
 		switch (initial_s_session->_rpc_server->run_until(&exit_main_loop,
-								  _min_timeout,
+								  timeout,
 								  _active_fds)) {
 		    case _TT_RPCSRV_ERR:
 		    case _TT_RPCSRV_OK:
@@ -564,7 +635,14 @@ main_loop()
 			fd_procid.reset(_active_fds_procids);
 			while (fds.next() && fd_procid.next()) {
 				if (fds->val < 0) {
-					if (*fd_procid == "X") {
+					if (*fd_procid == "W") {
+						// the owner of the
+						// session exited
+						fds->val *= -1;
+						owner_gone = 1;
+						exit_main_loop = 1;
+						break;
+					} else if (*fd_procid == "X") {
 						// X event came in
 						fds->val *= -1;
 						if (initial_session->desktop_event_callback()==-1) {

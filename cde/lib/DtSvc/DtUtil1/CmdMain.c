@@ -45,6 +45,7 @@
 #include <errno.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #ifdef _SUN_OS   /* to get the define for NOFILE */
 #include <sys/param.h>
 #endif /* _SUN_OS */
@@ -110,6 +111,8 @@ static void ExecuteQueuedRequest (
 			unsigned long requestNum);
 
 static void FreeRequest (Cmd_RequestQueue *pNode);
+
+static pid_t CmdForkDetached (void);
 			
 static void DtexecTerminator (
                         SPC_Channel_Ptr cmdChannel,
@@ -661,6 +664,59 @@ FreeRequest (Cmd_RequestQueue *pNode)
  *
  *****************************************************************************/
 
+/******************************************************************************
+ *
+ * CmdForkDetached - fork the process of a local command so that it is not
+ *   a child of the client.
+ *
+ *   The command (dtexec, which runs the action) reports back over ToolTalk,
+ *   never by its exit status, and nothing waits for it.  As a child of the
+ *   client it would stay a zombie from its end until the client exits,
+ *   unless the client happens to reap all children (classic dtwm did, with
+ *   SA_NOCLDWAIT; dtwm-panel, dtpad, dtmail and dtcm do not).  So the
+ *   command is forked from a short-lived intermediate process, which is
+ *   reaped here at once; the command is then inherited by init (or the
+ *   session's subreaper), which reaps it when it ends.
+ *
+ * RETURNS: like fork: 0 in the command process, a positive pid (of the
+ *   intermediate process, already gone) in the client, -1 with errno set if
+ *   either fork failed.
+ *
+ *****************************************************************************/
+
+static pid_t
+CmdForkDetached (void)
+{
+   pid_t intermediate, waited;
+   int status = 0;
+
+   intermediate = fork ();
+   if (intermediate < 0)
+      return (-1);
+
+   if (intermediate == 0)
+   {
+      pid_t command = fork ();
+
+      if (command == 0)
+	 return (0);
+      _exit ((command < 0) ? (errno == EAGAIN ? 2 : 1) : 0);
+   }
+
+   /* The client's own SIGCHLD handler may reap the intermediate first. */
+   do
+      waited = waitpid (intermediate, &status, 0);
+   while (waited < 0 && errno == EINTR);
+
+   if (waited == intermediate && WIFEXITED (status) &&
+       WEXITSTATUS (status) != 0)
+   {
+      errno = (WEXITSTATUS (status) == 2) ? EAGAIN : ENOMEM;
+      return (-1);
+   }
+   return (intermediate);
+}
+
 int
 _DtCmdCommandInvokerExecute (
 	char *errorMessage,		/* MODIFIED */
@@ -1021,7 +1077,7 @@ _DtCmdCommandInvokerExecute (
 
       /* Fork and then execvp the execution string */
       for (index1 = 0; (index1 < 10) && 
-	       ((commandPid = fork ()) < 0); index1++) 
+	       ((commandPid = CmdForkDetached ()) < 0); index1++) 
       {
 	 /* Out of resources ? */
 	 if (errno != EAGAIN) 

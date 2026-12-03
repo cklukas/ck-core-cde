@@ -47,6 +47,7 @@
 #include <sys/wait.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <stdlib.h>
 
 #define MAXARGS 256
 #define MAXPIDS 256
@@ -99,6 +100,11 @@ char			*option_auth_level = (char *)0;
 
 // Whether to maximize the fd limit.
 int			option_maximize_procids = 0;
+
+// -W: the process whose exit ends the session (0: none).  It is how the
+// starter of a -p session, which has no root process, keeps the session
+// from outliving it (see _Tt_s_mp::watch_owner).
+pid_t			option_owner_pid = 0;
 
 // the pid of the root process that gets forked in a process-tree
 // session, or of the child ttsession
@@ -217,7 +223,7 @@ int main(int argc, char **argv)
 
 	// needed by the getopt call
 	opterr = 0;
-	while ((c = getopt(argc, argv, "A:pa:htvcd:sSXEN")) != -1) {
+	while ((c = getopt(argc, argv, "A:pa:htvcd:sSXENW:")) != -1) {
 		switch (c) {
 		      case 'A':
 			// set maximum number of undelivered messages
@@ -312,6 +318,22 @@ int main(int argc, char **argv)
 		      case 'N':
 			option_maximize_procids = 1;
 			break;
+		      case 'W': {
+			// end the session when this process exits
+			char *end = 0;
+			long owner = strtol(optarg, &end, 10);
+			if (end == optarg || *end != '\0' || owner <= 0 ||
+			    (long)(pid_t)owner != owner) {
+				print_usage_and_exit();
+			}
+			if (kill((pid_t)owner, 0) != 0 && errno == ESRCH) {
+				_tt_syslog( errstr, LOG_ERR,
+					    "-W %ld: no such process", owner );
+				exit(1);
+			}
+			option_owner_pid = (pid_t)owner;
+			break;
+		      }
 		      case 'h':
 		      case '?':
 		      default:
@@ -456,6 +478,13 @@ int main(int argc, char **argv)
 			// contacting ttsession (they won't get
 			// replies back until we're done with
 			// initialization but that's ok).
+
+			// a session whose owner is gone already ends
+			// before anybody learns its id
+			if (option_owner_pid > 0 &&
+			    !_tt_s_mp->watch_owner(option_owner_pid)) {
+				exit(1);
+			}
 
 			if (print_sessid) {
 				// write our session id to a pipe that
@@ -650,6 +679,12 @@ int main(int argc, char **argv)
 		_tt_s_mp->main_loop();
 		if (_tt_s_mp->xfd == -2) {
 			// X server exited
+			break;
+		}
+		if (_tt_s_mp->owner_gone) {
+			// the owner of the session exited (-W)
+			_tt_syslog( errstr, LOG_ERR, "%s",
+				    "owner of the session exited; exiting" );
 			break;
 		}
 		//
@@ -877,7 +912,7 @@ print_usage_and_exit()
 {
 	_tt_syslog( errstr, LOG_ERR, "%s%s%s%s%s",
 		    catgets( _ttcatd, 3, 16,
-"\nUsage: ttsession [-a cookie|unix|des][-d display][-spStvhNX" ),
+"\nUsage: ttsession [-a cookie|unix|des][-d display][-W pid][-spStvhNX" ),
 #if defined(OPT_CLASSING_ENGINE)
 		    "E",
 #else
@@ -889,6 +924,7 @@ print_usage_and_exit()
 "		Subsequent options are passed to command.  Default: $SHELL\n"
 " -p		start a process tree session, and print its id\n"
 " -d display	start an X session on display\n"
+" -W pid		end the session when process pid exits\n"
 "\n"
 " -a cookie|unix|des	set server authentication level\n"
 " -s		silent. Don't print out any warnings\n"

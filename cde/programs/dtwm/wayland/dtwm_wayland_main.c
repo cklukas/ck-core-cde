@@ -11892,6 +11892,12 @@ static void ensure_wayland_ttsession_env(void) {
     int pfd[2] = {-1, -1};
     if (pipe(pfd) != 0) return;
 
+    /* The session belongs to this compositor: -W makes ttsession end when
+     * the compositor exits, however it exits, instead of staying behind as
+     * an orphan after every session or test run. */
+    char owner_arg[32];
+    snprintf(owner_arg, sizeof(owner_arg), "%ld", (long)getpid());
+
     pid_t pid = fork();
     if (pid == 0) {
         close(pfd[0]);
@@ -11915,7 +11921,7 @@ static void ensure_wayland_ttsession_env(void) {
             if (devnull > STDERR_FILENO) close(devnull);
         }
         unsetenv("DISPLAY");
-        execl(tt_bin, "ttsession", "-p", (char *)nullptr);
+        execl(tt_bin, "ttsession", "-p", "-W", owner_arg, (char *)nullptr);
         _exit(127);
     }
     close(pfd[1]);
@@ -11924,13 +11930,24 @@ static void ensure_wayland_ttsession_env(void) {
         return;
     }
 
+    /* ttsession prints the id once it serves, normally within milliseconds,
+     * but finding a free transient RPC program number can take seconds on a
+     * busy portmapper.  Give up on it only after a generous total deadline:
+     * a compositor without the id leaves every client (the Front Panel
+     * first) to start a ToolTalk session of its own. */
     char line[512] = {0};
     size_t used = 0;
     struct pollfd pf = {.fd = pfd[0], .events = POLLIN, .revents = 0};
-    while (used + 1 < sizeof(line) && poll(&pf, 1, 4000) > 0 &&
-           (pf.revents & (POLLIN | POLLHUP))) {
+    const uint32_t tt_deadline = dtwm_now_msec() + 15000u;
+    for (;;) {
+        int32_t left = (int32_t)(tt_deadline - dtwm_now_msec());
+        if (used + 1 >= sizeof(line) || left <= 0) break;
+        int pr = poll(&pf, 1, left);
+        if (pr < 0 && errno == EINTR) continue;
+        if (pr <= 0 || !(pf.revents & (POLLIN | POLLHUP))) break;
         char ch = '\0';
         ssize_t nr = read(pfd[0], &ch, 1);
+        if (nr < 0 && errno == EINTR) continue;
         if (nr <= 0 || ch == '\n' || ch == '\r') break;
         line[used++] = ch;
     }
@@ -14340,12 +14357,22 @@ int main(int argc, char **argv) {
     );
 
     if (startup_cmd) {
-        if (fork() == 0) {
-            sigset_t empty_mask;
-            sigemptyset(&empty_mask);
-            sigprocmask(SIG_SETMASK, &empty_mask, nullptr);
-            execl("/bin/sh", "/bin/sh", "-c", startup_cmd, (char *)nullptr);
-            _exit(127);
+        /* Detach the command like every other launch of the compositor, so
+         * it is never left a zombie of the compositor when it ends. */
+        pid_t spid = fork();
+        if (spid == 0) {
+            if (fork() == 0) {
+                sigset_t empty_mask;
+                sigemptyset(&empty_mask);
+                sigprocmask(SIG_SETMASK, &empty_mask, nullptr);
+                execl("/bin/sh", "/bin/sh", "-c", startup_cmd, (char *)nullptr);
+                _exit(127);
+            }
+            _exit(0);
+        }
+        if (spid > 0) {
+            while (waitpid(spid, nullptr, 0) < 0 && errno == EINTR) {
+            }
         }
     }
 

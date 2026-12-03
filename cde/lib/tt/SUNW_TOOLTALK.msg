@@ -82,11 +82,12 @@ $set 3
 13	"have re-read types"
 14	"error in types; keeping old types"
 15	"$OPENWINHOME not set"
-16	"\nUsage: ttsession [-a unix|des][-d display][-spStvhNX"
+16	"\nUsage: ttsession [-a unix|des][-d display][-W pid][-spStvhNX"
 17	"][-c command]\n -c [command]	start a process tree session, and run c\
 ommand in it.\n		Subsequent options are passed to command.  Default: $SH\
 ELL\n -p		start a process tree session, and print its id\n -d display	st\
-art an X session on display\n\n -a unix|des	set server authentication le\
+art an X session on display\n -W pid		end the session when process pid \
+exits\n\n -a unix|des	set server authentication le\
 vel\n -s		silent. Don't print out any warnings\n -S		don't fork into the\
  background\n -N		maximize the number of clients allowed\n -t		turn on m\
 essage tracing\n -X		use XDR databases for static types (default)\n"

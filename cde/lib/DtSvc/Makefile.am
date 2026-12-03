@@ -18,7 +18,8 @@ EXTRA_DIST = tests/check-dts-buffers.py tests/dts-buffers.c tests/check-dts-mm.p
              tests/check-dbreader-variables.py tests/check-dbreader-variables.c \
              tests/check-dtsmm-cache-bounds.py tests/check-dtsmm-cache-bounds.c \
              tests/check-action-tt-reptype.py tests/check-action-tt-reptype.c \
-             tests/check-msglog-trim.py tests/check-msglog-trim.c
+             tests/check-msglog-trim.py tests/check-msglog-trim.c \
+             tests/check-cmd-fork-detached.py tests/check-cmd-fork-detached.c
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-msglog-trim.py
@@ -39,6 +40,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-dbreader-variables.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtsmm-cache-bounds.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-action-tt-reptype.py
+	CC="$(CC)" python3 $(srcdir)/tests/check-cmd-fork-detached.py
 	DTSVC_COMPILE='$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(libDtSvc_la_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS)' \
 	DTSVC_LINK='$(LIBTOOL) --tag=CC --mode=link $(CCLD) $(AM_CFLAGS) $(CFLAGS) $(AM_LDFLAGS) $(LDFLAGS)' \
 	DTSVC_LIBS='libDtSvc.la $(libDtSvc_la_LIBADD) $(DTCLIENTLIBS) $(XTOOLLIB) $(LIBS)' \

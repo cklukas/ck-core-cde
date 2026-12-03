@@ -32,9 +32,11 @@ ttsession_SOURCES = mp_server.C
 # whole process: a process answers only those it asked ttdt_session_join() for.
 # The sender imprint test runs ttdt_sender_imprint_on() against a handler that
 # answers well or badly: the calling process is changed only as it is asked.
+# The owner test starts -p -W sessions: such a session ends with its owner.
 EXTRA_DIST = tests/check-notice.py tests/notice-test.c \
 	     tests/check-session-requests.py tests/session-requests-test.c \
-	     tests/check-sender-imprint.py tests/imprint-test.c
+	     tests/check-sender-imprint.py tests/imprint-test.c \
+	     tests/check-owner-exit.py
 
 tt_check_compile = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(CFLAGS)
 tt_check_link = $(LIBTOOL) --tag=CXX --mode=link $(CXXLD) $(AM_CXXFLAGS) $(CXXFLAGS) $(AM_LDFLAGS) $(LDFLAGS)
@@ -53,6 +55,7 @@ check-local: ttsession
 	TT_IMPRINT_LINK='$(tt_check_link)' \
 	TT_IMPRINT_LIBS='$(tt_check_libs)' \
 	python3 $(srcdir)/tests/check-sender-imprint.py $(srcdir) ./ttsession
+	python3 $(srcdir)/tests/check-owner-exit.py $(srcdir) ./ttsession
 
 AM_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)
 ttsession_CXXFLAGS += $(CK_HARDENING_PHASE2_FLAGS)

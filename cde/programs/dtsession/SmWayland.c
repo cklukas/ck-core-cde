@@ -334,6 +334,10 @@ static void ensure_ttsession_started(void) {
                 XFlush(dpy);
             } else if (wl_act && strcmp(wl_act, "1") == 0) {
                 int pfd[2] = {-1, -1};
+                /* The session ends with dtsession (-W): a process-tree
+                 * session has no root process that would end it. */
+                char owner_arg[32];
+                snprintf(owner_arg, sizeof(owner_arg), "%ld", (long)getpid());
                 if (pipe(pfd) == 0) {
                     pid_t pid = fork();
                     if (pid == 0) {
@@ -348,7 +352,7 @@ static void ensure_ttsession_started(void) {
                             if (dn > 2) close(dn);
                         }
                         unsetenv("DISPLAY");
-                        execl(tt_bin, "ttsession", "-p", (char *)nullptr);
+                        execl(tt_bin, "ttsession", "-p", "-W", owner_arg, (char *)nullptr);
                         _exit(127);
                     }
                     close(pfd[1]);
@@ -363,6 +367,12 @@ static void ensure_ttsession_started(void) {
                         }
                         line[len] = '\0';
                         close(pfd[0]);
+                        /* ttsession -p exits once it has printed the id; its
+                         * daemon child serves the session.  Reap it here so
+                         * it does not stay a zombie of dtsession (the SIGCHLD
+                         * handler may have reaped it already: ECHILD). */
+                        while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
+                        }
                         if (len > 0) {
                             setenv("TT_SESSION", line, 1);
                             setenv("_SUN_TT_SESSION", line, 1);

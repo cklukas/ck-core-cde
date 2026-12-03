@@ -92,6 +92,28 @@ the session: it stops the root process of a process-tree session, deletes the
 session, which takes it out of the portmapper, and exits (with status 1 when it
 was told to end, with the status of the root process otherwise).
 
+### A session that ends with its owner
+
+The native Wayland session starts its ToolTalk session with `ttsession -p`
+(`dtwm-wayland --no-xwayland`, and `dtsession` when it has to start one itself).
+A `-p` session has no root process, so nothing ended it: every logout and every
+headless test run left one `ttsession` behind for good. Each holds one of the
+roughly one hundred transient RPC program numbers that `ttsession` searches;
+once they are used up a new `ttsession` cannot register at all, and a new
+session gets no ToolTalk (no actions through ToolTalk, no Front Panel launches
+of ToolTalk services, no session-wide notices). Before that, a slow search could
+make the compositor give up waiting for the session id, after which the Front
+Panel started a session of its own.
+
+`ttsession -W pid` ends the session when process `pid` exits: the main loop
+watches a pidfd of the owner (or checks the owner every two seconds where the
+system has no pidfds), and ends the session like a session that is told to end,
+taking it out of the portmapper. An owner that does not exist is refused. The
+compositor passes its own pid, `dtsession` its pid; a session therefore ends
+with the compositor even when the compositor is killed. The compositor also
+waits up to 15 seconds (it waited 4) for the session id before it continues
+without one.
+
 ## Environment of started programs
 
 A context of a message whose name begins with `$` becomes an environment
@@ -791,7 +813,13 @@ starts when the portmapper is available.
 (when the portmapper is there to register it with), lets one client observe an
 operation and another send a notice with `TT_QUEUE`, and checks that the observer
 receives it once, as sent, and that a session that is told to end exits and is no
-longer registered with the portmapper.
+longer registered with the portmapper. `check-owner-exit.py` starts `-p -W`
+sessions in the background, as the desktop does: such a session serves while its
+owner runs, exits and leaves the portmapper when the owner exits, refuses an
+owner that does not exist, and a session without `-W` still outlives its
+starter. `programs/dtwm/tests/check-dtwm-wayland-session-lifecycle.py` boots the
+compositor headless and checks that it reaps a Front Panel that exits and that
+its ToolTalk session ends when the compositor is killed.
 
 The same check runs the session requests test. One process joins a session of its
 own asking for none of the requests of the process, for each of them alone and for

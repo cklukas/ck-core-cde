@@ -10,6 +10,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include "cde_evdev_compat.h"
 #include <math.h>
 #include <signal.h>
@@ -18,6 +19,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -628,6 +630,62 @@ static const char *profile_cli_name(DtwmAppearanceProfile prof) {
     }
 }
 
+static pid_t wait_front_panel(pid_t pid, int options) {
+    pid_t result;
+    do {
+        result = waitpid(pid, nullptr, options);
+    } while (result < 0 && errno == EINTR);
+    return result;
+}
+
+static void unwatch_front_panel(DtwmServer *server) {
+    if (!server->panel_exit_source) return;
+    wl_event_source_remove(server->panel_exit_source);
+    server->panel_exit_source = nullptr;
+    close(server->panel_pidfd);
+    server->panel_pidfd = -1;
+}
+
+/* The Front Panel exited on its own (it crashed, or was killed to be
+ * replaced): reap it, so that it does not stay a zombie of the compositor
+ * for the rest of the session, and forget it. */
+static int handle_front_panel_exit(int fd, uint32_t mask, void *data) {
+    DtwmServer *server = data;
+    (void)fd;
+    (void)mask;
+    pid_t pid = server->panel_pid;
+    if (pid > 0 && wait_front_panel(pid, WNOHANG) == 0) {
+        return 0;
+    }
+    unwatch_front_panel(server);
+    if (pid > 0) {
+        fprintf(stderr, "dtwm-wayland: Front Panel (pid %ld) exited\n", (long)pid);
+    }
+    server->panel_pid = 0;
+    return 0;
+}
+
+static void watch_front_panel(DtwmServer *server, pid_t pid) {
+    server->panel_exit_source = nullptr;
+    server->panel_pidfd = -1;
+#ifdef SYS_pidfd_open
+    int fd = (int)syscall(SYS_pidfd_open, pid, 0);
+    if (fd < 0) return;
+    (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+    struct wl_event_loop *loop = wl_display_get_event_loop(server->wl_display);
+    server->panel_exit_source = wl_event_loop_add_fd(
+        loop, fd, WL_EVENT_READABLE, handle_front_panel_exit, server
+    );
+    if (!server->panel_exit_source) {
+        close(fd);
+        return;
+    }
+    server->panel_pidfd = fd;
+#else
+    (void)pid;
+#endif
+}
+
 static void spawn_genuine_front_panel(DtwmServer *server) {
     if (!server || !server->show_front_panel || server->panel_pid > 0) return;
     if (!server->no_xwayland && (!server->xwayland || !server->xwayland->display_name)) return;
@@ -685,19 +743,13 @@ static void spawn_genuine_front_panel(DtwmServer *server) {
     }
     if (pid > 0) {
         server->panel_pid = pid;
+        watch_front_panel(server, pid);
     }
-}
-
-static pid_t wait_front_panel(pid_t pid, int options) {
-    pid_t result;
-    do {
-        result = waitpid(pid, nullptr, options);
-    } while (result < 0 && errno == EINTR);
-    return result;
 }
 
 static void stop_genuine_front_panel(DtwmServer *server) {
     pid_t pid = server->panel_pid;
+    unwatch_front_panel(server);
     if (pid <= 0) return;
     server->panel_pid = 0;
 

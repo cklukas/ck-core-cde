@@ -47,6 +47,7 @@ EXTRA_DIST = tests/check-property-readers.py tests/property-client.c \
              tests/check-dtwm-push-recall.py \
              tests/check-panel-recall-registry.py \
              tests/check-panel-recall-inference.py \
+             tests/check-dtwm-wayland-session-lifecycle.py \
              tests/check-dtwm-decor-font-clock.py \
              tests/check-color-sync-theme.py \
              wayland/protocols/wlr-layer-shell-unstable-v1.xml \
@@ -102,6 +103,7 @@ if BUILD_DTWM_WAYLAND
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-wayland-overview-tiling.py --compositor ./dtwm-wayland --dtwm ./dtwm
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-wayland-panel-dnd.py --compositor ./dtwm-wayland
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-wayland-exit-session.py --compositor ./dtwm-wayland
+	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-wayland-session-lifecycle.py --compositor ./dtwm-wayland
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-icon-order.py --compositor ./dtwm-wayland --dtwm ./dtwm
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-push-recall.py --compositor ./dtwm-wayland --dtwm ./dtwm
 endif

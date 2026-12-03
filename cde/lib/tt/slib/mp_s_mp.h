@@ -96,6 +96,15 @@ class _Tt_s_mp : public _Tt_mp {
 	int				unix_cred_chk_flag;
 	_Tt_start_env			start_env;
 	int				xfd;
+	// The owner of a process-tree session started with -p -W pid:
+	// the session ends when that process exits (see watch_owner).
+	// owner_fd is a pidfd where the system has them, -1 otherwise,
+	// in which case the main loop polls owner_pid.
+	int				watch_owner(pid_t pid);
+	int				owner_alive();
+	pid_t				owner_pid;
+	int				owner_fd;
+	int				owner_gone;
 #ifdef OPT_UNIX_SOCKET_RPC
 	int				unix_fd;
 #endif
