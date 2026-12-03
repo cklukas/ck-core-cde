@@ -64,6 +64,18 @@
   `make check`) maps the real dialog under Xvfb at scale 1 and at 144 DPI
   with a large Xft font, and checks the grid at the natural size, widened
   and narrowed again.
+- dtstyle: all Style Manager dialogs use the palette's dialog colour set
+  again, whichever dialog was opened first. Reading cursor and other
+  settings in the Mouse dialog replaced the display's resource database with
+  a copy of RESOURCE_MANAGER, which dropped the toolkit's dialog colours,
+  the Dtstyle app-defaults and `-xrm` options. Dialogs opened afterwards
+  (for example Backdrop and Beep) took the main-window colour, while
+  dialogs opened earlier (for example **Display & Monitors**) kept the
+  dialog colour, so open dialogs did not match. The Mouse dialog now reads
+  RESOURCE_MANAGER into a private database (`programs/dtstyle/Mouse.c`).
+  The new `programs/dtstyle/tests/check-display-resource-database.py` (run
+  by `make check`) checks that lookups leave the display database intact
+  and prefer the live RESOURCE_MANAGER value.
 - DtWidget Control: the alternate image (the lit Front Panel busy light
   `FpliteY`, and the changed state of monitor and mail controls such as the
   Notifications bell `FpnotifA`) and the push and drop animation frames are

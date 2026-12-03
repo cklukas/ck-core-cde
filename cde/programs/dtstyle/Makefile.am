@@ -8,7 +8,9 @@ EXTRA_DIST = tests/check-home-environment.py tests/check-home-environment.c \
              tests/check-color-minmax.py tests/check-color-minmax.c \
              tests/check-dtstyle-hardening.py tests/check-dtstyle-hardening.c \
              tests/check-window-animations.py tests/check-window-animations.c \
-             tests/check-beep-layout.py tests/check-beep-layout.c
+             tests/check-beep-layout.py tests/check-beep-layout.c \
+             tests/check-display-resource-database.py \
+             tests/check-display-resource-database.c
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-home-environment.py
@@ -20,6 +22,8 @@ check-local:
 	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
 	DTSTYLE_BUILDDIR="$(abs_builddir)" \
 	python3 $(srcdir)/tests/check-beep-layout.py
+	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS) $(X_LIBS)" \
+	python3 $(srcdir)/tests/check-display-resource-database.py
 
 dtstyle_CPPFLAGS = -DCDE_CONFIGURATION_TOP=\"$(CDE_CONFIGURATION_TOP)\"	\
 	-DCDE_INSTALLATION_TOP=\"$(CDE_INSTALLATION_TOP)\" -I../dthelp	\

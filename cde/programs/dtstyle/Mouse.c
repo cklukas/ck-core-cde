@@ -671,25 +671,36 @@ ScanThemeDir(const char *baseDir, char ***themes, Widget **items, int *count, in
     closedir(dir);
 }
 
-static void
-RefreshXrmDatabaseFromRoot(void)
+/*
+ * Return a private database parsed from the root window's current
+ * RESOURCE_MANAGER property, or nullptr.  The caller destroys it.
+ *
+ * Never install such a database on the display: the display database also
+ * carries the toolkit's colour-set resources (for example the dialog and
+ * menu colours ColorObj writes), the app-defaults and -xrm options.
+ * Replacing it made every dialog created afterwards fall back to the
+ * primary colour set, so Style Manager dialogs changed colour depending on
+ * whether the Mouse dialog had been opened first.
+ */
+static XrmDatabase
+GetRootResourceManagerDatabase(void)
 {
-    const char *rmString;
-    XrmDatabase newDb;
-    XrmDatabase oldDb;
+    Atom actualType = None;
+    int actualFormat = 0;
+    unsigned long nitems = 0, bytesAfter = 0;
+    unsigned char *prop = nullptr;
+    XrmDatabase db = nullptr;
 
-    rmString = XResourceManagerString(style.display);
-    if (!rmString || !rmString[0])
-	return;
-
-    newDb = XrmGetStringDatabase(rmString);
-    if (!newDb)
-	return;
-
-    oldDb = XrmGetDatabase(style.display);
-    XrmSetDatabase(style.display, newDb);
-    if (oldDb)
-	XrmDestroyDatabase(oldDb);
+    if (!style.display || style.root == None)
+	return nullptr;
+    if (XGetWindowProperty(style.display, style.root, XA_RESOURCE_MANAGER,
+			   0, 65536, False, XA_STRING, &actualType,
+			   &actualFormat, &nitems, &bytesAfter, &prop) == Success &&
+	prop && actualFormat == 8 && nitems > 0)
+	db = XrmGetStringDatabase((const char *)prop);
+    if (prop)
+	XFree(prop);
+    return db;
 }
 
 static int
@@ -948,7 +959,6 @@ PersistTouchpadResources(Boolean tap, Boolean nat, Boolean cf, Boolean dwt, Bool
 	     dext ? "True" : "False");
     _DtAddResString(style.display, res, flags);
     XSync(style.display, False);
-    RefreshXrmDatabaseFromRoot();
 }
 
 static void
@@ -1155,7 +1165,6 @@ PersistScrollWheelResources(Boolean nat, int speed, Boolean smooth)
 	     smooth ? "True" : "False");
     _DtAddResString(style.display, res, flags);
     XSync(style.display, False);
-    RefreshXrmDatabaseFromRoot();
 }
 
 static void
@@ -1744,8 +1753,20 @@ DupXrmResourceString(const char *resName, const char *resClass)
     XrmDatabase db;
     XrmValue value;
     char *type;
+    char *result = nullptr;
 
-    RefreshXrmDatabaseFromRoot();
+    /* Prefer the live root RESOURCE_MANAGER (it reflects settings saved
+     * since startup), then the display database, then the preferences. */
+    db = GetRootResourceManagerDatabase();
+    if (db)
+    {
+	if (XrmGetResource(db, resName, resClass, &type, &value) &&
+	    value.addr && value.size > 0)
+	    result = XtNewString((const char *)value.addr);
+	XrmDestroyDatabase(db);
+	if (result)
+	    return result;
+    }
 
     db = XrmGetDatabase(style.display);
     if (db && XrmGetResource(db, resName, resClass, &type, &value))
@@ -1803,7 +1824,6 @@ GetEffectiveCursorSize(void)
     int size = 0;
     char *res;
 
-    RefreshXrmDatabaseFromRoot();
 
     if (env && *env)
     {
@@ -1830,7 +1850,6 @@ GetEffectiveCursorTheme(void)
     const char *env = getenv("XCURSOR_THEME");
     char *res;
 
-    RefreshXrmDatabaseFromRoot();
 
     if (env && *env)
 	return XtNewString(env);
@@ -4200,13 +4219,11 @@ systemDefaultCB(
       {
 	  _DtAddResString(style.display, cursorRes, _DT_ATR_RESMGR|_DT_ATR_PREFS);
 	  XSync(style.display, False);
-	  RefreshXrmDatabaseFromRoot();
       }
       else
       {
 	  _DtAddResString(style.display, cursorRes, _DT_ATR_PREFS);
 	  XSync(style.display, False);
-	  RefreshXrmDatabaseFromRoot();
       }
 
       mouse.cursorChanged = True;
@@ -4376,7 +4393,6 @@ ButtonCB(
 			 _DtAddResString(style.display, cursorRes,
 					 _DT_ATR_RESMGR|_DT_ATR_PREFS);
 			 XSync(style.display, False);
-			 RefreshXrmDatabaseFromRoot();
 			 SetRootCursorNow();
 
 			 if (!DtstyleWaylandActive() &&
@@ -4391,7 +4407,6 @@ ButtonCB(
 			 InfoDialog(LATER_MSG, style.shell, False);
 			 _DtAddResString(style.display, cursorRes, _DT_ATR_PREFS);
 			 XSync(style.display, False);
-			 RefreshXrmDatabaseFromRoot();
 		     }
 
 		     mouse.origCursorSize = mouse.cursorSize;
