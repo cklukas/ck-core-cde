@@ -349,7 +349,7 @@ InitializeDesktopWindows(
 #else
       XtSetArg (args[n], XmNshadowThickness, 0);                      n++;
 #endif
-      XtSetArg (args[n], XmNfontList, user_font);                     n++;
+      XtSetArg (args[n], XmNfontList, icon_label_font);               n++;
       XtSetArg (args[n], XmNspacing, 3);                              n++;
       if( keybdFocusPolicy == XmEXPLICIT)
       {

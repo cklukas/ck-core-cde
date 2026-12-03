@@ -214,10 +214,14 @@ DATA_ATTRIBUTES OPEN_NON_WRITABLE_FOLDER
         COPY_TO_ACTION  FILESYSTEM_COPY
         LINK_TO_ACTION  FILESYSTEM_LINK
 }
+XCOMM A folder the user can open but not change looks like any other
+XCOMM folder; File Manager notes "(read-only folder)" in its status line.
+XCOMM The crossed-out Dtdirnw art read as "broken" on every system folder.
+XCOMM FOLDER_LOCK (no read or search permission) keeps its padlock.
 DATA_ATTRIBUTES NON_WRITABLE_FOLDER
 {
         ACTIONS         OpenInPlace,OpenNewView,Print
-        ICON            Dtdirnw
+        ICON            DtdirB
         MEDIA           FILE_NAME
         MOVE_TO_ACTION  FILESYSTEM_MOVE
         COPY_TO_ACTION  FILESYSTEM_COPY

@@ -109,6 +109,7 @@
 #include <stdint.h>
 #include <sys/stat.h>
 #include <ctype.h>
+#include <stdlib.h>
 
 #include <Xm/XmP.h>
 #include <Xm/Appearance.h>
@@ -176,6 +177,7 @@
 #include "Archive.h"
 #include "Devices.h"
 #include "BrowserErgonomics.h"
+#include "NavModel.h"
 #include "DtSvcInternal.h"
 
 #include <stdarg.h>
@@ -577,46 +579,49 @@ void ShelfRebuildAll(void);
 
 static char * FILEMGR = "FileMgr";
 
+static int
+ShelfMeasureLabel(const char *text, size_t len, void *ctx)
+{
+   XmFontList font_list = (XmFontList)ctx;
+   char *tmp = XtMalloc(len + 1);
+   XmString xm;
+   Dimension w = 0, h = 0;
+
+   memcpy(tmp, text, len);
+   tmp[len] = '\0';
+   xm = XmStringCreateLocalized(tmp);
+   XmStringExtent(font_list, xm, &w, &h);
+   XmStringFree(xm);
+   XtFree(tmp);
+   return (int)w;
+}
+
+/*
+ * Fit a place name into its slot.  Long names keep their beginning and
+ * their end ("cde-way...9a09ad77"), because mount and project names often
+ * differ only at the end; the full path is available as a tooltip.
+ */
 static char *
 ShelfFitLabel(
         const char *text,
         XmFontList font_list,
         int max_px )
 {
-   XmString xm = nullptr;
-   Dimension w = 0, h = 0;
-   char *fit = nullptr;
-   int len;
+   char *fit;
+   char *copy;
+   /* ASCII dots: an XLFD font set need not contain U+2026. */
+   const char *ellipsis = "...";
 
    if (text == nullptr)
       return nullptr;
 
-   fit = XtNewString(text);
-   xm = XmStringCreateLocalized(fit);
-   XmStringExtent(font_list, xm, &w, &h);
-   XmStringFree(xm);
-
-   if ((int)w <= max_px)
-      return fit;
-
-   XtFree(fit);
-   len = (int)strlen(text);
-   while (len > 0)
-   {
-      char *tmp = XtMalloc((size_t)len + 4); /* space for "..." */
-      memcpy(tmp, text, (size_t)(len));
-      tmp[len] = '\0';
-      strcat(tmp, "...");
-      xm = XmStringCreateLocalized(tmp);
-      XmStringExtent(font_list, xm, &w, &h);
-      XmStringFree(xm);
-      if ((int)w <= max_px)
-         return tmp;
-      XtFree(tmp);
-      len--;
-   }
-
-   return XtNewString("...");
+   fit = dtfile_middle_ellipsize(text, max_px, ellipsis,
+                                 ShelfMeasureLabel, (void *)font_list);
+   if (fit == nullptr)
+      return XtNewString(text);
+   copy = XtNewString(fit);
+   free(fit);
+   return copy;
 }
 
 /* Forward declarations for helpers that use these globals. */
@@ -886,6 +891,15 @@ ShelfUpdateSlotWidgetWithData(
    item_data->icon_name = icon_name_dup;
 
    label = XmStringCreateLocalized(fit_label ? fit_label : "");
+   {
+      /* Tooltip: the full place name and where it is. */
+      XmString tip = nullptr;
+      if (!DtfileDevicesIsSyntheticPath(path))
+         tip = XmStringCreateLocalized((String)path);
+      XtVaSetValues(item, XmNtoolTipString, tip, nullptr);
+      if (tip)
+         XmStringFree(tip);
+   }
    XtVaSetValues(item,
                  XmNstring, label,
                  XmNalignment, icon_alignment,
@@ -1392,7 +1406,10 @@ static DialogResource resources[] =
       XtOffset(FileMgrDataPtr, show_iconic_path),
       (XtPointer) True, _DtBooleanToString },
 
-   { "show_current_directory", XmRBoolean, sizeof(Boolean),
+   /* Renamed from "show_current_directory" when the text path line became
+    * an on-demand location field: sessions saved while the line was shown
+    * by default must not keep a second copy of the path on screen. */
+   { "show_location_line", XmRBoolean, sizeof(Boolean),
       XtOffset(FileMgrDataPtr, show_current_dir),
       (XtPointer) False, _DtBooleanToString },
 
@@ -1615,6 +1632,7 @@ Create(
    file_mgr_rec->shelf_slot_width = 140;
    file_mgr_rec->shelf_slot_height = 0;
    file_mgr_rec->shelf_icon_px = 0;
+   file_mgr_rec->nav_box = nullptr;
    ShelfRegisterView(file_mgr_rec);
 
    /* set up translations in main edit widget */
@@ -2153,6 +2171,7 @@ GetDefaultValues( void )
    /*  Allocate and initialize the default change dir dialog data.  */
 
    file_mgr_data = (FileMgrData *) XtMalloc (sizeof (FileMgrData));
+   file_mgr_data->location_transient = False;
 
    file_mgr_data->displayed = False;
    file_mgr_data->mapped = False;
@@ -2184,7 +2203,7 @@ GetDefaultValues( void )
    file_mgr_data->tree_show_level = 1;
    file_mgr_data->show_shelf = True;
    file_mgr_data->show_iconic_path = True;
-   file_mgr_data->show_current_dir = True;
+   file_mgr_data->show_current_dir = False;
    file_mgr_data->show_status_line = True;
    file_mgr_data->render_image_icons = True;
    file_mgr_data->center_icons = True;
@@ -2432,6 +2451,7 @@ GetResourceValues(
    /*  Allocate and get the resources for change dir dialog data.  */
 
    file_mgr_data = (FileMgrData *) XtMalloc (sizeof (FileMgrData));
+   file_mgr_data->location_transient = False;
 
    file_mgr_data->busy_status = not_busy;
    file_mgr_data->busy_detail = 0;
@@ -2464,7 +2484,7 @@ GetResourceValues(
    file_mgr_data->last_layout_total = 0;
    file_mgr_data->show_shelf = True;
    file_mgr_data->show_iconic_path = True;
-   file_mgr_data->show_current_dir = True;
+   file_mgr_data->show_current_dir = False;
    file_mgr_data->show_status_line = True;
    file_mgr_data->render_image_icons = True;
    file_mgr_data->scrollToThisFile = nullptr;
@@ -3232,8 +3252,14 @@ WriteResourceValues(
    }
    else
    {
+      /* A location field opened with Go > Location is not a layout
+       * choice: save the path line as hidden. */
+      Boolean saved_show_cd = file_mgr_data->show_current_dir;
+      if (file_mgr_data->location_transient)
+         file_mgr_data->show_current_dir = False;
       _DtDialogPutResources (fd, name_list, FILEMGR, values->data,
                              resources, fileMgrClass->resource_count);
+      file_mgr_data->show_current_dir = saved_show_cd;
    }
 
 
@@ -6297,7 +6323,7 @@ ShelfRebuild(
    Dimension slot_height = 0;
    int shelf_icon_px = 16;
    int shelf_icon_size = SMALL;
-   XmFontList font_list = user_font;
+   XmFontList font_list = icon_label_font;
    XmFontListEntry entry;
    XtPointer entry_font;
    XmFontType type;
@@ -6518,6 +6544,17 @@ ShelfRebuild(
       return;
 
    slot_width = (Dimension)(shelf_icon_px * 3);
+   {
+      /* Leave room for a typical place name (about 14 characters of the
+       * label font) so names like "lima-cidata" are not cut off. */
+      XmString probe = XmStringCreateLocalized((String)"cde-wayland-wp");
+      Dimension pw = 0, ph = 0;
+      if (font_list)
+         XmStringExtent(font_list, probe, &pw, &ph);
+      XmStringFree(probe);
+      if (pw + 16 > slot_width)
+         slot_width = (Dimension)(pw + 16);
+   }
    if (slot_width < 72)
       slot_width = 72;
    file_mgr_rec->shelf_slot_width = slot_width;
@@ -9132,6 +9169,7 @@ ShowChangeDirField (
       XtSetArg (args[0], XmNallowShellResize, True);
       XtSetValues(file_mgr_rec->shell, args, 1);
       file_mgr_data->fast_cd_enabled = False;
+      DtfileLocationFieldDone(file_mgr_data);
    }
    else
      ShowFastChangeDir(file_mgr_rec, file_mgr_data);

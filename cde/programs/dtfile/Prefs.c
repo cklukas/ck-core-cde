@@ -1534,7 +1534,7 @@ ResetCallback(
    preferences_data->positionEnabled = RANDOM_OFF;
    preferences_data->show_shelf = True;
    preferences_data->show_iconic_path = True;
-   preferences_data->show_current_dir = True;
+   preferences_data->show_current_dir = False;
    preferences_data->show_status_line = True;
    preferences_data->render_image_icons = True;
    preferences_data->center_icons = True;

@@ -967,7 +967,7 @@ SetValues(
          XtSetArg (args[n], XmNx, x);                                   n++;
          XtSetArg (args[n], XmNy, 5);                                   n++;
          XtSetArg (args[n], XmNshadowThickness, 2);                     n++;
-         XtSetArg (args[n], XmNfontList, user_font);                    n++;
+         XtSetArg (args[n], XmNfontList, icon_label_font);              n++;
          if(keybdFocusPolicy == XmEXPLICIT)
          {
             XtSetArg (args[n], XmNtraversalOn, True);                   n++;

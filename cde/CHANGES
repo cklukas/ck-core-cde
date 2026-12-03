@@ -1,4 +1,18 @@
 2026-12-03
+- dtfile: A new Go menu has Back (Alt+Left), Forward (Alt+Right), Up (Alt+Up
+  or BackSpace), Home (Alt+Home) and Location... (Ctrl+L), and Back, Forward
+  and Up buttons sit next to the iconic path; Go Home, Go Up and Go To moved
+  there from the File menu. The folder path is shown once: the text path line
+  opens only as an editable location field (the setting that shows it
+  permanently is saved as show_location_line). "..(go up)" no longer appears
+  as a file (`Dtfile*showGoUp: True` restores it). The status line no longer
+  counts "." and ".." and notes "(read-only folder)". Read-only folders use
+  the normal folder icon instead of the crossed-out one; folders you cannot
+  open keep the padlock. The shelf no longer offers system mounts such as
+  /boot, /boot/efi or a cloud-init seed volume, shortens long place names in
+  the middle and shows the full path as a tooltip. Icon labels use the
+  desktop's proportional font; the By Attributes list stays monospaced so its
+  columns line up. Tests: `dtfile/tests/check-nav-model.py`.
 - dtcm: Calendar windows no longer show user@host or transport jargon. The
   main window is titled "Calendar" ("Calendar - bob" while browsing someone
   else's calendar), and Editor, Options and print headers use the same

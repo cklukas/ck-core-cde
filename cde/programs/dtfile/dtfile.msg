@@ -145,6 +145,13 @@ $ Message 2-9 are obsolete
 11 %d Item(s)...
 12 %d Item(s) %d Hidden
 
+$ Messages 13-16 build the folder Status Line; "." and ".." are not counted.
+$ Message 15 is appended when hidden objects exist, 16 for read-only folders.
+13 %d Item
+14 %d Items
+15 %d Hidden
+16 (read-only folder)
+
 
 
 $set 4
@@ -1054,6 +1061,17 @@ $ Messages 204-208 describe the optional folder synchronization action
 206 Folder Synchronization
 207 Cannot access the current folder on this host.
 208 Cannot start folder synchronization.
+$ Messages 210-219 are the Go menu: title, Back, Forward, Up, Home, Location
+210 Go
+211 G
+212 Back
+213 B
+214 Forward
+215 F
+216 Up
+217 Home
+218 Location...
+219 L
 $ Messages 42-47 are obsolete
 42 Up
 46 New

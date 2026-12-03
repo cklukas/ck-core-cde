@@ -276,6 +276,7 @@ typedef struct
    Boolean       render_image_icons;
    Boolean       center_icons;
    Boolean       fast_cd_enabled;
+   Boolean       location_transient;  /* path line shown only for Go > Location */
    Boolean       show_hid_enabled;
 
    char *special_msg;
@@ -356,6 +357,7 @@ typedef struct
    Widget status_line;
    Widget work_area_form;
    Widget tab_bar_form;
+   Widget nav_box;                     /* Back / Forward / Up buttons */
    Widget search_bar_form;
    Widget search_results_form;
    Widget scroll_window;

@@ -250,6 +250,9 @@ typedef struct
    int instanceIconWidth;
    int instanceIconHeight;
    XmFontList user_font;
+   XmFontList icon_label_font;
+   XmFontList system_font;
+   Boolean show_go_up;
    Dimension tool_width;
    Dimension tool_height;
    Dimension dir_width;
@@ -571,6 +574,14 @@ Boolean TrashView = False;
 
 XmFontList user_font;
 
+/*  font for icon labels: the desktop's proportional interface font.
+ *  user_font (normally monospaced) remains in use for the attribute list
+ *  view, whose columns are aligned with spaces. */
+XmFontList icon_label_font;
+
+/*  show the ".." entry in folder views (resource showGoUp)  */
+Boolean showGoUp;
+
 
 /* Global localizable strings */
 
@@ -792,6 +803,24 @@ static XtResource resources[] =
    {
      "userFont", "XmCFontList", XmRFontList, sizeof (XmFontList),
      XtOffset (ApplicationArgsPtr, user_font), XmRString, (XtPointer) "Fixed",
+   },
+
+   {
+     "iconLabelFont", "IconLabelFont", XmRFontList, sizeof (XmFontList),
+     XtOffset (ApplicationArgsPtr, icon_label_font), XmRImmediate,
+     (XtPointer) nullptr,
+   },
+
+   {
+     "systemFont", "SystemFont", XmRFontList, sizeof (XmFontList),
+     XtOffset (ApplicationArgsPtr, system_font), XmRImmediate,
+     (XtPointer) nullptr,
+   },
+
+   {
+     "showGoUp", "ShowGoUp", XmRBoolean, sizeof (Boolean),
+     XtOffset (ApplicationArgsPtr, show_go_up), XmRImmediate,
+     (XtPointer) False,
    },
 
    {
@@ -1489,6 +1518,17 @@ _DtPerfChkpntMsgSend("Begin XtInitialize");
    extraLargeIconWidth = application_args.extraLargeIconWidth;
    extraLargeIconHeight = application_args.extraLargeIconHeight;
    user_font = application_args.user_font;
+   showGoUp = application_args.show_go_up;
+   /* Icon labels follow the desktop font used by labels and menus:
+    * Dtfile*iconLabelFont, else *systemFont, else the label render table
+    * the toolkit resolves for this application (*labelFontList). */
+   icon_label_font = application_args.icon_label_font;
+   if (icon_label_font == nullptr)
+      icon_label_font = application_args.system_font;
+   if (icon_label_font == nullptr)
+      icon_label_font = XmeGetDefaultRenderTable(toplevel, XmLABEL_FONTLIST);
+   if (icon_label_font == nullptr)
+      icon_label_font = user_font;
    dragThreshold = application_args.dragThreshold;
    rereadTime = application_args.rereadTime;
    checkBrokenLink = application_args.checkBrokenLink;

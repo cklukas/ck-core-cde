@@ -1413,7 +1413,7 @@ fill_data:
              else
                fullPathName = full_file_name;
 
-             if( access( fullPathName, R_OK ) != 0 )
+             if( access( fullPathName, R_OK | X_OK ) != 0 )
              {
                XtFree( file_data->logical_type );
                file_data->logical_type = XtNewString( LT_FOLDER_LOCK );
@@ -1755,7 +1755,7 @@ ReadFileData2(
              else
                fullPathName = link_buf;
 
-             if( access( fullPathName, R_OK ) != 0 )
+             if( access( fullPathName, R_OK | X_OK ) != 0 )
              {
                free( ptr ); /* Don't use XtFree. This pointer is being kept by tooltalk */
                strcpy( logical_type_buf, LT_FOLDER_LOCK );
@@ -1983,7 +1983,7 @@ ReadDirectoryProcess(
           if( S_ISDIR( stat_buf.st_mode ) &&
 	    (strcmp (path_logical_types[path_count], LT_DIRECTORY) == 0))
           {
-            if( access( full_directory_name, R_OK ) != 0 )
+            if( access( full_directory_name, R_OK | X_OK ) != 0 )
             {
               XtFree( path_logical_types[path_count] );
               path_logical_types[path_count] = XtNewString( LT_FOLDER_LOCK );
@@ -2343,7 +2343,7 @@ UpdateAllProcess(
           if( S_ISDIR( stat_buf.st_mode ) &&
 	    (strcmp (path_logical_types[path_count], LT_DIRECTORY) == 0))
           {
-            if( access( full_directory_name, R_OK ) != 0 )
+            if( access( full_directory_name, R_OK | X_OK ) != 0 )
             {
               XtFree( path_logical_types[path_count] );
               path_logical_types[path_count] = XtNewString( LT_FOLDER_LOCK );

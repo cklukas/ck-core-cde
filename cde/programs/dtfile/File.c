@@ -1001,6 +1001,20 @@ FilterFiles(
          continue;
       }
 
+      /* ".." is navigation, not an object in the folder: Go > Up, the Up
+       * button, Alt+Up and BackSpace replace it.  Dtfile*showGoUp: True
+       * restores the classic "..(go up)" icon.  Views without the iconic
+       * path and its Up button (Application Manager, a hidden path) keep
+       * it as their visible way up. */
+      if (!showGoUp && !file_mgr_data->toolbox &&
+          file_mgr_data->show_iconic_path &&
+          strcmp(file_view_data[i]->file_data->file_name, "..") == 0)
+      {
+         filterCount++;
+         file_view_data[i]->filtered = True;
+         continue;
+      }
+
       /* filter out any files that have their attributes "invisible"   */
       /* field set to false                                            */
       if((_DtCheckForDataTypeProperty(
@@ -3915,6 +3929,7 @@ UnpostTextPath (
   XtSetValues(file_mgr_rec->shell, args, 1);
 
   file_mgr_data->fast_cd_enabled = False;
+  DtfileLocationFieldDone(file_mgr_data);
 }
 
 
@@ -6039,6 +6054,7 @@ UpdateOneFileIcon(
    int n_color_args;
    int argi_imageName;
    int n;
+   XmFontList label_font;
 
    XmManagerWidget file_window = (XmManagerWidget) file_mgr_rec->file_window;
    DirectorySet *directory_set = (DirectorySet *)file_view_data->directory_set;
@@ -6242,10 +6258,24 @@ UpdateOneFileIcon(
       XtSetArg (args[n], XmNpixmapPosition, XmPIXMAP_TOP);
       n++;
       XtSetArg (args[n], XmNstringPosition, XmSTRING_BOTTOM);
+      n++;
    }
    else
    {
       XtSetArg (args[n], XmNpixmapPosition, XmPIXMAP_LEFT);            n++;
+   }
+
+   /*
+    * Icon labels use the desktop's proportional label font; the attribute
+    * list view keeps the monospaced user font because its columns are
+    * padded with spaces (see GetLongName).  Set it on every (re)use so a
+    * gadget recycled across a view change gets the right font.
+    */
+   label_font = (file_mgr_data->view == BY_ATTRIBUTES) ? user_font
+                                                       : icon_label_font;
+   if (label_font)
+   {
+      XtSetArg (args[n], XmNfontList, label_font);                     n++;
    }
 
    /* See if we can re-use the same or some other icon gadget */
@@ -6296,10 +6326,6 @@ UpdateOneFileIcon(
          XtSetArg (args[n], XmNshadowThickness,
                    icon_profile == XmAPPEARANCE_CLASSIC ? 2 : 1); n++;
          XtSetArg (args[n], XmNdropSiteOperations, XmDROP_NOOP); n++;
-         if (icon_profile == XmAPPEARANCE_CLASSIC)
-         {
-            XtSetArg (args[n], XmNfontList, user_font); n++;
-         }
       }
       if( keybdFocusPolicy == XmEXPLICIT)
       {
@@ -6350,6 +6376,10 @@ UpdateOneFileIcon(
          XtSetArg(args[i], XmNdropSiteOperations, XmDROP_NOOP);             i++;
          XtSetArg(args[i], XmNmaxPixmapWidth, layout_data->pixmap_width);   i++;
          XtSetArg(args[i], XmNmaxPixmapHeight, layout_data->pixmap_height); i++;
+         if (label_font)
+         {
+            XtSetArg(args[i], XmNfontList, label_font);                     i++;
+         }
          XtSetValues (icon_widget, args, i);
       }
       XtAddCallback(icon_widget, XmNhelpCallback,

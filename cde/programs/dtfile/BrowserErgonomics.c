@@ -19,6 +19,7 @@
 #include "XdgTrashSync.h"
 #include "BrowserErgonomics.h"
 #include "ClipboardUndo.h"
+#include "NavModel.h"
 
 #include <Dt/Action.h>
 #include <Dt/Dts.h>
@@ -55,7 +56,6 @@
 #include <unistd.h>
 
 #define DTFILE_MAX_TABS 16
-#define DTFILE_TAB_HIST_CAP 64
 #define DTFILE_MAX_ERG_WINDOWS 32
 #define DTFILE_SEARCH_POLL_MS 75
 
@@ -69,10 +69,7 @@
 typedef struct {
     char *host;
     char *dir;
-    char *hist_hosts[DTFILE_TAB_HIST_CAP];
-    char *hist_dirs[DTFILE_TAB_HIST_CAP];
-    int hist_len;
-    int hist_idx;
+    DtfileNavHistory hist;
 } DtfileTabState;
 
 typedef struct {
@@ -99,6 +96,9 @@ typedef struct DtfileWindowErg {
     Widget tab_sep;
     Widget back_btn;
     Widget fwd_btn;
+    Widget nav_back_btn;
+    Widget nav_fwd_btn;
+    Widget nav_up_btn;
     Widget new_tab_btn;
     Widget tab_strip_rc;
     Widget tab_select_btns[DTFILE_MAX_TABS];
@@ -250,12 +250,9 @@ free_tab_state(DtfileTabState *t)
         return;
     XtFree(t->host);
     XtFree(t->dir);
-    for (int i = 0; i < t->hist_len; ++i)
-    {
-        XtFree(t->hist_hosts[i]);
-        XtFree(t->hist_dirs[i]);
-    }
+    dtfile_nav_history_free(&t->hist);
     memset(t, 0, sizeof(*t));
+    t->hist.idx = -1;
 }
 
 static void
@@ -266,10 +263,8 @@ init_tab_state(DtfileTabState *t, const char *host, const char *dir)
     const char *d = (dir && *dir) ? dir : "/";
     t->host = XtNewString((char *)h);
     t->dir = XtNewString((char *)d);
-    t->hist_hosts[0] = XtNewString((char *)h);
-    t->hist_dirs[0] = XtNewString((char *)d);
-    t->hist_len = 1;
-    t->hist_idx = 0;
+    dtfile_nav_history_init(&t->hist);
+    dtfile_nav_history_visit(&t->hist, h, d);
 }
 
 static void
@@ -283,39 +278,7 @@ push_tab_history(DtfileTabState *t, const char *host, const char *dir)
     XtFree(t->dir);
     t->host = XtNewString((char *)h);
     t->dir = XtNewString((char *)dir);
-
-    if (t->hist_len > 0 && t->hist_idx >= 0 && t->hist_idx < t->hist_len)
-    {
-        if (strcmp(t->hist_dirs[t->hist_idx], dir) == 0 &&
-            strcmp(t->hist_hosts[t->hist_idx], h) == 0)
-        {
-            return;
-        }
-    }
-
-    /* Truncate forward history when branching */
-    for (int i = t->hist_idx + 1; i < t->hist_len; ++i)
-    {
-        XtFree(t->hist_hosts[i]);
-        XtFree(t->hist_dirs[i]);
-        t->hist_hosts[i] = nullptr;
-        t->hist_dirs[i] = nullptr;
-    }
-    t->hist_len = t->hist_idx + 1;
-
-    if (t->hist_len >= DTFILE_TAB_HIST_CAP)
-    {
-        XtFree(t->hist_hosts[0]);
-        XtFree(t->hist_dirs[0]);
-        memmove(&t->hist_hosts[0], &t->hist_hosts[1], (DTFILE_TAB_HIST_CAP - 1) * sizeof(char *));
-        memmove(&t->hist_dirs[0], &t->hist_dirs[1], (DTFILE_TAB_HIST_CAP - 1) * sizeof(char *));
-        t->hist_len = DTFILE_TAB_HIST_CAP - 1;
-    }
-
-    t->hist_hosts[t->hist_len] = XtNewString((char *)h);
-    t->hist_dirs[t->hist_len] = XtNewString((char *)dir);
-    t->hist_idx = t->hist_len;
-    t->hist_len++;
+    dtfile_nav_history_visit(&t->hist, h, dir);
 }
 
 static void
@@ -341,8 +304,31 @@ format_tab_title(const char *dir, Boolean is_active, char *out, size_t cap)
 }
 
 static void
+refresh_nav_buttons(DtfileWindowErg *erg)
+{
+    if (!erg || erg->is_trash_view || erg->tab_count <= 0)
+        return;
+    DtfileTabState *active = &erg->tabs[erg->active_tab];
+    if (erg->nav_back_btn)
+        XtSetSensitive(erg->nav_back_btn, dtfile_nav_history_can_step(&active->hist, -1));
+    if (erg->nav_fwd_btn)
+        XtSetSensitive(erg->nav_fwd_btn, dtfile_nav_history_can_step(&active->hist, +1));
+    if (erg->nav_up_btn)
+    {
+        FileMgrData *fmd = erg->fmd;
+        char parent[PATH_MAX];
+        Boolean can_up = fmd && fmd->current_directory &&
+                         dtfile_nav_parent(fmd->current_directory, parent, sizeof(parent)) &&
+                         !(fmd->restricted_directory &&
+                           strcmp(fmd->current_directory, fmd->restricted_directory) == 0);
+        XtSetSensitive(erg->nav_up_btn, can_up);
+    }
+}
+
+static void
 refresh_tab_bar_widgets(DtfileWindowErg *erg)
 {
+    refresh_nav_buttons(erg);
     if (!erg || !erg->rec || erg->is_trash_view || !erg->rec->tab_bar_form)
         return;
 
@@ -350,8 +336,8 @@ refresh_tab_bar_widgets(DtfileWindowErg *erg)
         return;
 
     DtfileTabState *active = &erg->tabs[erg->active_tab];
-    XtSetSensitive(erg->back_btn, active->hist_idx > 0);
-    XtSetSensitive(erg->fwd_btn, active->hist_idx + 1 < active->hist_len);
+    XtSetSensitive(erg->back_btn, dtfile_nav_history_can_step(&active->hist, -1));
+    XtSetSensitive(erg->fwd_btn, dtfile_nav_history_can_step(&active->hist, +1));
     XtSetSensitive(erg->new_tab_btn, erg->tab_count < DTFILE_MAX_TABS);
 
     for (int i = 0; i < DTFILE_MAX_TABS; ++i)
@@ -388,6 +374,66 @@ DtfileErgonomicsSyncHeaderLayout(FileMgrRec *rec, FileMgrData *fmd)
     DtfileWindowErg *erg = find_erg_by_rec(rec);
     if (!erg || erg->is_trash_view || !rec || !rec->header_frame)
         return;
+
+    if (rec->nav_box)
+    {
+        Boolean path_shown = fmd && fmd->show_iconic_path && rec->iconic_path_da &&
+                             XtIsManaged(rec->iconic_path_da);
+        if (path_shown)
+        {
+            unsigned char left_att = XmATTACH_NONE;
+            unsigned char top_att = XmATTACH_FORM;
+            Widget left_w = nullptr;
+            Widget top_w = nullptr;
+            int top_off = 0;
+            /* Share the iconic path's top attachment (not the path itself,
+             * which is attached to us horizontally). */
+            XtVaGetValues(rec->iconic_path_da, XmNleftAttachment, &left_att,
+                          XmNleftWidget, &left_w,
+                          XmNtopAttachment, &top_att,
+                          XmNtopWidget, &top_w,
+                          XmNtopOffset, &top_off, nullptr);
+            if (top_att == XmATTACH_WIDGET && top_w)
+                XtVaSetValues(rec->nav_box,
+                              XmNtopAttachment, XmATTACH_WIDGET,
+                              XmNtopWidget, top_w,
+                              XmNtopOffset, top_off,
+                              XmNleftAttachment, XmATTACH_FORM,
+                              nullptr);
+            else
+                XtVaSetValues(rec->nav_box,
+                              XmNtopAttachment, XmATTACH_FORM,
+                              XmNtopOffset, top_off,
+                              XmNleftAttachment, XmATTACH_FORM,
+                              nullptr);
+            if (!XtIsManaged(rec->nav_box))
+            {
+                /* The buttons were managed while the box was not, so its
+                 * recorded size is still the empty default: ask it for its
+                 * preferred size before the Form lays it out. */
+                XtWidgetGeometry pref;
+                memset(&pref, 0, sizeof(pref));
+                XtQueryGeometry(rec->nav_box, nullptr, &pref);
+                if ((pref.request_mode & CWWidth) && (pref.request_mode & CWHeight) &&
+                    pref.width > 0 && pref.height > 0)
+                    XtVaSetValues(rec->nav_box, XmNwidth, pref.width,
+                                  XmNheight, pref.height, nullptr);
+                XtManageChild(rec->nav_box);
+            }
+            if (left_att != XmATTACH_WIDGET || left_w != rec->nav_box)
+                XtVaSetValues(rec->iconic_path_da,
+                              XmNleftAttachment, XmATTACH_WIDGET,
+                              XmNleftWidget, rec->nav_box,
+                              nullptr);
+        }
+        else if (XtIsManaged(rec->nav_box))
+        {
+            XtUnmanageChild(rec->nav_box);
+        }
+        if (fmd)
+            erg->fmd = fmd;
+        refresh_nav_buttons(erg);
+    }
 
     Widget anchor = nullptr;
     if (fmd)
@@ -517,8 +563,8 @@ DtfileErgonomicsPublishState(FileMgrData *fmd)
     int can_fwd = 0;
     if (erg && active_tab >= 0 && active_tab < erg->tab_count)
     {
-        can_back = (erg->tabs[active_tab].hist_idx > 0) ? 1 : 0;
-        can_fwd = (erg->tabs[active_tab].hist_idx + 1 < erg->tabs[active_tab].hist_len) ? 1 : 0;
+        can_back = dtfile_nav_history_can_step(&erg->tabs[active_tab].hist, -1);
+        can_fwd = dtfile_nav_history_can_step(&erg->tabs[active_tab].hist, +1);
     }
 
     Boolean clip_cut = False;
@@ -848,12 +894,11 @@ DtfileHistoryStep(FileMgrData *fmd, int delta)
         return False;
 
     DtfileTabState *t = &erg->tabs[erg->active_tab];
-    int target = t->hist_idx + delta;
-    if (target < 0 || target >= t->hist_len)
+    int target = dtfile_nav_history_step(&t->hist, delta);
+    if (target < 0)
         return False;
 
-    t->hist_idx = target;
-    navigate_fmd_to(erg, t->hist_hosts[target], t->hist_dirs[target], True);
+    navigate_fmd_to(erg, t->hist.hosts[target], t->hist.dirs[target], True);
     return True;
 }
 
@@ -872,18 +917,111 @@ DtfileGoParent(FileMgrData *fmd)
     }
 
     char parent[PATH_MAX];
-    snprintf(parent, sizeof(parent), "%s", fmd->current_directory);
-    size_t len = strlen(parent);
-    while (len > 1 && parent[len - 1] == '/')
-        parent[--len] = '\0';
-    char *slash = strrchr(parent, '/');
-    if (!slash || slash == parent)
-        snprintf(parent, sizeof(parent), "/");
-    else
-        *slash = '\0';
+    if (!dtfile_nav_parent(fmd->current_directory, parent, sizeof(parent)))
+        return False;
 
     navigate_fmd_to(erg, fmd->host, parent, False);
     return True;
+}
+
+Boolean
+DtfileHistoryCanStep(FileMgrData *fmd, int delta)
+{
+    DtfileWindowErg *erg = find_erg_by_fmd(fmd);
+    if (!erg || erg->is_trash_view || erg->tab_count <= 0)
+        return False;
+    return dtfile_nav_history_can_step(&erg->tabs[erg->active_tab].hist, delta) ? True : False;
+}
+
+Boolean
+DtfileGoHome(FileMgrData *fmd)
+{
+    DtfileWindowErg *erg = find_erg_by_fmd(fmd);
+    if (!erg || erg->is_trash_view || !fmd || fmd->restricted_directory)
+        return False;
+    const char *home = (users_home_dir[0] != '\0') ? users_home_dir : getenv("HOME");
+    if (!home || !*home)
+        return False;
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof(dir), "%s", home);
+    size_t len = strlen(dir);
+    while (len > 1 && dir[len - 1] == '/')
+        dir[--len] = '\0';
+    if (fmd->current_directory && strcmp(fmd->current_directory, dir) == 0)
+        return False;
+    navigate_fmd_to(erg, home_host_name, dir, False);
+    return True;
+}
+
+/*
+ * Re-lay out the header rows without changing the window size.  The shelf
+ * row asks for the full screen width, so managing the path line would
+ * otherwise widen the window to the screen edge; the file area gives up the
+ * height of the path line instead.
+ */
+static void
+restore_shell_size(FileMgrRec *rec, Dimension w, Dimension h)
+{
+    Dimension cw = 0, ch = 0;
+    if (w == 0 || h == 0)
+        return;
+    XtVaGetValues(rec->shell, XmNwidth, &cw, XmNheight, &ch, nullptr);
+    if (cw != w || ch != h)
+        XtVaSetValues(rec->shell, XmNwidth, w, XmNheight, h, nullptr);
+}
+
+static void
+relayout_headers_in_place(FileMgrRec *rec, FileMgrData *fmd)
+{
+    Dimension w = 0, h = 0;
+    XtVaGetValues(rec->shell, XmNwidth, &w, XmNheight, &h, nullptr);
+    UpdateHeaders(rec, fmd, False);
+    DtfileErgonomicsSyncHeaderLayout(rec, fmd);
+    restore_shell_size(rec, w, h);
+}
+
+/*
+ * Go > Location...: show the editable path field.  When the text path line
+ * is not part of the window layout (the default), it is shown only while
+ * the field is being edited and hidden again by DtfileLocationFieldDone().
+ */
+Boolean
+DtfileShowLocationField(FileMgrData *fmd)
+{
+    if (!fmd || fmd == trashFileMgrData || !fmd->file_mgr_rec)
+        return False;
+    FileMgrRec *rec = (FileMgrRec *)fmd->file_mgr_rec;
+    if (!rec->current_directory_text || !rec->current_directory_frame)
+        return False;
+
+    Dimension w = 0, h = 0;
+    XtVaGetValues(rec->shell, XmNwidth, &w, XmNheight, &h, nullptr);
+    if (!fmd->show_current_dir)
+    {
+        fmd->show_current_dir = True;
+        fmd->location_transient = True;
+        relayout_headers_in_place(rec, fmd);
+    }
+    if (!fmd->fast_cd_enabled)
+        ShowFastChangeDir(rec, fmd);
+    else
+        XmProcessTraversal(rec->current_directory_text, XmTRAVERSE_CURRENT);
+    if (fmd->location_transient)
+        restore_shell_size(rec, w, h);
+    return True;
+}
+
+void
+DtfileLocationFieldDone(FileMgrData *fmd)
+{
+    if (!fmd || !fmd->location_transient || !fmd->file_mgr_rec)
+        return;
+    FileMgrRec *rec = (FileMgrRec *)fmd->file_mgr_rec;
+    fmd->location_transient = False;
+    fmd->show_current_dir = False;
+    relayout_headers_in_place(rec, fmd);
+    if (rec->file_window)
+        XmProcessTraversal(rec->file_window, XmTRAVERSE_CURRENT);
 }
 
 Boolean
@@ -1614,6 +1752,15 @@ TabFwdBtnCB(Widget w, XtPointer client_data, XtPointer call_data)
 }
 
 static void
+NavUpBtnCB(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    (void)w; (void)call_data;
+    DtfileWindowErg *erg = (DtfileWindowErg *)client_data;
+    if (erg && erg->fmd)
+        (void)DtfileGoParent(erg->fmd);
+}
+
+static void
 TabNewBtnCB(Widget w, XtPointer client_data, XtPointer call_data)
 {
     (void)w; (void)call_data;
@@ -1795,6 +1942,15 @@ WindowKeyEventHandler(Widget w, XtPointer client_data, XEvent *event, Boolean *c
             *cont = False;
             return;
         }
+        if (ctrl && !alt && (ks == XK_l || ks == XK_L) && !fmd->restricted_directory &&
+            !fmd->toolbox)
+        {
+            if (DtfileShowLocationField(fmd))
+            {
+                *cont = False;
+                return;
+            }
+        }
         if (ctrl && !alt && (ks == XK_f || ks == XK_F))
         {
             DtfileSearchOpenBar(fmd);
@@ -1840,6 +1996,18 @@ WindowKeyEventHandler(Widget w, XtPointer client_data, XEvent *event, Boolean *c
     if (alt && !ctrl && (ks == XK_Up || ks == XK_KP_Up))
     {
         (void)DtfileGoParent(fmd);
+        *cont = False;
+        return;
+    }
+    if (!alt && !ctrl && !shift && ks == XK_BackSpace)
+    {
+        (void)DtfileGoParent(fmd);
+        *cont = False;
+        return;
+    }
+    if (alt && !ctrl && (ks == XK_Home || ks == XK_KP_Home))
+    {
+        (void)DtfileGoHome(fmd);
         *cont = False;
         return;
     }
@@ -2189,6 +2357,44 @@ DtfileErgonomicsAttachWindow(FileMgrRec *rec, Boolean is_trash_view)
 
     if (is_trash_view)
         return;
+
+    /* 0. Back / Forward / Up buttons, placed left of the iconic path by
+     *    DtfileErgonomicsSyncHeaderLayout (unmanaged while it is hidden). */
+    {
+        Arg nargs[8];
+        int nn = 0;
+        XtSetArg(nargs[nn], XmNorientation, XmHORIZONTAL); nn++;
+        XtSetArg(nargs[nn], XmNpacking, XmPACK_TIGHT); nn++;
+        XtSetArg(nargs[nn], XmNspacing, 2); nn++;
+        XtSetArg(nargs[nn], XmNmarginWidth, 4); nn++;
+        XtSetArg(nargs[nn], XmNmarginHeight, 4); nn++;
+        XtSetArg(nargs[nn], XmNleftAttachment, XmATTACH_FORM); nn++;
+        rec->nav_box = XmCreateRowColumn(rec->header_frame, "nav_box", nargs, nn);
+
+        static const struct {
+            const char *name, *fallback, *icon, *tip;
+            XtCallbackProc cb;
+        } nav_defs[3] = {
+            { "navBack", "<", "go-previous", "Back (Alt+Left)", TabBackBtnCB },
+            { "navForward", ">", "go-next", "Forward (Alt+Right)", TabFwdBtnCB },
+            { "navUp", "^", "go-up", "Up to parent folder (Alt+Up)", NavUpBtnCB },
+        };
+        Widget *slots[3] = { &erg->nav_back_btn, &erg->nav_fwd_btn, &erg->nav_up_btn };
+        for (int i = 0; i < 3; ++i)
+        {
+            XmString lbl = XmStringCreateLocalized((String)nav_defs[i].fallback);
+            XmString tip = XmStringCreateLocalized((String)nav_defs[i].tip);
+            Widget b = XmCreatePushButton(rec->nav_box, (String)nav_defs[i].name, nullptr, 0);
+            XtVaSetValues(b, XmNlabelString, lbl, XmNtoolTipString, tip,
+                          XmNtraversalOn, False, nullptr);
+            XmStringFree(lbl);
+            XmStringFree(tip);
+            dtfile_try_apply_icon(b, nav_defs[i].icon, nav_defs[i].tip);
+            XtAddCallback(b, XmNactivateCallback, nav_defs[i].cb, (XtPointer)erg);
+            XtManageChild(b);
+            *slots[i] = b;
+        }
+    }
 
     /* 1. Tab Bar Form inside header_frame (unmanaged until tab_count > 1) */
     rec->tab_bar_form = XmCreateForm(rec->header_frame, "tab_bar_form", nullptr, 0);
@@ -2618,6 +2824,36 @@ DtfileNewTabMenuCB(Widget w, XtPointer client_data, XtPointer call_data)
     FileMgrData *fmd = menu_widget_to_fmd_erg(w);
     if (fmd)
         (void)DtfileTabOpen(fmd, fmd->host, fmd->current_directory, True);
+}
+
+void
+DtfileGoBackMenuCB(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    (void)client_data; (void)call_data;
+    FileMgrData *fmd = menu_widget_to_fmd_erg(w);
+    if (fmd)
+        (void)DtfileHistoryStep(fmd, -1);
+}
+
+void
+DtfileGoForwardMenuCB(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    (void)client_data; (void)call_data;
+    FileMgrData *fmd = menu_widget_to_fmd_erg(w);
+    if (fmd)
+        (void)DtfileHistoryStep(fmd, +1);
+}
+
+void
+DtfileGoLocationMenuCB(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    FileMgrData *fmd = menu_widget_to_fmd_erg(w);
+    if (!fmd)
+        return;
+    /* Windows without a path line (Application Manager, restricted views)
+     * keep the classic Go To dialog. */
+    if (fmd->restricted_directory || fmd->toolbox || !DtfileShowLocationField(fmd))
+        ShowChangeDirDialog(w, client_data, call_data);
 }
 
 void

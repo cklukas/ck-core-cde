@@ -109,6 +109,70 @@ The initial shelf frame uses a deterministic small-icon placeholder until the
 dialog's saved view data is available. Applying the real view then rebuilds the
 shelf at its selected icon size; startup never reads an uninitialized view.
 
+### Places on the shelf
+
+Next to Home and your own shelf items, the shelf offers the mounted file
+systems you would browse to: the root file system, removable media under
+`/media` and `/run/media/$USER`, mounts in your home folder, and shared or
+network folders mounted elsewhere (for example `/mnt/data` or a VM share
+under `/Volumes`). Operating-system mounts are not places and are no longer
+offered: `/boot`, `/boot/efi`, `/efi`, `/snap/...`, `/var`, `/tmp`, `/usr`,
+`/opt`, a separate `/home` partition, anything under `/run` other than
+`/run/media`, paths containing a hidden (`.`) component, and a cloud-init
+"cidata" seed volume. The fstab hints `x-gvfs-hide` and `x-gvfs-show` override
+the rule for a single mount. Shelf slots an earlier version added for such
+system mounts are removed when File Manager next reads the mount table.
+
+Place names that do not fit their slot keep their beginning and end around an
+ellipsis (`cde-way...9ad77`), and the slots are wide enough for about 14
+characters of the label font. Pointing at a place shows its full path as a
+tooltip.
+
+### Navigation: Go menu, Back/Forward/Up buttons and the location field
+
+The **Go** menu holds the navigation commands: **Back** (`Alt+Left`),
+**Forward** (`Alt+Right`), **Up** (`Alt+Up`; `BackSpace` in the file area also
+goes up), **Home** (`Alt+Home`) and **Location...** (`Ctrl+L`). The former
+**File → Go Home**, **Go Up** and **Go To...** entries moved there; their widget
+names (`goHome`, `goUp`, `changeTo`) are unchanged, so resources such as
+`Dtfile*goMenu.goUp.acceleratorText` apply. Each window (and each tab) keeps
+its own 64-entry history; going to a new folder after stepping back discards
+the forward entries, as in a web browser. Back, Forward and Up buttons sit to
+the left of the iconic path and are greyed out when the step is not possible.
+
+The folder path is shown once, as the iconic path. The text path line below
+it is no longer shown by default: **Go → Location...** or `Ctrl+L` opens it as
+an editable field with the current path, and it disappears again after `Enter`
+changes folder or `Escape` cancels. The window keeps its size while the field
+is shown. **View → Set View Options... → Current Folder** still shows the line
+permanently; that setting is saved as `show_location_line`, so sessions saved
+while the line was shown by default do not bring it back. Application Manager
+and restricted views keep the classic **Go To** dialog.
+
+The `..(go up)` entry is no longer shown as an object in the folder; set
+`Dtfile*showGoUp: True` to restore it. Views without the iconic path and its
+Up button, such as Application Manager, keep the entry.
+
+### Status line and read-only folders
+
+The status line counts the objects a folder contains: `.` and `..` are never
+items or hidden objects, and data types marked invisible are not counted. It
+reads `5 Items`, `1 Item`, or `12 Items, 3 Hidden`, and adds
+`(read-only folder)` when you can open the current folder but not change it.
+Read-only folders such as those under `/usr/dt` use the ordinary folder icon;
+the crossed-out icon that read as "broken" is no longer used. Folders you
+cannot open (no read or search permission) keep the padlock icon; a folder that
+is readable but not searchable now also counts as locked.
+
+### Label fonts
+
+Icon labels, shelf labels, desktop object labels and the filter dialog use the
+desktop's proportional interface font: `Dtfile*iconLabelFont` if set,
+otherwise the session's `*systemFont`, otherwise the label font list the
+toolkit resolves for File Manager. The **By Attributes** list view keeps the
+monospaced `*userFont`, because its permission, owner, size and date columns
+are aligned with spaces.
+
 ## Richer views
 
 - supported image files can render their own content as icons;

@@ -291,6 +291,8 @@ extern XtPointer initiating_view;
 extern Boolean special_view;
 extern Boolean TrashView;
 extern XmFontList user_font;
+extern XmFontList icon_label_font;
+extern Boolean showGoUp;
 extern Boolean showFilesystem;
 extern Boolean showDropZone;
 extern Boolean showEmptySet;

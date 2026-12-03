@@ -39,6 +39,10 @@ Boolean DtfileTabCloseActive(FileMgrData *fmd);
 Boolean DtfileTabCycle(FileMgrData *fmd, int delta);
 Boolean DtfileHistoryStep(FileMgrData *fmd, int delta);
 Boolean DtfileGoParent(FileMgrData *fmd);
+Boolean DtfileGoHome(FileMgrData *fmd);
+Boolean DtfileHistoryCanStep(FileMgrData *fmd, int delta);
+Boolean DtfileShowLocationField(FileMgrData *fmd);
+void DtfileLocationFieldDone(FileMgrData *fmd);
 Boolean DtfileStartInlineRename(FileMgrData *fmd);
 Boolean DtfileToggleHiddenFiles(FileMgrData *fmd);
 
@@ -60,6 +64,9 @@ Boolean DtfileSearchRevealHitIndex(FileMgrData *fmd, int hit_idx);
 /* Menu & popup callbacks */
 void DtfileNewTabMenuCB(Widget w, XtPointer client_data, XtPointer call_data);
 void DtfileCloseTabMenuCB(Widget w, XtPointer client_data, XtPointer call_data);
+void DtfileGoBackMenuCB(Widget w, XtPointer client_data, XtPointer call_data);
+void DtfileGoForwardMenuCB(Widget w, XtPointer client_data, XtPointer call_data);
+void DtfileGoLocationMenuCB(Widget w, XtPointer client_data, XtPointer call_data);
 void DtfileSearchWindowMenuCB(Widget w, XtPointer client_data, XtPointer call_data);
 void DtfileOpenNewTabPopupCB(Widget w, XtPointer client_data, XtPointer call_data);
 

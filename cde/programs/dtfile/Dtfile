@@ -37,10 +37,14 @@ Dtfile*fileMenu.find.acceleratorText:                 %|nls-1-#Ctrl+F#|
 Dtfile*fileMenu.find.accelerator:                     %|nls-2-#Ctrl<Key>f#|
 Dtfile*.close.acceleratorText:                        %|nls-3-#Alt+F4#|
 Dtfile*.close.accelerator:                            %|nls-4-#Alt<Key>F4#|
-Dtfile*fileMenu.goHome.acceleratorText:               %|nls-5-#Ctrl+H#|
-Dtfile*fileMenu.goHome.accelerator:                   %|nls-6-#Ctrl<Key>h#|
-Dtfile*fileMenu.goUp.acceleratorText:                 %|nls-7-#Ctrl+U#|
-Dtfile*fileMenu.goUp.accelerator:                     %|nls-8-#Ctrl<Key>u#|
+!# Go menu.  Back, Forward, Up and Home are handled by the browser window's
+!# key handler (it also accepts BackSpace for Up), so only the hint text is
+!# set here; an accelerator on these items would fire a second time.
+Dtfile*goMenu.goBack.acceleratorText:                 Alt+Left
+Dtfile*goMenu.goForward.acceleratorText:              Alt+Right
+Dtfile*goMenu.goUp.acceleratorText:                   Alt+Up
+Dtfile*goMenu.goHome.acceleratorText:                 Alt+Home
+Dtfile*goMenu.changeTo.acceleratorText:               Ctrl+L
 Dtfile*fileMenu.openTerminal.acceleratorText:         %|nls-9-#Ctrl+T#|
 Dtfile*fileMenu.openTerminal.accelerator:             %|nls-10-#Ctrl<Key>t#|
 Dtfile*viewMenu.showHiddenObjects.acceleratorText:    %|nls-11-#Ctrl+S#|
@@ -65,9 +69,6 @@ Dtfile*deselectAll.accelerator:                       %|nls-22-#Ctrl<Key>backsla
 !# New Folder...
 !#   Dtfile*fileMenu.newFolder.acceleratorText:
 !#   Dtfile*fileMenu.newFolder.accelerator:
-!# Change To...
-!#   Dtfile*fileMenu.changeTo.acceleratorText:
-!#   Dtfile*fileMenu.changeTo.accelerator:
 !# Show Trash...
 !#   Dtfile*fileMenu.openTrash.acceleratorText:
 !#   Dtfile*fileMenu.openTrash.accelerator:

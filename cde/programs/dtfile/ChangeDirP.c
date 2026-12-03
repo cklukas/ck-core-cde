@@ -83,6 +83,7 @@
 #include "Main.h"
 #include "ChangeDir.h"
 #include "Prefs.h"
+#include "NavModel.h"
 
 
 /********    Static Function Declarations    ********/
@@ -1052,6 +1053,72 @@ SumSelectionSize(FileMgrData *file_mgr_data)
    return total;
 }
 
+/*
+ * Count the entries of the flat view the way a user sees them: "." and
+ * ".." are navigation, never items or hidden objects; entries of an
+ * invisible data type are not objects at all.
+ */
+static DtfileStatusCounts
+CountFlatEntries(FileMgrData *file_mgr_data)
+{
+   DtfileStatusCounts counts = {0, 0};
+   DirectorySet *ds = file_mgr_data->directory_set[0];
+   int j;
+
+   if (ds == nullptr || ds->file_view_data == nullptr)
+      return counts;
+
+   for (j = 0; j < ds->file_count; j++)
+   {
+      FileViewData *fvd = ds->file_view_data[j];
+      int invisible = 0;
+
+      if (fvd == nullptr || fvd->file_data == nullptr ||
+          fvd->file_data->file_name == nullptr)
+         continue;
+      if (fvd->filtered && file_mgr_data != trashFileMgrData &&
+          fvd->file_data->logical_type != nullptr &&
+          _DtCheckForDataTypeProperty(fvd->file_data->logical_type,
+                                      "invisible"))
+         invisible = 1;
+      dtfile_status_count_entry(&counts, fvd->file_data->file_name,
+                                fvd->filtered ? 1 : 0, invisible);
+   }
+   return counts;
+}
+
+static void
+FormatItemCounts(FileMgrData *file_mgr_data, DtfileStatusCounts counts,
+                 char *buf, size_t size)
+{
+   size_t len;
+
+   if (counts.items == 1)
+      snprintf(buf, size, GETMESSAGE(3, 13, "%d Item"), counts.items);
+   else
+      snprintf(buf, size, GETMESSAGE(3, 14, "%d Items"), counts.items);
+
+   len = strlen(buf);
+   if (counts.hidden > 0 && len + 2 < size)
+   {
+      snprintf(buf + len, size - len, ", ");
+      len += 2;
+      snprintf(buf + len, size - len, GETMESSAGE(3, 15, "%d Hidden"),
+               counts.hidden);
+   }
+
+   /* Say why New Folder / Paste are unavailable here. */
+   len = strlen(buf);
+   if (len < size && file_mgr_data != trashFileMgrData &&
+       file_mgr_data->current_directory != nullptr &&
+       (file_mgr_data->host == nullptr ||
+        strcmp(file_mgr_data->host, home_host_name) == 0) &&
+       access(file_mgr_data->current_directory, W_OK) != 0 &&
+       access(file_mgr_data->current_directory, R_OK | X_OK) == 0)
+      snprintf(buf + len, size - len, "  %s",
+               GETMESSAGE(3, 16, "(read-only folder)"));
+}
+
 Boolean
 GetStatusMsg(
         FileMgrData *file_mgr_data,
@@ -1103,11 +1170,15 @@ GetStatusMsg(
 
          for (j = 0; j < file_mgr_data->directory_set[i]->file_count; j++)
          {
-            if (file_view_data[j]->filtered &&
-                (ts == tsAll || file_view_data[j]->file_data->is_subdir))
-            {
-               n_hidden++;
-            }
+            DtfileStatusCounts one = {0, 0};
+            if (!file_view_data[j]->filtered ||
+                !(ts == tsAll || file_view_data[j]->file_data->is_subdir))
+               continue;
+            /* "." and ".." are filtered in tree mode but are not objects */
+            dtfile_status_count_entry(&one,
+                                      file_view_data[j]->file_data->file_name,
+                                      1, 0);
+            n_hidden += one.hidden;
          }
       }
       sprintf (buf, (GETMESSAGE(3,6, "%d Hidden")), n_hidden);
@@ -1130,8 +1201,7 @@ GetStatusMsg(
         unsigned long long total_size;
         char size_buf[64];
 
-        n_hidden = file_mgr_data->directory_set[0]->filtered_file_count;
-        visible_count = n_files - n_hidden;
+        visible_count = CountFlatEntries(file_mgr_data).items;
 
         if (file_mgr_data->selected_file_count == 1 &&
             file_mgr_data->selection_list != nullptr)
@@ -1180,7 +1250,9 @@ GetStatusMsg(
                      date_text, detail_size, path_text);
           }
           else
-            snprintf(buf, 4 * MAX_PATH, "%d Item(s)", visible_count);
+            snprintf(buf, 4 * MAX_PATH,
+                     visible_count == 1 ? "%d Item" : "%d Items",
+                     visible_count);
 
           if (orig_path)
             XtFree(orig_path);
@@ -1288,21 +1360,15 @@ GetStatusMsg(
         {
           total_size = SumVisibleSize(file_mgr_data);
           FormatHumanSize(total_size, size_buf, sizeof(size_buf));
-          snprintf(buf, 4 * MAX_PATH, "%d Item(s) - %s",
+          snprintf(buf, 4 * MAX_PATH,
+                   visible_count == 1 ? "%d Item - %s" : "%d Items - %s",
                    visible_count, size_buf);
         }
       }
       else
       {
-        n_files -= file_mgr_data->directory_set[0]->invisible_file_count;
-        n_hidden = file_mgr_data->directory_set[0]->filtered_file_count -
-          file_mgr_data->directory_set[0]->invisible_file_count;
-        if (n_files == 1)
-          sprintf (buf, (GETMESSAGE(3,12, "%d Item(s) %d Hidden")),
-                   n_files, n_hidden);
-        else
-          sprintf (buf, (GETMESSAGE(3,7, "%d Items %d Hidden")),
-                 n_files, n_hidden);
+        FormatItemCounts(file_mgr_data, CountFlatEntries(file_mgr_data),
+                         buf, 4 * MAX_PATH);
       }
 
       return False;

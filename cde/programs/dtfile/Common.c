@@ -66,6 +66,7 @@
 #include "Main.h"
 #include "Prefs.h"
 #include "Common.h"
+#include "BrowserErgonomics.h"
 
 
 #define PADDING 10
@@ -334,6 +335,7 @@ CancelOut(
       XtSetArg (args[0], XmNallowShellResize, True);
       XtSetValues(file_mgr_rec->shell, args, 1);
       file_mgr_data->fast_cd_enabled = False;
+      DtfileLocationFieldDone(file_mgr_data);
    }
 }
 

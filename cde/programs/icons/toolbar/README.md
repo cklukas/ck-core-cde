@@ -25,3 +25,5 @@ Depth is drawn the way the stock icons draw it, inside the same palette:
 - A part lying on top of another (paper in the folder, the roof over the wall, the cross on the stop sign) casts a dithered gray shadow one pixel down and to the right onto what lies below. Shadows never fall outside the icon, so the transparent margin stays empty.
 
 Edges and shadows are one pixel wide at 16 and 24 px and two at 32 and 48 px. Parts too thin to carry both edges stay plain. These effects are added by the generator and do not appear in the SVG sources.
+
+`go-up` is the transpose of `go-previous` (mirrored across the top-left to bottom-right diagonal), which keeps the light top-left and dark bottom-right edges, the keylines and the checkerboard dithering intact.

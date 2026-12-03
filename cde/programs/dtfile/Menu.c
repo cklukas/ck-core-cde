@@ -115,9 +115,9 @@
 #define INDICATOR_TIME 12
 
 #if defined(ADD_SHOW_TRASH)
-static int menuItemCount = 69;
+static int menuItemCount = 74;
 #else
-static int menuItemCount = 68;
+static int menuItemCount = 73;
 #endif
 #if DTFILE_SYNC_FEATURE_ENABLED
 static Widget * synchronizeFoldersBtn = nullptr;
@@ -125,6 +125,8 @@ static Boolean synchronizeLaunchPending = False;
 #endif
 static MenuDesc * mainMenu = nullptr;
 static Widget * actionsPaneId = nullptr;
+static Widget * goBackBtn = nullptr;
+static Widget * goForwardBtn = nullptr;
 static char * homeDir = nullptr;
 
 /********    Static Function Declarations    ********/
@@ -270,38 +272,6 @@ CreateMenu(
       mainMenu[j].type = MENU_SEPARATOR;
       mainMenu[j].name = "separator";
       mainMenu[j++].helpCallback = nullptr;
-
-      homeBarBtn = &(mainMenu[j].widget);
-      mainMenu[j].type = MENU_BUTTON;
-      mainMenu[j].label = GETMESSAGE(20, 38, "Go Home");
-      mainMenu[j].label = XtNewString(mainMenu[j].label);
-      mainMenu[j].mnemonic = GETMESSAGE(20, 41, "H");
-      mainMenu[j].mnemonic = XtNewString(mainMenu[j].mnemonic);
-      mainMenu[j].helpData = HELP_FILE_MENU_STR;
-      mainMenu[j].name = "goHome";
-      mainMenu[j++].activateCallback = ChangeToHome;
-
-      upBarBtn = &(mainMenu[j].widget);
-      mainMenu[j].type = MENU_BUTTON;
-      mainMenu[j].maskBit = MOVE_UP;
-      mainMenu[j].label = GETMESSAGE(20, 155, "Go Up");
-      mainMenu[j].label = XtNewString(mainMenu[j].label);
-      mainMenu[j].mnemonic = GETMESSAGE(20,94, "U");
-      mainMenu[j].mnemonic = XtNewString(mainMenu[j].mnemonic);
-      mainMenu[j].helpData = HELP_FILE_MENU_STR;
-      mainMenu[j].name = "goUp";
-      mainMenu[j++].activateCallback = ChangeToParent;
-
-      change_directoryBtn = &(mainMenu[j].widget);
-      mainMenu[j].maskBit = CHANGEDIR;
-      mainMenu[j].type = MENU_BUTTON;
-      mainMenu[j].label = GETMESSAGE(20, 134, "Go To...");
-      mainMenu[j].label = XtNewString(mainMenu[j].label);
-      mainMenu[j].mnemonic = GETMESSAGE(20, 135, "G");
-      mainMenu[j].mnemonic = XtNewString(mainMenu[j].mnemonic);
-      mainMenu[j].helpData = HELP_FILE_MENU_STR;
-      mainMenu[j].name = "changeTo";
-      mainMenu[j++].activateCallback = ShowChangeDirDialog;
 
       mainMenu[j].type = MENU_BUTTON;
       mainMenu[j].label = GETMESSAGE(20, 200, "Add to Shelf");
@@ -701,6 +671,73 @@ CreateMenu(
       mainMenu[j].helpData = HELP_REREAD_COMMAND_STR;
       mainMenu[j].name = "refresh";
       mainMenu[j++].activateCallback = RereadDirectoryMenu;
+
+      /***********************************/
+      /* Create the 'Go' menu components */
+      /***********************************/
+
+      mainMenu[j].type = MENU_PULLDOWN_BUTTON;
+      mainMenu[j].label = XtNewString(GETMESSAGE(20, 210, "Go"));
+      mainMenu[j].mnemonic = XtNewString(GETMESSAGE(20, 211, "G"));
+      mainMenu[j].name = "go";
+      mainMenu[j++].helpData = HELP_FILE_MENU_STR;
+
+      mainMenu[j].type = SHARED_MENU_PANE;
+      mainMenu[j].name = "goMenu";
+      mainMenu[j++].helpData = HELP_FILE_MENU_STR;
+
+      goBackBtn = &(mainMenu[j].widget);
+      mainMenu[j].type = MENU_BUTTON;
+      mainMenu[j].label = XtNewString(GETMESSAGE(20, 212, "Back"));
+      mainMenu[j].mnemonic = XtNewString(GETMESSAGE(20, 213, "B"));
+      mainMenu[j].helpData = HELP_FILE_MENU_STR;
+      mainMenu[j].name = "goBack";
+      mainMenu[j++].activateCallback = DtfileGoBackMenuCB;
+
+      goForwardBtn = &(mainMenu[j].widget);
+      mainMenu[j].type = MENU_BUTTON;
+      mainMenu[j].label = XtNewString(GETMESSAGE(20, 214, "Forward"));
+      mainMenu[j].mnemonic = XtNewString(GETMESSAGE(20, 215, "F"));
+      mainMenu[j].helpData = HELP_FILE_MENU_STR;
+      mainMenu[j].name = "goForward";
+      mainMenu[j++].activateCallback = DtfileGoForwardMenuCB;
+
+      upBarBtn = &(mainMenu[j].widget);
+      mainMenu[j].type = MENU_BUTTON;
+      mainMenu[j].maskBit = MOVE_UP;
+      mainMenu[j].label = GETMESSAGE(20, 216, "Up");
+      mainMenu[j].label = XtNewString(mainMenu[j].label);
+      mainMenu[j].mnemonic = GETMESSAGE(20,94, "U");
+      mainMenu[j].mnemonic = XtNewString(mainMenu[j].mnemonic);
+      mainMenu[j].helpData = HELP_FILE_MENU_STR;
+      mainMenu[j].name = "goUp";
+      mainMenu[j++].activateCallback = ChangeToParent;
+
+      homeBarBtn = &(mainMenu[j].widget);
+      mainMenu[j].type = MENU_BUTTON;
+      mainMenu[j].label = GETMESSAGE(20, 217, "Home");
+      mainMenu[j].label = XtNewString(mainMenu[j].label);
+      mainMenu[j].mnemonic = GETMESSAGE(20, 41, "H");
+      mainMenu[j].mnemonic = XtNewString(mainMenu[j].mnemonic);
+      mainMenu[j].helpData = HELP_FILE_MENU_STR;
+      mainMenu[j].name = "goHome";
+      mainMenu[j++].activateCallback = ChangeToHome;
+
+      mainMenu[j].type = MENU_SEPARATOR;
+      mainMenu[j].name = "separator";
+      mainMenu[j++].helpCallback = nullptr;
+
+      change_directoryBtn = &(mainMenu[j].widget);
+      mainMenu[j].maskBit = CHANGEDIR;
+      mainMenu[j].type = MENU_BUTTON;
+      mainMenu[j].label = GETMESSAGE(20, 218, "Location...");
+      mainMenu[j].label = XtNewString(mainMenu[j].label);
+      mainMenu[j].mnemonic = GETMESSAGE(20, 219, "L");
+      mainMenu[j].mnemonic = XtNewString(mainMenu[j].mnemonic);
+      mainMenu[j].helpData = HELP_FILE_MENU_STR;
+      mainMenu[j].name = "changeTo";
+      mainMenu[j++].activateCallback = DtfileGoLocationMenuCB;
+
 
       /*************************************/
       /* Create the 'Help' menu components */
@@ -1571,6 +1608,11 @@ SetMenuSensitivity(
           _DtGlobalUpdateMenuItemState(*create_directoryBtn, CREATE_DIR, True, &currentMenuStates);
         }
       }
+
+      if (goBackBtn && *goBackBtn)
+         XtSetSensitive(*goBackBtn, DtfileHistoryCanStep(file_mgr_data, -1));
+      if (goForwardBtn && *goForwardBtn)
+         XtSetSensitive(*goForwardBtn, DtfileHistoryCanStep(file_mgr_data, +1));
 
       if (!PositioningEnabledInView(file_mgr_data))
          file_mgr_rec->menuStates &= ~(CLEAN_UP);

@@ -1,8 +1,9 @@
 /*
- * Minimal Shelf widget stub for dtfile.
- * This will be expanded with real shelf behavior later.
+ * Shelf (places row) model for dtfile: Home, user bookmarks and the mounted
+ * file systems a user browses to.
  */
 #include <Xm/Form.h>
+#include <limits.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -21,6 +22,7 @@
 #include "Main.h"
 #include "Shelf.h"
 #include "Devices.h"
+#include "NavModel.h"
 
 #define SHELF_FILE_NAME ".dtfile_shelf"
 
@@ -358,8 +360,15 @@ ShelfLoadMounts(void)
 {
    FILE *fp;
    struct mntent *ent;
+   char seed_dev[PATH_MAX];
 
    ShelfInit();
+
+   /* cloud-init NoCloud seed volumes carry the label "cidata" */
+   seed_dev[0] = '\0';
+   if (realpath("/dev/disk/by-label/cidata", seed_dev) == nullptr &&
+       realpath("/dev/disk/by-label/CIDATA", seed_dev) == nullptr)
+      seed_dev[0] = '\0';
 
    DPRINTF(("ShelfLoadMounts: scanning mounts\n"));
    ShelfLog("ShelfLoadMounts: scanning mounts\n");
@@ -378,11 +387,21 @@ ShelfLoadMounts(void)
       if (!ShelfIsLocalFsType(ent->mnt_type))
          continue;
 
-      if (ShelfIsKernelPseudoPath(ent->mnt_dir) ||
-          ShelfHasPrefix(ent->mnt_dir, "/boot/"))
       {
-         ShelfIgnoreMount(ent->mnt_dir);
-         continue;
+         DtfilePlaceMount place;
+         place.dir = ent->mnt_dir;
+         place.fsname = ent->mnt_fsname;
+         place.opts = ent->mnt_opts;
+         place.home = ShelfGetHomePath();
+         place.seed_dev = seed_dev[0] ? seed_dev : nullptr;
+         if (ShelfIsKernelPseudoPath(ent->mnt_dir) ||
+             !dtfile_place_mount_visible(&place))
+         {
+            /* System mounts (/boot, /boot/efi, /var, a cloud-init seed, ...)
+             * are not places; this also removes ones an older dtfile added. */
+            ShelfIgnoreMount(ent->mnt_dir);
+            continue;
+         }
       }
 
       if (ShelfIsIgnoredMount(ent->mnt_dir))
