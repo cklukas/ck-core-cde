@@ -1,3 +1,8 @@
+2026-12-03
+- Record in `planning/GAPS.md` that the `ck-tasks` **Services** details gap is
+  closed in ck-core-apps: unit file and enabling link paths and the start
+  order now show under `systemd`, checked live in `ckdev`.
+
 2026-12-02
 - Build/packaging: require ck-core-fs-lib 0.5 (the pinned revision already
   installs 0.5.0). `--with-ck-core-fs` now checks for `>= 0.5` and link-tests
