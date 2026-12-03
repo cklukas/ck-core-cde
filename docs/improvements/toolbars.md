@@ -19,11 +19,19 @@ Applications using it: [File Manager](file-manager.md#toolbar).
 - The toolbar is the row directly under the menu bar, separated from the work
   area by an etched rule. **View > Show Toolbar** (or the application's
   equivalent menu) hides and shows it. The window keeps its size; the work
-  area grows or shrinks.
+  area grows or shrinks and no gap is left where the toolbar was. A terminal
+  instead grows or shrinks its window, so it keeps its rows.
 - Buttons show icons with tooltips. Buttons are flat until the pointer is over
-  them; pressed and set buttons are sunken.
+  them; a pressed button is sunken. An on/off button (a toggle such as
+  **Wrap Lines**) or the chosen button of a group (such as the calendar's
+  **Day**, **Week**, **Month**) stays sunken and filled with the palette's
+  select colour while it is on.
 - A few important commands (for example a mailer's **New Message**) show
   their label beside the icon. **Show Labels** puts a label under every icon.
+  Each labelled button is then a cell at least two icons wide with the label
+  inset on both sides; cells widen in steps for longer labels, so neighbours
+  with similar labels get the same width, and a gap separates them, so
+  labels never run together.
 - Separators group related buttons. A flexible space takes the free width and
   pushes the following buttons to the right; two spaces centre a group.
 - When the window is too narrow, buttons move from the right end into a
@@ -87,6 +95,15 @@ high-contrast palettes need no separate icons. A disabled button shows its
 icon dimmed toward the background, and its label (or its text, when the icon
 is missing) in the palette's dimmed-text colour.
 
+In a high-contrast palette (foreground and background at least 7:1 apart on a
+dark background) every state stays distinct: the button under the pointer
+and every set button get a foreground-coloured outline, set and pressed
+buttons are filled with clearly different blends of foreground and
+background, disabled labels use a mid blend instead of the bottom shadow
+colour, and with `keyboardFocus` the focus ring is drawn in the foreground
+colour. The focus ring takes its width out of the button margin, so icons
+keep their size.
+
 Icons are searched as `<root>/<N>x<N>/<name>.png`, first hit wins:
 
 1. `$CK_TOOLBAR_ICON_DIR`
@@ -126,9 +143,15 @@ items = navBack, navForward, navUp, navHome, separator, newFolder, space, search
   rewritten, so an older build never destroys a newer build's layout. A file
   with a newer `version` is read but never written.
 - Writes are atomic (temporary file, `fsync`, rename) and rewrite only the
-  changed section. Each process re-reads the file when one of its windows gets
-  the focus and the file has changed, so two windows of different processes
-  converge.
+  changed section. A change applies to every window at once; the file is
+  written once changes have settled (0.4 s after the last one), so a burst of
+  changes or an import at start-up costs one write and never delays the
+  first window. Pending changes are also written when the application exits
+  (`exit()`) or destroys the catalogue.
+- Each process re-reads the file when one of its windows gets the focus and
+  the file has changed, so two windows of different processes converge.
+  While a change of its own is still waiting to be written, a process keeps
+  it (it is the newer one).
 - CDE session restore does not store toolbar settings; a restored window gets
   its toolbar from this file.
 
@@ -184,6 +207,26 @@ DtToolbarAddFollower(tb, old_command_area, 0);          /* if there was one */
 DtToolbarSetUpdateProc(tb, sync_toolbar);               /* pull model */
 ```
 
+- `DtToolbarCreateMainWindowArea` creates the `toolbarArea` form with
+  `XmNscrolledWindowChildType` `XmCOMMAND_WINDOW`, so `XmMainWindow` never
+  takes it for its work window, whatever the order in which the window's
+  children are created. The toolbar keeps the area at its preferred height
+  when it is shown, hidden or changes height (labels mode), also when the
+  window keeps its size, and also for a toolbar created before the shell is
+  realized in an area that already holds a follower.
+- The menu toggle can take the application's wording:
+  `DtToolbarCreateShowToggle(cat, pane, "toolbarToggle", "Toolbar", "o")`
+  (the Terminal's **Options > Toolbar**, where T is taken). `NULL` keeps
+  **Show Toolbar** and mnemonic T.
+- `DtToolbarSetWindowPolicy(tb, DtTOOLBAR_RESIZE_WINDOW)` lets the window grow
+  and shrink by the toolbar's height instead of keeping its size (the
+  Terminal keeps its rows). The default, `DtTOOLBAR_KEEP_WINDOW_SIZE`, turns
+  `allowShellResize` off while the toolbar changes.
+- Toggle and radio items are `XmPushButton`s whose set state the library
+  draws; read the state with `DtToolbarGetState`, not from the widget.
+- `DtToolbarCatalogFlush` writes pending settings at once; applications
+  rarely need it.
+
 - Declare the catalogue once per process for each kind of toolbar and create
   one instance per window. `instance_data` comes back in every callback.
 - Keep state in the toolbar either by pushing it
@@ -208,8 +251,10 @@ DtToolbarSetUpdateProc(tb, sync_toolbar);               /* pull model */
 
 - Drag and drop inside the Customize dialog is not available; use the buttons
   or the keyboard.
-- With CK Core Motif at the pinned revision, a toggle button in label mode
-  draws its icon and label lower than the push buttons.
+- The library does not use `XmToggleButton` on the toolbar row: at the pinned
+  CK Core Motif revision an `XmPIXMAP_AND_STRING` toggle centres only its
+  pixmap when it redraws, so icon and label came out lower than in a push
+  button. Toggle and radio items are push buttons drawn by the library.
 - Most icons named by the application catalogues are still being drawn; until
   then those buttons show their label.
 
@@ -223,5 +268,9 @@ DtToolbarSetUpdateProc(tb, sync_toolbar);               /* pull model */
 - `check-toolbar-icons` covers the size rule, the search order, right-to-left
   variants, PNG decoding and pixel-exact scaling of a one-pixel checkerboard.
 - `check-toolbar-layout` runs a toolbar window under Xvfb at scale 2 and
-  checks the metrics, label modes, overflow, hide and show with a constant
-  window size, persistence, the context menu and the Customize dialog.
+  checks the metrics, label modes (labelled toggles level with push buttons,
+  cell widths and gaps), toggle and radio drawing and clicks, overflow, hide
+  and show with a constant window size, the main window toolbar area (no
+  gap, labels mode, created before realize), `DtTOOLBAR_RESIZE_WINDOW`, the
+  high-contrast states, coalesced writes and the write at `exit()`,
+  persistence, the context menu and the Customize dialog.

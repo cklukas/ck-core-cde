@@ -121,7 +121,3 @@ stray letters for the same reason.
 
 - The Book List shows no library, bookcase or book icons without the dtinfo
   font.
-- `DtToolbarCreateMainWindowArea` creates its command area without
-  `XmNscrolledWindowChildType`; the Information Manager creates the
-  `toolbarArea` form itself as a command window so that the main window does
-  not adopt it as its work area.

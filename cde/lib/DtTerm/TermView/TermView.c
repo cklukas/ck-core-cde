@@ -898,7 +898,6 @@ Initialize(Widget rw, Widget w, Arg *args, Cardinal *num_args)
     tw->termview.toolbar = (XtPointer) 0;
     tw->termview.toolbarWidget = (Widget) 0;
     tw->termview.toolbarRelayoutId = (XtIntervalId) 0;
-    tw->termview.inToolbarRelayout = False;
 
     /* char emulationId			set via setvalues		*/
     /* unsigned char charCursorStyle	set via setvalues		*/
@@ -1385,9 +1384,7 @@ toolbarRelayoutTimeout(XtPointer client_data, XtIntervalId *id)
 	 * that is taller or shorter by the toolbar's new height, as the
 	 * Menu Bar toggle does, so no line moves into the scroll-back...
 	 */
-	tw->termview.inToolbarRelayout = True;
 	(void) ChangeManaged((Widget) tw);
-	tw->termview.inToolbarRelayout = False;
 	(void) Redisplay((Widget) tw, (XEvent *) 0, (Region) 0);
     }
 }
@@ -1824,7 +1821,6 @@ ChangeManaged(Widget w)
     Dimension height;
     Dimension widthReturn;
     Dimension heightReturn;
-    XtGeometryResult result;
 
     /* we have 3 widgets to worry about:
      *	-the scrolled window that holds the term widget,
@@ -1879,9 +1875,8 @@ ChangeManaged(Widget w)
     height += ourHeightAdjustment(tw);
     (void) ResetSizeInfo(w, width, height);
 
-    result = XtMakeResizeRequest(w, width, height, &widthReturn,
-	    &heightReturn);
-    switch (result) {
+    switch (XtMakeResizeRequest(w, width, height, &widthReturn,
+	    &heightReturn)) {
 	case XtGeometryAlmost:
 	    /* we didn't get our requested size, so we mey need to recalculate
 	     * lines and or columns...
@@ -1891,29 +1886,6 @@ ChangeManaged(Widget w)
 	    break;
 	default:
 	    break;
-    }
-
-    /* The shared toolbar turns the shell's allowShellResize off while it
-     * shows or hides itself, so that the window of an application keeps
-     * its size.  A terminal should keep its rows instead (as with the
-     * Menu Bar toggle), so ask again once the toolbar has turned it back
-     * on, and leave the terminal alone until then: fitting it into the
-     * old size now would push its top lines into the scroll-back...
-     */
-    if ((result == XtGeometryNo) && XtIsRealized(w) &&
-	    !tw->termview.inToolbarRelayout && XtIsShell(XtParent(w))) {
-	Boolean allowShellResize = True;
-	Arg arg;
-
-	(void) XtSetArg(arg, XmNallowShellResize, &allowShellResize);
-	(void) XtGetValues(XtParent(w), &arg, 1);
-	if (!allowShellResize) {
-	    if (!tw->termview.toolbarRelayoutId)
-		tw->termview.toolbarRelayoutId =
-			XtAppAddTimeOut(XtWidgetToApplicationContext(w),
-			0, toolbarRelayoutTimeout, (XtPointer) tw);
-	    return;
-	}
     }
 
     /* set the window manager hints now...

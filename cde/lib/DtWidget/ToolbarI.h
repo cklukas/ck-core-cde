@@ -58,6 +58,8 @@ struct _DtToolbarCatalogRec {
     Boolean            def_labels;
     Boolean            read_only;
     Boolean            warned;
+    Boolean            dirty;           /* settings wait for the write */
+    XtIntervalId       save_id;         /* pending coalesced write     */
     char              *conf_path;
     Boolean            have_stat;
     struct stat        last_stat;
@@ -86,6 +88,7 @@ typedef struct {
     int       raw_index;    /* index in the catalogue's raw layout     */
     int       kind;         /* _DTTB_SLOT_*                            */
     Widget    w;            /* button / separator / custom widget      */
+    void     *bd;           /* Toolbar.c button data (library buttons) */
     Boolean   has_icon;
     int       nat_w, nat_h; /* natural size in pixels                  */
 } _DtTbEntry;
@@ -126,6 +129,7 @@ struct _DtToolbarRec {
 
     int                inst_visible;   /* -1 none, else override */
     Boolean            shown;
+    int                window_policy;  /* DtToolbarWindowPolicy */
 
     DtToolbarUpdateProc update;
     XtIntervalId       update_id;
@@ -139,7 +143,16 @@ struct _DtToolbarRec {
     int                sep_margin;
     int                pad_v, pad_h;
     int                gap;           /* icon/label gap */
+    int                highlight;     /* focus ring (keyboardFocus only) */
+    int                label_spacing; /* gap between labelled items */
+    int                label_pad;     /* text inset of a labelled item */
+    int                label_min_w;   /* narrowest labelled item */
+    int                label_step;    /* labelled widths round up to this */
     int                row_h, btn_h;
+
+    /* Palette of the row, resolved once per rebuild.  set_fill fills a
+     * set toggle or radio item, arm a pressed button. */
+    Pixel              bg, fg, top, bottom, set_fill, arm, insensitive_fg;
 
     int                popup_entry;   /* entry index under the press, -1 */
     struct {
@@ -160,7 +173,10 @@ void     _DtTbCatApplyLayout(DtToolbarCatalog cat, const char *const *ids,
                              int n, Boolean user, Boolean persist);
 void     _DtTbCatApplyLabels(DtToolbarCatalog cat, Boolean labels,
                              Boolean persist);
+/* Schedule a coalesced write of the settings (see ToolbarCatalog.c). */
 void     _DtTbCatSave(DtToolbarCatalog cat);
+/* Write a scheduled save now. */
+void     _DtTbCatFlush(DtToolbarCatalog cat);
 void     _DtTbCatCheckReload(DtToolbarCatalog cat);
 void     _DtTbCatNotify(DtToolbarCatalog cat, unsigned int what);
 void     _DtTbCatSyncMenus(DtToolbarCatalog cat);

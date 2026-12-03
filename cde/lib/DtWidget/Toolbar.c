@@ -8,6 +8,13 @@
  * followers that move up when the toolbar is hidden, the per-instance state
  * store and the coalesced update procedure.  Catalogue-wide settings and
  * their persistence live in ToolbarCatalog.c.
+ *
+ * Every button the library creates is an XmPushButton, including toggle
+ * and radio items: their set state lives in the state store and is drawn
+ * here (sunken shadow, select-colour fill, icon composited on that fill).
+ * XmToggleButton is not used on the row because CK Core Motif's
+ * redisplayPixmap centres only the pixmap of an XmPIXMAP_AND_STRING
+ * toggle, which drew icon and label of every labelled toggle too low.
  */
 
 #include <math.h>
@@ -45,12 +52,24 @@ typedef struct {
     char        *id;
     int          cat_index;
     Boolean      overflow_entry;
+    Boolean      toggle;          /* toggle or radio item on the row */
     Boolean      hovered;
     Boolean      repeated;
     XtIntervalId repeat_id;
 } BtnData;
 
+/* Window size kept across a toolbar height change (keep_begin/keep_end). */
+typedef struct {
+    Boolean   active;
+    Boolean   allow;
+    Dimension w, h;
+} KeepSize;
+
 static void relayout(DtToolbar tb);
+static void compute_palette(DtToolbar tb);
+static void keep_begin(DtToolbar tb, KeepSize *k);
+static void keep_end(DtToolbar tb, KeepSize *k);
+static void fit_parent(DtToolbar tb);
 static void post_popup(DtToolbar tb, int entry, XEvent *ev, Widget at);
 static void schedule_update(DtToolbar tb);
 
@@ -189,38 +208,94 @@ luminance(unsigned long rgb)
 }
 
 /* ------------------------------------------------------------------ */
-/* Flat look                                                           */
+/* Look: flat, hover, set and high contrast                            */
 /* ------------------------------------------------------------------ */
 
+/* Label, insensitive and arm pixmaps of an icon button for its current
+ * fill colour. */
 static void
-apply_flat(DtToolbar tb, Widget w, BtnData *bd)
+apply_pixmaps(DtToolbar tb, Widget w, int ci, Pixel fill)
 {
-    Pixel bg, top, bottom, fg;
-    Boolean raised = !tb->cat->flat || (bd && bd->hovered);
+    const char *icon = NULL;
+    int e = -1;
+    for (int i = 0; i < tb->n_entries; i++)
+        if (tb->entries[i].w == w) {
+            e = i;
+            break;
+        }
+    if (e < 0 || !tb->entries[e].has_icon)
+        return;
+    const DtToolbarItem *it = cat_item(tb, ci);
+    if (!it)
+        return;
+    _DtTbState *st = state_get(tb, it->id, False);
+    icon = st && st->icon ? st->icon : it->icon;
+    if (!icon)
+        return;
+    int ipx = tb->icon_px;
+    XtVaSetValues(w,
+                  XmNlabelPixmap, DtToolbarGetIcon(w, icon, ipx, fill, DtTOOLBAR_ICON_NORMAL),
+                  XmNlabelInsensitivePixmap,
+                  DtToolbarGetIcon(w, icon, ipx, fill, DtTOOLBAR_ICON_INSENSITIVE),
+                  XmNarmPixmap, DtToolbarGetIcon(w, icon, ipx, tb->arm, DtTOOLBAR_ICON_ARMED),
+                  NULL);
+}
 
+/*
+ * Colours of one row button for its state:
+ *   rest     flat (shadows in the background colour) or raised (flat: False)
+ *   hover    raised
+ *   pressed  sunken, filled with the arm colour (Motif's own armed look)
+ *   set      sunken, filled with the select colour; toggle and radio items
+ *   disabled label in the palette's dimmed-text colour
+ * In a high-contrast palette hover, set and pressed buttons get a
+ * foreground-coloured outline, set and pressed fills are blends of
+ * foreground and background that differ clearly from the background, and
+ * the keyboard focus ring is drawn in the foreground colour.
+ */
+static void
+apply_look(DtToolbar tb, Widget w, BtnData *bd)
+{
     if (!w || tb->destroying)
         return;
-    if (XmIsToggleButton(w) && XmToggleButtonGetState(w))
-        raised = True;
-    Pixel row_top, row_bottom;
-    XtVaGetValues(w, XmNbackground, &bg, XmNforeground, &fg, NULL);
-    XtVaGetValues(tb->row, XmNtopShadowColor, &row_top,
-                  XmNbottomShadowColor, &row_bottom, NULL);
-    if (!raised) {
-        top = bottom = bg;
+    /* Follow a live palette change of the row (colour sync). */
+    Pixel rbg = 0, rfg = 0;
+    XtVaGetValues(tb->row, XmNbackground, &rbg, XmNforeground, &rfg, NULL);
+    if (rbg != tb->bg || rfg != tb->fg)
+        compute_palette(tb);
+    Boolean hovered = bd && bd->hovered;
+    Boolean set = bd && bd->toggle && item_set(tb, bd->id);
+    Boolean raised = !tb->cat->flat || hovered;
+    Pixel fill = set ? tb->set_fill : tb->bg;
+    Pixel top, bottom, cur = 0;
+
+    if (set) {
+        top = tb->bottom;
+        bottom = tb->top;
+    } else if (raised) {
+        top = tb->top;
+        bottom = tb->bottom;
     } else {
-        top = row_top;
-        bottom = row_bottom;
-        if (tb->high_contrast && bd && bd->hovered)
-            top = bottom = fg;
+        top = bottom = tb->bg;
+    }
+    if (tb->high_contrast && (set || hovered))
+        top = bottom = tb->fg;
+    XtVaGetValues(w, XmNbackground, &cur, NULL);
+    if (cur != fill) {
+        XtVaSetValues(w, XmNbackground, fill, NULL);
+        if (bd)
+            apply_pixmaps(tb, w, bd->cat_index, fill);
     }
     /* Motif draws insensitive label text in XmNinsensitiveForeground, which
      * defaults to the widget's own bottom shadow colour.  The flat look sets
      * that shadow to the background at rest, so pin the insensitive text to
-     * the palette's real bottom shadow colour; otherwise a disabled button
-     * (and every text-fallback button) would draw its label invisibly. */
+     * the palette's dimmed-text colour; otherwise a disabled button (and
+     * every text-fallback button) would draw its label invisibly. */
     XtVaSetValues(w, XmNtopShadowColor, top, XmNbottomShadowColor, bottom,
-                  XmNinsensitiveForeground, row_bottom, NULL);
+                  XmNforeground, tb->fg, XmNarmColor, tb->arm,
+                  XmNinsensitiveForeground, tb->insensitive_fg, NULL);
+    if (tb->high_contrast && tb->highlight > 0)
+        XtVaSetValues(w, XmNhighlightColor, tb->fg, NULL);
 }
 
 static void
@@ -234,7 +309,7 @@ crossing_eh(Widget w, XtPointer client, XEvent *ev, Boolean *cont)
         bd->hovered = True;
     else if (ev->type == LeaveNotify)
         bd->hovered = False;
-    apply_flat(bd->tb, w, bd);
+    apply_look(bd->tb, w, bd);
 }
 
 /* ------------------------------------------------------------------ */
@@ -265,6 +340,15 @@ dispatch(DtToolbar tb, const char *id, int reason, XEvent *ev, Widget w,
     it->activate(&cbs, it->item_data);
 }
 
+/* Redraw the row button of `id` for its current state. */
+static void
+refresh_item(DtToolbar tb, const char *id)
+{
+    int e = entry_by_id(tb, id);
+    if (e >= 0 && tb->entries[e].w && tb->entries[e].bd)
+        apply_look(tb, tb->entries[e].w, (BtnData *)tb->entries[e].bd);
+}
+
 static void
 set_radio_state(DtToolbar tb, const char *id)
 {
@@ -283,11 +367,7 @@ set_radio_state(DtToolbar tb, const char *id)
             s->has_set = True;
             s->set = on;
         }
-        int e = entry_by_id(tb, o->id);
-        if (e >= 0 && tb->entries[e].w && XmIsToggleButton(tb->entries[e].w)) {
-            XmToggleButtonSetState(tb->entries[e].w, on, False);
-            apply_flat(tb, tb->entries[e].w, NULL);
-        }
+        refresh_item(tb, o->id);
     }
 }
 
@@ -313,23 +393,20 @@ push_cb(Widget w, XtPointer client, XtPointer call)
              w, False, bd->overflow_entry);
 }
 
+/* A toggle or radio item changed by the user, on the row or in the
+ * overflow menu: store, redraw, report VALUE_CHANGED once. */
 static void
-toggle_cb(Widget w, XtPointer client, XtPointer call)
+user_set(BtnData *bd, Widget w, Boolean set, XEvent *ev)
 {
-    BtnData *bd = (BtnData *)client;
-    XmToggleButtonCallbackStruct *cbs = (XmToggleButtonCallbackStruct *)call;
-    if (!bd || bd->tb->destroying)
-        return;
     DtToolbar tb = bd->tb;
     const DtToolbarItem *it = cat_item(tb, bd->cat_index);
     if (!it)
         return;
-    Boolean set = cbs->set ? True : False;
     if (it->kind == DtTOOLBAR_RADIO) {
-        if (!set) {
-            /* Exactly one stays set. */
-            XmToggleButtonSetState(w, True, False);
-            apply_flat(tb, bd->overflow_entry ? NULL : w, bd);
+        if (!set || item_set(tb, it->id)) {
+            /* Exactly one stays set; choosing the set one changes nothing. */
+            if (bd->overflow_entry)
+                XmToggleButtonSetState(w, True, False);
             return;
         }
         set_radio_state(tb, it->id);
@@ -339,11 +416,37 @@ toggle_cb(Widget w, XtPointer client, XtPointer call)
             s->has_set = True;
             s->set = set;
         }
+        refresh_item(tb, it->id);
     }
-    if (!bd->overflow_entry)
-        apply_flat(tb, w, bd);
-    dispatch(tb, it->id, DtTOOLBAR_REASON_VALUE_CHANGED, cbs->event, w, set,
+    dispatch(tb, it->id, DtTOOLBAR_REASON_VALUE_CHANGED, ev, w, set,
              bd->overflow_entry);
+}
+
+/* Overflow menu entry of a toggle or radio item (XmToggleButtonGadget). */
+static void
+toggle_cb(Widget w, XtPointer client, XtPointer call)
+{
+    BtnData *bd = (BtnData *)client;
+    XmToggleButtonCallbackStruct *cbs = (XmToggleButtonCallbackStruct *)call;
+    if (!bd || bd->tb->destroying)
+        return;
+    user_set(bd, w, cbs->set ? True : False, cbs->event);
+}
+
+/* Row button of a toggle or radio item: a click flips a toggle and sets a
+ * radio item. */
+static void
+toggle_push_cb(Widget w, XtPointer client, XtPointer call)
+{
+    BtnData *bd = (BtnData *)client;
+    XmAnyCallbackStruct *cbs = (XmAnyCallbackStruct *)call;
+    if (!bd || bd->tb->destroying)
+        return;
+    const DtToolbarItem *it = cat_item(bd->tb, bd->cat_index);
+    if (!it)
+        return;
+    Boolean set = it->kind == DtTOOLBAR_RADIO ? True : !item_set(bd->tb, it->id);
+    user_set(bd, w, set, cbs ? cbs->event : NULL);
 }
 
 static void
@@ -759,7 +862,6 @@ overflow_cb(Widget w, XtPointer client, XtPointer call)
 static void
 compute_metrics(DtToolbar tb)
 {
-    Pixel fg = 0, bg = 0;
     tb->scale = _DtTbScale(tb->container);
     tb->icon_px = DtToolbarIconPixels(tb->container, tb->cat->icon_points);
     tb->margin = pt(tb, 3);
@@ -771,11 +873,65 @@ compute_metrics(DtToolbar tb)
     tb->pad_v = pt(tb, 3);
     tb->pad_h = pt(tb, 4);
     tb->gap = pt(tb, 4);
-    XtVaGetValues(tb->row, XmNforeground, &fg, XmNbackground, &bg, NULL);
+    /* Labels mode: every labelled item is a cell at least about two icons
+     * wide with the text inset on both sides, cells are separated like
+     * Finder or Explorer toolbar items, and widths round up to a step so
+     * neighbours with similar labels get the same width. */
+    tb->label_spacing = pt(tb, 4);
+    tb->label_pad = pt(tb, 6);
+    tb->label_min_w = (int)lround(tb->icon_px * 2.0);
+    tb->label_step = pt(tb, 8);
+    compute_palette(tb);
+    /* With keyboardFocus the focus ring takes its width out of the
+     * button's margin, so the icon keeps its full size. */
+    tb->highlight = tb->cat->keyboard_focus ? pt(tb, 1) : 0;
+    if (tb->highlight + tb->shadow > tb->margin)
+        tb->highlight = tb->margin - tb->shadow;
+}
+
+/* Colours of the row's palette (again after a live palette change). */
+static void
+compute_palette(DtToolbar tb)
+{
+    Pixel fg = 0, bg = 0, top = 0, bottom = 0, sel = 0;
+    XtVaGetValues(tb->row, XmNforeground, &fg, XmNbackground, &bg,
+                  XmNtopShadowColor, &top, XmNbottomShadowColor, &bottom, NULL);
     unsigned long frgb = _DtTbPixelRgb(tb->row, fg), brgb = _DtTbPixelRgb(tb->row, bg);
     double lf = luminance(frgb), lb = luminance(brgb);
     double hi = lf > lb ? lf : lb, lo = lf > lb ? lb : lf;
     tb->high_contrast = (hi + 0.05) / (lo + 0.05) >= 7.0 && lb < 0.2;
+    /* The palette's select colour for this background, as XmToggleButton
+     * and XmPushButton (armColor) derive it. */
+    Colormap cmap = 0;
+    XtVaGetValues(tb->row, XmNcolormap, &cmap, NULL);
+    XmGetColors(XtScreen(tb->row), cmap, bg, NULL, NULL, NULL, &sel);
+    tb->bg = bg;
+    tb->fg = fg;
+    tb->top = top;
+    tb->bottom = bottom;
+    if (tb->high_contrast) {
+        /* Fills a clear step away from the background and from each
+         * other; the dark-keyline icons stay legible on both. */
+        tb->set_fill = _DtTbBlendPixel(tb->row, fg, bg, 30);
+        tb->arm = _DtTbBlendPixel(tb->row, fg, bg, 50);
+        tb->insensitive_fg = _DtTbBlendPixel(tb->row, fg, bg, 55);
+    } else {
+        tb->set_fill = sel;
+        tb->arm = sel;
+        tb->insensitive_fg = bottom;
+    }
+}
+
+/* Width of a labelled item for text width `tw`. */
+static int
+label_cell_width(DtToolbar tb, int tw)
+{
+    int w = tw + 2 * tb->label_pad + 2 * tb->margin;
+    if (w < tb->label_min_w)
+        w = tb->label_min_w;
+    if (tb->label_step > 1)
+        w = (w + tb->label_step - 1) / tb->label_step * tb->label_step;
+    return w;
 }
 
 static void
@@ -799,8 +955,7 @@ present_button(DtToolbar tb, int i)
     _DtTbEntry *e = &tb->entries[i];
     const DtToolbarItem *it = cat_item(tb, e->cat_index);
     Widget w = e->w;
-    Pixel bg = 0, arm = 0, sel = 0;
-    Boolean toggle = XmIsToggleButton(w);
+    BtnData *bd = (BtnData *)e->bd;
     Boolean labels = tb->cat->labels;
     Boolean important = (it->flags & DtTOOLBAR_IMPORTANT) != 0;
     const char *icon = item_icon(tb, e->cat_index);
@@ -808,45 +963,33 @@ present_button(DtToolbar tb, int i)
     const char *tip = item_tooltip(tb, e->cat_index);
     int m = tb->margin, ipx = tb->icon_px;
     Dimension tw = 0, th = 0;
+    Pixel fill = bd && bd->toggle && item_set(tb, it->id) ? tb->set_fill : tb->bg;
 
-    XtVaGetValues(w, XmNbackground, &bg, NULL);
-    if (toggle)
-        XtVaGetValues(w, XmNselectColor, &sel, NULL);
-    else
-        XtVaGetValues(w, XmNarmColor, &arm, NULL);
-
-    Pixmap pm = icon ? DtToolbarGetIcon(w, icon, ipx, bg, DtTOOLBAR_ICON_NORMAL)
+    Pixmap pm = icon ? DtToolbarGetIcon(w, icon, ipx, fill, DtTOOLBAR_ICON_NORMAL)
                      : XmUNSPECIFIED_PIXMAP;
     e->has_icon = pm != XmUNSPECIFIED_PIXMAP;
     XmString s = XmStringCreateLocalized((String)label);
     text_extent(w, label, &tw, &th);
 
-    if (e->has_icon) {
-        Pixmap ins = DtToolbarGetIcon(w, icon, ipx, bg, DtTOOLBAR_ICON_INSENSITIVE);
-        Pixmap act = DtToolbarGetIcon(w, icon, ipx, toggle ? sel : arm,
-                                      DtTOOLBAR_ICON_ARMED);
-        XtVaSetValues(w, XmNlabelPixmap, pm, XmNlabelInsensitivePixmap, ins, NULL);
-        if (toggle)
-            XtVaSetValues(w, XmNselectPixmap, act, XmNselectInsensitivePixmap, ins, NULL);
-        else
-            XtVaSetValues(w, XmNarmPixmap, act, NULL);
-    }
+    if (e->has_icon)
+        apply_pixmaps(tb, w, e->cat_index, fill);
     if (!e->has_icon) {
         XtVaSetValues(w, XmNlabelType, XmSTRING, XmNlabelString, s, NULL);
-        e->nat_w = tw + 2 * m;
         e->nat_h = th + 2 * m;
-        int min = ipx + 2 * m;
-        if (labels && e->nat_w < (int)lround(1.6 * ipx))
-            e->nat_w = (int)lround(1.6 * ipx);
-        if (!labels && e->nat_w < min)
-            e->nat_w = min;
+        if (labels) {
+            e->nat_w = label_cell_width(tb, tw);
+        } else {
+            int min = ipx + 2 * m;
+            e->nat_w = tw + 2 * m;
+            if (e->nat_w < min)
+                e->nat_w = min;
+        }
     } else if (labels) {
         int pad = pt(tb, 2);
         XtVaSetValues(w, XmNlabelType, XmPIXMAP_AND_STRING, XmNlabelString, s,
                       XmNpixmapPlacement, XmPIXMAP_TOP,
                       XmNpixmapTextPadding, pad, NULL);
-        int wmin = (int)lround(1.6 * ipx);
-        e->nat_w = tw + 2 * m > wmin ? tw + 2 * m : wmin;
+        e->nat_w = label_cell_width(tb, tw);
         e->nat_h = ipx + pad + th + 2 * m;
     } else if (important) {
         XtVaSetValues(w, XmNlabelType, XmPIXMAP_AND_STRING, XmNlabelString, s,
@@ -859,12 +1002,6 @@ present_button(DtToolbar tb, int i)
         e->nat_w = e->nat_h = ipx + 2 * m;
     }
     XmStringFree(s);
-    /* XmToggleButton grows marginTop/Bottom for its indicator even with
-     * indicatorOn off, which pushes the label down; the toolbar centres
-     * the content itself. */
-    if (toggle)
-        XtVaSetValues(w, XmNmarginTop, 0, XmNmarginBottom, 0, XmNmarginLeft, 0,
-                      XmNmarginRight, 0, NULL);
     if (tip && tip[0]) {
         XmString ts = XmStringCreateLocalized((String)tip);
         XtVaSetValues(w, XmNtoolTipString, ts, NULL);
@@ -879,13 +1016,13 @@ create_button(DtToolbar tb, int i)
     const DtToolbarItem *it = cat_item(tb, e->cat_index);
     Arg a[16];
     Cardinal n = 0;
-    int inner = tb->margin - tb->shadow;
+    int inner = tb->margin - tb->shadow - tb->highlight;
     Boolean kbd = tb->cat->keyboard_focus;
 
     XtSetArg(a[n], XmNshadowThickness, tb->shadow); n++;
     XtSetArg(a[n], XmNmarginWidth, inner); n++;
     XtSetArg(a[n], XmNmarginHeight, inner); n++;
-    XtSetArg(a[n], XmNhighlightThickness, kbd ? 1 : 0); n++;
+    XtSetArg(a[n], XmNhighlightThickness, tb->highlight); n++;
     XtSetArg(a[n], XmNtraversalOn, kbd); n++;
     XtSetArg(a[n], XmNrecomputeSize, False); n++;
     XtSetArg(a[n], XmNalignment, XmALIGNMENT_CENTER); n++;
@@ -906,17 +1043,18 @@ create_button(DtToolbar tb, int i)
         e->w = w;
         return w;
     }
+    XtSetArg(a[n], XmNbackground, tb->bg); n++;
+    XtSetArg(a[n], XmNarmColor, tb->arm); n++;
+    w = XtCreateWidget(it->id, xmPushButtonWidgetClass, tb->row, a, n);
+    bd = btn_data(tb, w, it->id, e->cat_index, False);
+    if (!bd) {
+        XtDestroyWidget(w);
+        return NULL;
+    }
     if (it->kind == DtTOOLBAR_TOGGLE || it->kind == DtTOOLBAR_RADIO) {
-        XtSetArg(a[n], XmNindicatorOn, XmINDICATOR_NONE); n++;
-        XtSetArg(a[n], XmNfillOnSelect, True); n++;
-        XtSetArg(a[n], XmNindicatorSize, 1); n++;
-        XtSetArg(a[n], XmNset, item_set(tb, it->id) ? XmSET : XmUNSET); n++;
-        w = XtCreateWidget(it->id, xmToggleButtonWidgetClass, tb->row, a, n);
-        bd = btn_data(tb, w, it->id, e->cat_index, False);
-        XtAddCallback(w, XmNvalueChangedCallback, toggle_cb, bd);
+        bd->toggle = True;
+        XtAddCallback(w, XmNactivateCallback, toggle_push_cb, bd);
     } else {
-        w = XtCreateWidget(it->id, xmPushButtonWidgetClass, tb->row, a, n);
-        bd = btn_data(tb, w, it->id, e->cat_index, False);
         XtAddCallback(w, XmNactivateCallback, push_cb, bd);
         if (it->flags & DtTOOLBAR_AUTOREPEAT) {
             XtAddCallback(w, XmNarmCallback, arm_cb, bd);
@@ -929,17 +1067,17 @@ create_button(DtToolbar tb, int i)
     if (kbd)
         XtAddEventHandler(w, KeyPressMask, False, key_eh, tb);
     e->w = w;
+    e->bd = bd;
     present_button(tb, i);
     XtSetSensitive(w, item_sensitive(tb, it->id));
-    apply_flat(tb, w, bd);
+    apply_look(tb, w, bd);
     return w;
 }
 
 static void
 present_overflow(DtToolbar tb)
 {
-    Pixel bg = 0, arm = 0;
-    XtVaGetValues(tb->overflow_btn, XmNbackground, &bg, XmNarmColor, &arm, NULL);
+    Pixel bg = tb->bg, arm = tb->arm;
     Pixmap pm = DtToolbarGetIcon(tb->overflow_btn, "view-more", tb->icon_px, bg,
                                  DtTOOLBAR_ICON_NORMAL);
     if (pm != XmUNSPECIFIED_PIXMAP) {
@@ -966,6 +1104,7 @@ ensure_overflow(DtToolbar tb)
                       XmNmarginWidth, tb->margin - tb->shadow,
                       XmNmarginHeight, tb->margin - tb->shadow, NULL);
         present_overflow(tb);
+        apply_look(tb, tb->overflow_btn, NULL);
         return;
     }
     tb->overflow_btn = XtVaCreateWidget("toolbarOverflow", xmPushButtonWidgetClass,
@@ -983,7 +1122,7 @@ ensure_overflow(DtToolbar tb)
                       crossing_eh, bd);
     XtAddEventHandler(tb->overflow_btn, ButtonPressMask, False, press_eh, tb);
     present_overflow(tb);
-    apply_flat(tb, tb->overflow_btn, bd);
+    apply_look(tb, tb->overflow_btn, bd);
 }
 
 static void
@@ -1077,7 +1216,13 @@ _DtTbInstanceRebuild(DtToolbar tb)
     }
     tb->btn_h = btn_h;
     tb->row_h = btn_h + 2 * tb->pad_v;
-    XtVaSetValues(tb->row, XmNheight, tb->row_h, NULL);
+    if (tb->row->core.height != tb->row_h) {
+        KeepSize keep;
+        keep_begin(tb, &keep);
+        XtVaSetValues(tb->row, XmNheight, tb->row_h, NULL);
+        fit_parent(tb);
+        keep_end(tb, &keep);
+    }
     relayout(tb);
     schedule_update(tb);
 }
@@ -1129,7 +1274,8 @@ relayout(DtToolbar tb)
         }
     }
     oh = (Dimension)tb->btn_h;
-    tb->overflowing = _DtTbLayout(tb->slots, tb->n_entries, avail, tb->spacing,
+    tb->overflowing = _DtTbLayout(tb->slots, tb->n_entries, avail,
+                                  tb->cat->labels ? tb->label_spacing : tb->spacing,
                                   tb->pad_h, tb->pad_h, ow, &overflow_x);
     int rtl = _DtTbIsRtl(tb->row);
     for (int i = 0; i < tb->n_entries; i++) {
@@ -1182,6 +1328,86 @@ resize_cb(Widget w, XtPointer client, XtPointer call)
 /* Visibility and followers                                            */
 /* ------------------------------------------------------------------ */
 
+/*
+ * Window size while the toolbar appears, disappears or changes height.
+ * DtTOOLBAR_KEEP_WINDOW_SIZE turns the shell's allowShellResize off for the
+ * change and puts the old size back if the shell moved anyway;
+ * DtTOOLBAR_RESIZE_WINDOW leaves the shell alone, so the parent may grow
+ * or shrink the window by the toolbar's height.
+ */
+static void
+keep_begin(DtToolbar tb, KeepSize *k)
+{
+    memset(k, 0, sizeof(*k));
+    if (tb->window_policy != DtTOOLBAR_KEEP_WINDOW_SIZE || !tb->shell
+        || !XtIsRealized(tb->shell) || tb->shell->core.being_destroyed)
+        return;
+    k->active = True;
+    k->allow = True;
+    XtVaGetValues(tb->shell, XmNwidth, &k->w, XmNheight, &k->h,
+                  XmNallowShellResize, &k->allow, NULL);
+    XtVaSetValues(tb->shell, XmNallowShellResize, False, NULL);
+}
+
+static void
+keep_end(DtToolbar tb, KeepSize *k)
+{
+    Dimension nw = 0, nh = 0;
+    if (!k->active || tb->shell->core.being_destroyed)
+        return;
+    XtVaSetValues(tb->shell, XmNallowShellResize, k->allow, NULL);
+    XtVaGetValues(tb->shell, XmNwidth, &nw, XmNheight, &nh, NULL);
+    if (nw != k->w || nh != k->h)
+        XtVaSetValues(tb->shell, XmNwidth, k->w, XmNheight, k->h, NULL);
+}
+
+/*
+ * Give the toolbar its height and, in a main window's toolbar area, the
+ * area its preferred height.
+ *
+ * The container is an XmForm that sizes itself from the row and the rule;
+ * it is set explicitly so that a parent which laid it out before the row
+ * had its height (a toolbar created before the shell is realized, in an
+ * area that already holds a follower) asks again.
+ *
+ * XmMainWindow passes a command-area height change on to the shell and
+ * refuses it when the shell may not resize (allowShellResize off, which
+ * is how the window keeps its size), so the area would keep its old
+ * height: a hidden toolbar left a gap, a shown or taller one pushed the
+ * followers out of sight.  Then the area is resized directly and the main
+ * window lays out its children again within its own size, which hands the
+ * difference to the work window.
+ */
+static void
+fit_parent(DtToolbar tb)
+{
+    if (tb->destroying)
+        return;
+    if (XtIsManaged(tb->container)) {
+        int rule_h = tb->rule && tb->rule->core.height > 1 ? tb->rule->core.height : 2;
+        int want = tb->row_h + rule_h;
+        if (want > 1 && tb->container->core.height != want)
+            XtVaSetValues(tb->container, XmNheight, (Dimension)want, NULL);
+    }
+    Widget area = tb->parent, mw = area ? XtParent(area) : NULL;
+    if (!mw || !XmIsMainWindow(mw) || !XtIsRealized(mw) || !XtIsManaged(area)
+        || mw->core.being_destroyed)
+        return;
+    XtWidgetGeometry pref;
+    memset(&pref, 0, sizeof(pref));
+    (void)XtQueryGeometry(area, NULL, &pref);
+    if (!(pref.request_mode & CWHeight) || pref.height < 1
+        || pref.height == area->core.height)
+        return;
+    XtVaSetValues(area, XmNheight, pref.height, NULL);
+    if (area->core.height != pref.height) {
+        XtResizeWidget(area, area->core.width, pref.height, area->core.border_width);
+        XtWidgetProc resize = XtClass(mw)->core_class.resize;
+        if (resize)
+            (*resize)(mw);
+    }
+}
+
 static void
 attach_follower(DtToolbar tb, _DtTbFollower *f, Boolean to_toolbar)
 {
@@ -1204,19 +1430,13 @@ _DtTbInstanceApplyVisible(DtToolbar tb)
 {
     Boolean show = tb->inst_visible >= 0 ? (Boolean)tb->inst_visible
                                          : tb->cat->visible;
-    Dimension sw = 0, sh = 0;
-    Boolean allow = True, realized;
+    KeepSize keep;
 
     if (tb->destroying)
         return;
     if (show == tb->shown && XtIsManaged(tb->container) == show)
         return;
-    realized = tb->shell && XtIsRealized(tb->shell);
-    if (realized) {
-        XtVaGetValues(tb->shell, XmNwidth, &sw, XmNheight, &sh,
-                      XmNallowShellResize, &allow, NULL);
-        XtVaSetValues(tb->shell, XmNallowShellResize, False, NULL);
-    }
+    keep_begin(tb, &keep);
     tb->shown = show;
     if (show) {
         XtManageChild(tb->container);
@@ -1227,15 +1447,18 @@ _DtTbInstanceApplyVisible(DtToolbar tb)
             attach_follower(tb, &tb->followers[i], False);
         XtUnmanageChild(tb->container);
     }
-    if (realized) {
-        Dimension nw = 0, nh = 0;
-        XtVaSetValues(tb->shell, XmNallowShellResize, allow, NULL);
-        XtVaGetValues(tb->shell, XmNwidth, &nw, XmNheight, &nh, NULL);
-        if (nw != sw || nh != sh)
-            XtVaSetValues(tb->shell, XmNwidth, sw, XmNheight, sh, NULL);
-    }
+    fit_parent(tb);
+    keep_end(tb, &keep);
     if (show)
         schedule_update(tb);
+}
+
+void
+DtToolbarSetWindowPolicy(DtToolbar tb, DtToolbarWindowPolicy policy)
+{
+    if (tb)
+        tb->window_policy = policy == DtTOOLBAR_RESIZE_WINDOW ? DtTOOLBAR_RESIZE_WINDOW
+                                                              : DtTOOLBAR_KEEP_WINDOW_SIZE;
 }
 
 void
@@ -1349,11 +1572,7 @@ DtToolbarSetState(DtToolbar tb, const char *id, Boolean set)
         return;
     s->has_set = True;
     s->set = set ? True : False;
-    int e = entry_by_id(tb, id);
-    if (e >= 0 && tb->entries[e].w && XmIsToggleButton(tb->entries[e].w)) {
-        XmToggleButtonSetState(tb->entries[e].w, s->set, False);
-        apply_flat(tb, tb->entries[e].w, NULL);
-    }
+    refresh_item(tb, id);
 }
 
 Boolean
@@ -1509,10 +1728,18 @@ DtToolbarCreateMainWindowArea(Widget main_window)
     Widget area = XtNameToWidget(main_window, "toolbarArea");
     if (area)
         return area;
-    area = XtVaCreateManagedWidget("toolbarArea", xmFormWidgetClass, main_window,
-                                   XmNshadowThickness, 0,
-                                   XmNmarginWidth, 0,
-                                   XmNmarginHeight, 0, NULL);
+    /* The child type makes XmMainWindow file the area as its command
+     * window when it is inserted; without it the main window adopts a new
+     * child as its work window (dtinfo's Book List lost its list layout). */
+    Arg a[4];
+    Cardinal n = 0;
+    XtSetArg(a[n], XmNshadowThickness, 0); n++;
+    XtSetArg(a[n], XmNmarginWidth, 0); n++;
+    XtSetArg(a[n], XmNmarginHeight, 0); n++;
+    if (XmIsMainWindow(main_window)) {
+        XtSetArg(a[n], XmNscrolledWindowChildType, XmCOMMAND_WINDOW); n++;
+    }
+    area = XtCreateManagedWidget("toolbarArea", xmFormWidgetClass, main_window, a, n);
     if (XmIsMainWindow(main_window))
         XtVaSetValues(main_window, XmNcommandWindow, area, NULL);
     return area;

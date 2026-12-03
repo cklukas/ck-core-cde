@@ -812,26 +812,19 @@ CreateMenu(Widget termView, Widget parent, Boolean menuBar,
 		          ks,
 			  nullptr, nullptr, scrollBarToggleCallback, nullptr);
 
-	/* "Toolbar" beside "Menu Bar" and "Scroll Bar".  The shared
-	 * toolbar helper keeps it in step with the toolbar of every
-	 * terminal window and with the toolbar's own Hide Toolbar.
+	/* "Toolbar" beside "Menu Bar" and "Scroll Bar" (T is taken, so
+	 * its mnemonic is o).  The shared toolbar helper keeps it in step
+	 * with the toolbar of every terminal window and with the toolbar's
+	 * own Hide Toolbar.
 	 */
 	{
 	    DtToolbarCatalog cat = _DtTermViewToolbarCatalog(termView);
-	    Widget toggle = nullptr;
 
 	    if (cat)
-		toggle = DtToolbarCreateShowToggle(cat, pulldown[pc],
-			"toolbarToggle");
-	    if (toggle) {
-		XmString label = XmStringCreateLocalized(
-			GETMESSAGE(NL_SETN_ViewMenu,100, "Toolbar"));
-
-		ks = XStringToKeysym(GETMESSAGE(NL_SETN_ViewMenu,101, "o"));
-		(void) XtVaSetValues(toggle, XmNlabelString, label,
-			XmNmnemonic, ks, nullptr);
-		XmStringFree(label);
-	    }
+		(void) DtToolbarCreateShowToggle(cat, pulldown[pc],
+			"toolbarToggle",
+			GETMESSAGE(NL_SETN_ViewMenu,100, "Toolbar"),
+			GETMESSAGE(NL_SETN_ViewMenu,101, "o"));
 	}
 
 	ks = XStringToKeysym(GETMESSAGE(NL_SETN_ViewMenu,37, "G"));

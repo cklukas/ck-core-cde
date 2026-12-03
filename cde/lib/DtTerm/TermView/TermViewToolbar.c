@@ -229,6 +229,10 @@ _DtTermViewToolbarCreate
 	return;
     tw->termview.toolbar = (XtPointer) tb;
     tw->termview.toolbarWidget = DtToolbarGetWidget(tb);
+    /* Like Options > Menu Bar: showing or hiding the toolbar makes the
+     * window taller or shorter, so the terminal keeps its rows and no line
+     * moves into the scroll-back. */
+    DtToolbarSetWindowPolicy(tb, DtTOOLBAR_RESIZE_WINDOW);
     DtToolbarSetUpdateProc(tb, updateToolbar);
 
     if (tw->termview.term)

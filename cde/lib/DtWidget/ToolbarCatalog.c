@@ -7,6 +7,12 @@
  * ~/.dt/toolbars/<app>.conf, re-reads the file when another process
  * changed it, broadcasts every change to the instances of this process and
  * keeps the View-menu toggles of every window in sync.
+ *
+ * A change applies at once; the file is written (atomically, with fsync)
+ * once changes have settled for SAVE_DELAY_MS, so a burst of changes or a
+ * one-time import at start-up costs one write off the critical path.
+ * Pending writes are flushed when the catalogue is destroyed and at
+ * exit().
  */
 
 #include <errno.h>
@@ -14,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 
 #include <X11/IntrinsicP.h>
 #include <X11/CoreP.h>
@@ -31,6 +38,9 @@ extern char *_DtWidgetGetMessage(int set, int n, char *s);
 #endif
 
 static DtToolbarCatalog registry;
+
+/* Quiet time after the last settings change before the file is written. */
+#define SAVE_DELAY_MS 400
 
 const char *
 _DtTbMsg(int n, const char *def)
@@ -211,8 +221,8 @@ load_settings(DtToolbarCatalog cat)
     _DtTbConfFree(&conf);
 }
 
-void
-_DtTbCatSave(DtToolbarCatalog cat)
+static void
+write_settings(DtToolbarCatalog cat)
 {
     if ((cat->flags & DtTOOLBAR_NO_PERSIST) || !cat->conf_path || cat->read_only)
         return;
@@ -260,6 +270,76 @@ _DtTbCatSave(DtToolbarCatalog cat)
     _DtTbConfFree(&conf);
 }
 
+static void
+cancel_save(DtToolbarCatalog cat)
+{
+    if (cat->save_id)
+        XtRemoveTimeOut(cat->save_id);
+    cat->save_id = 0;
+    cat->dirty = False;
+}
+
+void
+_DtTbCatFlush(DtToolbarCatalog cat)
+{
+    if (!cat || !cat->dirty)
+        return;
+    cancel_save(cat);
+    write_settings(cat);
+}
+
+static void
+save_timeout(XtPointer client, XtIntervalId *id)
+{
+    DtToolbarCatalog cat = (DtToolbarCatalog)client;
+    (void)id;
+    cat->save_id = 0;
+    _DtTbCatFlush(cat);
+}
+
+/* Only the process that created the catalogues writes at exit, not a
+ * child that called exit() after fork(). */
+static pid_t exit_flush_pid;
+
+static void
+flush_at_exit(void)
+{
+    if (getpid() != exit_flush_pid)
+        return;
+    for (DtToolbarCatalog cat = registry; cat; cat = cat->next)
+        if (cat->dirty) {
+            cat->save_id = 0;  /* the application context may be gone */
+            cat->dirty = False;
+            write_settings(cat);
+        }
+}
+
+/* Record that the settings changed; the write follows once changes have
+ * settled.  Customize OK, Show Toolbar, Show Labels, Remove from Toolbar
+ * and Restore Defaults all come here. */
+void
+_DtTbCatSave(DtToolbarCatalog cat)
+{
+    if ((cat->flags & DtTOOLBAR_NO_PERSIST) || !cat->conf_path || cat->read_only)
+        return;
+    cat->dirty = True;
+    if (cat->save_id)
+        XtRemoveTimeOut(cat->save_id);
+    cat->save_id = 0;
+    if (!cat->app_shell || cat->app_shell->core.being_destroyed) {
+        _DtTbCatFlush(cat);
+        return;
+    }
+    cat->save_id = XtAppAddTimeOut(XtWidgetToApplicationContext(cat->app_shell),
+                                   SAVE_DELAY_MS, save_timeout, cat);
+}
+
+void
+DtToolbarCatalogFlush(DtToolbarCatalog cat)
+{
+    _DtTbCatFlush(cat);
+}
+
 void
 _DtTbCatNotify(DtToolbarCatalog cat, unsigned int what)
 {
@@ -292,6 +372,8 @@ DtToolbarCatalogReload(DtToolbarCatalog cat)
         return;
     Boolean old_visible = cat->visible, old_labels = cat->labels;
     Boolean old_user = cat->has_user_layout;
+    /* The file wins over a write still waiting in this process. */
+    cancel_save(cat);
     _DtTbList old;
     _DtTbListInit(&old);
     _DtTbListCopy(&old, &cat->layout);
@@ -321,6 +403,10 @@ _DtTbCatCheckReload(DtToolbarCatalog cat)
 {
     struct stat st;
     if (!cat || (cat->flags & DtTOOLBAR_NO_PERSIST) || !cat->conf_path)
+        return;
+    /* A change of this process is still to be written; it is newer than
+     * anything in the file and rewrites this catalogue's section anyway. */
+    if (cat->dirty)
         return;
     int exists = stat(cat->conf_path, &st) == 0;
     if (!exists && !cat->have_stat)
@@ -453,6 +539,10 @@ DtToolbarCatalogCreate(Widget app_shell, const char *app, const char *name,
     }
     load_settings(cat);
 
+    if (!exit_flush_pid) {
+        exit_flush_pid = getpid();
+        atexit(flush_at_exit);
+    }
     cat->next = registry;
     registry = cat;
     return cat;
@@ -467,6 +557,7 @@ DtToolbarCatalogDestroy(DtToolbarCatalog cat)
 {
     if (!cat)
         return;
+    _DtTbCatFlush(cat);
     for (DtToolbarCatalog *pp = &registry; *pp; pp = &(*pp)->next) {
         if (*pp == cat) {
             *pp = cat->next;
@@ -853,7 +944,8 @@ make_entry(DtToolbarCatalog cat, Widget pane, const char *name, unsigned int whi
 
 static Widget
 create_entries(DtToolbarCatalog cat, Widget pane, unsigned int which,
-               const char *toggle_name)
+               const char *toggle_name, const char *toggle_label,
+               const char *toggle_mnemonic)
 {
     Widget first = NULL, w;
     if (!cat || !pane)
@@ -863,7 +955,9 @@ create_entries(DtToolbarCatalog cat, Widget pane, unsigned int which,
     if (which & DtTOOLBAR_MENU_SHOW_TOOLBAR) {
         w = make_entry(cat, pane, toggle_name ? toggle_name : "showToolbar",
                        DtTOOLBAR_MENU_SHOW_TOOLBAR,
-                       _DtTbMsg(1, "Show Toolbar"), _DtTbMsg(2, "T"));
+                       toggle_label && toggle_label[0] ? toggle_label
+                                                       : _DtTbMsg(1, "Show Toolbar"),
+                       toggle_mnemonic ? toggle_mnemonic : _DtTbMsg(2, "T"));
         if (!first)
             first = w;
     }
@@ -885,14 +979,15 @@ create_entries(DtToolbarCatalog cat, Widget pane, unsigned int which,
 Widget
 DtToolbarCreateMenuEntries(DtToolbarCatalog cat, Widget pulldown, unsigned int which)
 {
-    return create_entries(cat, pulldown, which, NULL);
+    return create_entries(cat, pulldown, which, NULL, NULL, NULL);
 }
 
 Widget
-DtToolbarCreateShowToggle(DtToolbarCatalog cat, Widget pulldown, const char *name)
+DtToolbarCreateShowToggle(DtToolbarCatalog cat, Widget pulldown, const char *name,
+                          const char *label, const char *mnemonic)
 {
     return create_entries(cat, pulldown, DtTOOLBAR_MENU_SHOW_TOOLBAR,
-                          name && name[0] ? name : NULL);
+                          name && name[0] ? name : NULL, label, mnemonic);
 }
 
 void

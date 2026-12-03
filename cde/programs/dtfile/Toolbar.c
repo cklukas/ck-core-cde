@@ -486,48 +486,6 @@ item_hook(DtToolbar tb, const char *id, Widget button, XtPointer data)
 /* Catalogue and windows                                               */
 /* ------------------------------------------------------------------ */
 
-/*
- * The toolbar's container is created and managed before the window is
- * realized, inside the command area that already holds the header.  With
- * CK Core Motif at the pinned revision the command area keeps the
- * container at its initial height of one pixel (it never asks the
- * container again), so the toolbar row would be clipped away.  Give the
- * container its preferred height after creation and after every change of
- * labels, layout or icon size.
- */
-static void
-fit_toolbar(DtfileToolbarWin *win)
-{
-    Widget c = win && win->tb ? DtToolbarGetWidget(win->tb) : NULL;
-    if (!c || !XtIsManaged(c))
-        return;
-    XtWidgetGeometry pref;
-    memset(&pref, 0, sizeof(pref));
-    (void)XtQueryGeometry(c, NULL, &pref);
-    if ((pref.request_mode & CWHeight) && pref.height > 1 && pref.height != XtHeight(c))
-        XtVaSetValues(c, XmNheight, pref.height, NULL);
-}
-
-static void
-fit_all_cb(XtPointer client_data, XtIntervalId *id)
-{
-    (void)client_data;
-    (void)id;
-    for (int i = 0; i < g_nwins; ++i)
-        fit_toolbar(&g_wins[i]);
-}
-
-static void
-catalog_changed(DtToolbarCatalog cat, unsigned int what, XtPointer data)
-{
-    (void)cat;
-    (void)what;
-    (void)data;
-    /* After the library has rebuilt the rows. */
-    if (toplevel)
-        XtAppAddTimeOut(XtWidgetToApplicationContext(toplevel), 0, fit_all_cb, NULL);
-}
-
 static DtToolbarCatalog
 toolbar_catalog(void)
 {
@@ -566,7 +524,6 @@ toolbar_catalog(void)
         DtToolbarCatalogSetItemAvailable(g_cat, "connectServer", False);
     }
     DtToolbarCatalogSetItemHook(g_cat, item_hook, NULL);
-    DtToolbarCatalogAddChangeProc(g_cat, catalog_changed, NULL);
     return g_cat;
 }
 
@@ -638,7 +595,6 @@ DtfileToolbarCreate(FileMgrRec *rec, Widget area, Widget follower)
         DtToolbarAddFollower(win->tb, follower, 0);
     }
     DtToolbarSetUpdateProc(win->tb, toolbar_update);
-    fit_toolbar(win);
     if (rec->shell)
         XtAddEventHandler(rec->shell, FocusChangeMask, False, shell_focus_eh, (XtPointer)rec);
     DtToolbarRequestUpdate(win->tb);

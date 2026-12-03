@@ -14,13 +14,23 @@
  * dialog's live changes, Cancel and OK, saves during an open Customize
  * session, the dialog outliving the window that opened it, disabled
  * buttons drawing their text, and catalogue destroy leaving no library
- * callbacks on application widgets.
+ * callbacks on application widgets.  Further: toggle and radio items drawn
+ * by the library (push buttons, set look, labels aligned with push items),
+ * labels-mode cells and spacing, coalesced settings writes, the main
+ * window toolbar area (command window type, follower, created before
+ * realize, no gap when hidden in a window that keeps its size), the
+ * DtTOOLBAR_RESIZE_WINDOW policy, the Show Toolbar toggle with the
+ * application's wording and the high-contrast states.
  *
  * With --demo MODE it shows the window for a screenshot and keeps running:
  * MODE is icons, labels, menu (context menu posted), customize (dialog
- * open) or overflow (narrow window).
+ * open), overflow (narrow window), contrast (high-contrast palette, a
+ * hovered and a set button) or mainwindow (labels mode in an XmMainWindow
+ * toolbar area above a follower).  With --exit-after-change it changes the
+ * label mode and calls exit() at once: the settings must still reach the
+ * file.
  *
- * Usage: check-toolbar-layout [--demo MODE]
+ * Usage: check-toolbar-layout [--demo MODE | --exit-after-change]
  */
 
 #include <stdio.h>
@@ -37,6 +47,8 @@
 #include <Xm/Label.h>
 #include <Xm/MainW.h>
 #include <Xm/PushB.h>
+#include <Xm/ScrolledW.h>
+#include <Xm/SeparatoG.h>
 #include <Xm/RowColumn.h>
 #include <Xm/ToggleB.h>
 #include <Dt/Toolbar.h>
@@ -86,7 +98,7 @@ static const DtToolbarItem items[] = {
     { "newTab", "New Tab", "Open this folder in a new tab (Ctrl+T)", "tab-new",
       "Navigation", DtTOOLBAR_PUSH, NULL, DtTOOLBAR_IMPORTANT, activate, NULL, NULL, NULL,
       NULL },
-    { "viewIcons", "Icons", "Show the items as icons", "view-list-icons", "View",
+    { "viewIcons", "Icons", "Show the items as icons", "probe-no-such-icon", "View",
       DtTOOLBAR_RADIO, "view", 0, activate, NULL, NULL, NULL, NULL },
     { "viewList", "List", "Show the items as a list", "view-list-details", "View",
       DtTOOLBAR_RADIO, "view", 0, activate, NULL, NULL, NULL, NULL },
@@ -145,7 +157,7 @@ yesno(int v)
 }
 
 static char *
-read_conf(void)
+read_conf_raw(void)
 {
     static char buf[8192];
     FILE *f = fopen(conf_path, "r");
@@ -156,6 +168,61 @@ read_conf(void)
         fclose(f);
     }
     return buf;
+}
+
+/* The settings file after pending (coalesced) writes. */
+static char *
+read_conf(void)
+{
+    DtToolbarCatalogFlush(cat);
+    return read_conf_raw();
+}
+
+static Pixel
+pixel_of(Widget w, const char *res)
+{
+    Pixel p = 0;
+    XtVaGetValues(w, res, &p, NULL);
+    return p;
+}
+
+/* Rows [top, bottom] of w's window that hold pixels other than its
+ * background, ignoring a 4 px frame (shadows); -1 when nothing. */
+static void
+ink_rows(Widget w, int *top, int *bottom)
+{
+    Pixel bg = pixel_of(w, XmNbackground);
+    Dimension wd = 0, ht = 0;
+    XtVaGetValues(w, XmNwidth, &wd, XmNheight, &ht, NULL);
+    *top = *bottom = -1;
+    if (!XtIsRealized(w) || wd < 10 || ht < 10)
+        return;
+    XImage *im = XGetImage(dpy, XtWindow(w), 0, 0, wd, ht, AllPlanes, ZPixmap);
+    if (!im)
+        return;
+    for (int y = 4; y < (int)ht - 4; y++)
+        for (int x = 4; x < (int)wd - 4; x++)
+            if (XGetPixel(im, x, y) != bg) {
+                if (*top < 0)
+                    *top = y;
+                *bottom = y;
+                break;
+            }
+    XDestroyImage(im);
+}
+
+static void
+crossing(Widget w, int type)
+{
+    XEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.xcrossing.type = type;
+    ev.xcrossing.display = dpy;
+    ev.xcrossing.window = XtWindow(w);
+    ev.xcrossing.mode = NotifyNormal;
+    ev.xcrossing.detail = NotifyAncestor;
+    ev.xcrossing.time = XtLastTimestampProcessed(dpy);
+    XtDispatchEvent(&ev);
 }
 
 static void
@@ -313,6 +380,179 @@ layout_is(const char *want)
     return 1;
 }
 
+static Position
+y_of(Widget w)
+{
+    Position v = 0;
+    XtVaGetValues(w, XmNy, &v, NULL);
+    return v;
+}
+
+static const char *const mw_layout[] = { "navBack", "navForward", "navUp", "separator",
+                                         "viewIcons", "viewList", "closeTab", NULL };
+
+/* A window like dtfile's: an XmMainWindow whose toolbar area holds the
+ * toolbar and, below it, the old command area as a follower, all created
+ * before the shell is realized. */
+static Widget mw_shell, mw_main, mw_area, mw_header, mw_work;
+static DtToolbarCatalog mw_cat;
+static DtToolbar mw_tb;
+
+static void
+build_mainwindow(Boolean labels)
+{
+    mw_shell = XtVaAppCreateShell("mainwin", "Probe", topLevelShellWidgetClass, dpy,
+                                  XmNwidth, 1200, XmNheight, 500,
+                                  XmNallowShellResize, True,
+                                  XmNtitle, "DtToolbar in a main window", NULL);
+    mw_main = XtVaCreateManagedWidget("main", xmMainWindowWidgetClass, mw_shell, NULL);
+    mw_cat = DtToolbarCatalogCreate(toplevel, "probe", "mainwin", "Main Window", items,
+                                    XtNumber(items) - 1, mw_layout,
+                                    DtTOOLBAR_NO_PERSIST
+                                    | (labels ? DtTOOLBAR_LABELS_BY_DEFAULT : 0));
+    mw_area = DtToolbarCreateMainWindowArea(mw_main);
+    XmString s = XmStringCreateLocalized("Header: the command area that follows the toolbar");
+    mw_header = XtVaCreateManagedWidget("header", xmLabelWidgetClass, mw_area,
+                                        XmNlabelString, s,
+                                        XmNalignment, XmALIGNMENT_BEGINNING,
+                                        XmNleftAttachment, XmATTACH_FORM,
+                                        XmNrightAttachment, XmATTACH_FORM, NULL);
+    XmStringFree(s);
+    s = XmStringCreateLocalized("Work window");
+    mw_work = XtVaCreateManagedWidget("work", xmLabelWidgetClass, mw_main,
+                                      XmNlabelString, s,
+                                      XmNscrolledWindowChildType, XmWORK_AREA, NULL);
+    XmStringFree(s);
+    mw_tb = DtToolbarCreate(mw_cat, mw_area, "toolbar", NULL, NULL, 0);
+    DtToolbarAddFollower(mw_tb, mw_header, 0);
+    DtToolbarSetState(mw_tb, "viewList", True);
+    DtToolbarSetState(mw_tb, "closeTab", True);
+    XtRealizeWidget(mw_shell);
+    settle();
+}
+
+static void
+mainwindow_checks(void)
+{
+    build_mainwindow(False);
+    unsigned char type = 0;
+    Widget cw = NULL, c = DtToolbarGetWidget(mw_tb);
+    XtVaGetValues(mw_area, XmNscrolledWindowChildType, &type, NULL);
+    XtVaGetValues(mw_main, XmNcommandWindow, &cw, NULL);
+    Dimension hh = height_of(mw_header), sh = height_of(mw_shell);
+    Position wy = y_of(mw_work);
+    printf("mw_area %s %s %s\n", yesno(type == XmCOMMAND_WINDOW && cw == mw_area),
+           yesno(height_of(c) == 74),
+           yesno(height_of(mw_area) == 74 + hh && y_of(mw_header) == 74));
+
+    /* The window keeps its size: the work window takes the difference and
+     * no gap is left where the toolbar was. */
+    DtToolbarCatalogSetVisible(mw_cat, False);
+    settle();
+    printf("mw_hidden %s %s %s\n", yesno(height_of(mw_area) == hh && y_of(mw_header) == 0),
+           yesno(wy - y_of(mw_work) == 74), yesno(height_of(mw_shell) == sh));
+    DtToolbarCatalogSetVisible(mw_cat, True);
+    settle();
+    printf("mw_shown %s %s %s\n", yesno(height_of(mw_area) == 74 + hh),
+           yesno(y_of(mw_work) == wy), yesno(height_of(mw_shell) == sh));
+    DtToolbarCatalogSetLabelMode(mw_cat, DtTOOLBAR_ICONS_AND_LABELS);
+    settle();
+    printf("mw_labels %s %s\n",
+           yesno(height_of(c) > 74 && height_of(mw_area) == height_of(c) + hh
+                 && y_of(mw_header) == height_of(c)),
+           yesno(height_of(mw_shell) == sh));
+    DtToolbarCatalogSetLabelMode(mw_cat, DtTOOLBAR_ICONS_ONLY);
+    settle();
+
+    /* DtTOOLBAR_RESIZE_WINDOW: the window shrinks and grows instead and
+     * the work window keeps its size. */
+    DtToolbarSetWindowPolicy(mw_tb, DtTOOLBAR_RESIZE_WINDOW);
+    sh = height_of(mw_shell);
+    Dimension wh = height_of(mw_work);
+    DtToolbarCatalogSetVisible(mw_cat, False);
+    settle();
+    int shrank = height_of(mw_shell) == sh - 74 && height_of(mw_work) == wh;
+    DtToolbarCatalogSetVisible(mw_cat, True);
+    settle();
+    printf("resize_policy %s %s\n", yesno(shrank),
+           yesno(height_of(mw_shell) == sh && height_of(mw_work) == wh));
+
+    /* The Show Toolbar toggle with the application's wording. */
+    {
+        Widget pane = XmCreatePulldownMenu(XtParent(view_pane), "termOptions", NULL, 0);
+        Widget t = DtToolbarCreateShowToggle(mw_cat, pane, "toolbarToggle", "Toolbar", "o");
+        Widget d = DtToolbarCreateShowToggle(mw_cat, pane, NULL, NULL, NULL);
+        XmString l1 = NULL, l2 = NULL;
+        KeySym m1 = 0, m2 = 0;
+        XtVaGetValues(t, XmNlabelString, &l1, XmNmnemonic, &m1, NULL);
+        XtVaGetValues(d, XmNlabelString, &l2, XmNmnemonic, &m2, NULL);
+        char *s1 = (char *)XmStringUnparse(l1, NULL, XmCHARSET_TEXT, XmCHARSET_TEXT, NULL, 0,
+                                           XmOUTPUT_ALL);
+        char *s2 = (char *)XmStringUnparse(l2, NULL, XmCHARSET_TEXT, XmCHARSET_TEXT, NULL, 0,
+                                           XmOUTPUT_ALL);
+        printf("show_toggle_wording %s %s\n",
+               yesno(strcmp(XtName(t), "toolbarToggle") == 0 && s1
+                     && strcmp(s1, "Toolbar") == 0 && m1 == 'o'
+                     && XmToggleButtonGetState(t)),
+               yesno(strcmp(XtName(d), "showToolbar") == 0 && s2
+                     && strcmp(s2, "Show Toolbar") == 0 && m2 == 'T'));
+        XtFree(s1);
+        XtFree(s2);
+        XmStringFree(l1);
+        XmStringFree(l2);
+        XtDestroyWidget(pane);
+    }
+    XtDestroyWidget(mw_shell);
+    DtToolbarCatalogDestroy(mw_cat);
+    settle();
+}
+
+/* High-contrast palette (white on black): hover, set, pressed and focus
+ * must each be clearly visible. */
+static void
+contrast_checks(void)
+{
+    XrmDatabase db = XtDatabase(dpy);
+    XrmPutLineResource(&db, "hc*background: #000000");
+    XrmPutLineResource(&db, "hc*foreground: #ffffff");
+    XrmPutLineResource(&db, "probe.toolbar.hc.keyboardFocus: True");
+    Widget hs = XtVaAppCreateShell("hc", "Probe", topLevelShellWidgetClass, dpy,
+                                   XmNwidth, 1200, XmNheight, 200, NULL);
+    Widget hf = XtVaCreateManagedWidget("form", xmFormWidgetClass, hs, NULL);
+    DtToolbarCatalog hcat = DtToolbarCatalogCreate(toplevel, "probe", "hc", "Contrast", items,
+                                                   XtNumber(items) - 1, mw_layout,
+                                                   DtTOOLBAR_NO_PERSIST);
+    DtToolbar htb = DtToolbarCreate(hcat, hf, "toolbar", NULL, NULL, 0);
+    XtRealizeWidget(hs);
+    settle();
+    DtToolbarSetState(htb, "closeTab", True);
+    settle();
+    Widget hrow = XtNameToWidget(DtToolbarGetWidget(htb), "toolbar");
+    Widget b = DtToolbarGetItemWidget(htb, "navBack");
+    Widget t = DtToolbarGetItemWidget(htb, "closeTab");
+    Pixel bg = pixel_of(hrow, XmNbackground), fg = pixel_of(hrow, XmNforeground);
+    int rest = pixel_of(b, XmNtopShadowColor) == bg && pixel_of(b, XmNbottomShadowColor) == bg;
+    crossing(b, EnterNotify);
+    int hover = pixel_of(b, XmNtopShadowColor) == fg && pixel_of(b, XmNbottomShadowColor) == fg;
+    crossing(b, LeaveNotify);
+    hover &= pixel_of(b, XmNtopShadowColor) == bg;
+    Pixel fill = pixel_of(t, XmNbackground), arm = pixel_of(b, XmNarmColor);
+    int set = pixel_of(t, XmNtopShadowColor) == fg && pixel_of(t, XmNbottomShadowColor) == fg
+        && fill != bg && fill != fg;
+    int pressed = arm != bg && arm != fg && arm != fill;
+    Dimension hl = 0;
+    XtVaGetValues(b, XmNhighlightThickness, &hl, NULL);
+    int focus = hl >= 2 && pixel_of(b, XmNhighlightColor) == fg;
+    int dimmed = pixel_of(b, XmNinsensitiveForeground) != bg;
+    printf("contrast %s %s %s %s %s %s\n", yesno(rest), yesno(hover), yesno(set),
+           yesno(pressed), yesno(focus), yesno(dimmed));
+    /* The focus ring comes out of the margin: the button keeps its size. */
+    printf("contrast_size %dx%d\n", width_of(b), height_of(b));
+    XtDestroyWidget(hs);
+    DtToolbarCatalogDestroy(hcat);
+    settle();
+}
+
 static void
 run_checks(void)
 {
@@ -346,8 +586,27 @@ run_checks(void)
     DtToolbarSetState(tb, "viewList", True);
     settle();
     printf("setstate_callbacks %d\n", activations);
-    printf("radio %d%d\n", XmToggleButtonGetState(DtToolbarGetItemWidget(tb, "viewIcons")),
-           XmToggleButtonGetState(DtToolbarGetItemWidget(tb, "viewList")));
+    printf("radio %d%d\n", DtToolbarGetState(tb, "viewIcons"),
+           DtToolbarGetState(tb, "viewList"));
+    /* Toggle and radio items are push buttons whose set state the library
+     * draws: sunken (shadows swapped) and filled with the select colour. */
+    {
+        Widget ct = DtToolbarGetItemWidget(tb, "closeTab");
+        Widget vl = DtToolbarGetItemWidget(tb, "viewList");
+        Widget vi = DtToolbarGetItemWidget(tb, "viewIcons");
+        Pixel rbg = pixel_of(row(), XmNbackground);
+        printf("toggle_class %s\n", yesno(XmIsPushButton(ct) && XmIsPushButton(vl)));
+        int set_look = pixel_of(ct, XmNbackground) != rbg
+            && pixel_of(ct, XmNtopShadowColor) == pixel_of(row(), XmNbottomShadowColor)
+            && pixel_of(vl, XmNbackground) == pixel_of(ct, XmNbackground)
+            && pixel_of(vi, XmNbackground) == rbg;
+        DtToolbarSetState(tb, "closeTab", False);
+        settle();
+        int unset_look = pixel_of(ct, XmNbackground) == rbg;
+        DtToolbarSetState(tb, "closeTab", True);
+        settle();
+        printf("toggle_look %s %s\n", yesno(set_look), yesno(unset_look));
+    }
     DtToolbarSetSensitive(tb, "stop", False);
     printf("insensitive %s\n", yesno(!XtIsSensitive(DtToolbarGetItemWidget(tb, "stop"))
                                      && !DtToolbarGetSensitive(tb, "stop")));
@@ -366,11 +625,24 @@ run_checks(void)
         printf("insensitive_text %s\n", yesno(on > 20 && off > 20));
     }
     /* A user click on a radio item reports VALUE_CHANGED once. */
-    XmToggleButtonSetState(DtToolbarGetItemWidget(tb, "viewIcons"), True, True);
+    press(DtToolbarGetItemWidget(tb, "viewIcons"));
     settle();
-    printf("radio_click %d %d%d\n", activations,
-           XmToggleButtonGetState(DtToolbarGetItemWidget(tb, "viewIcons")),
-           XmToggleButtonGetState(DtToolbarGetItemWidget(tb, "viewList")));
+    /* Clicking the item that is already set changes nothing. */
+    press(DtToolbarGetItemWidget(tb, "viewIcons"));
+    settle();
+    printf("radio_click %d %d%d\n", activations, DtToolbarGetState(tb, "viewIcons"),
+           DtToolbarGetState(tb, "viewList"));
+    /* A click flips a toggle item and reports the new state. */
+    {
+        int before = activations;
+        press(DtToolbarGetItemWidget(tb, "closeTab"));
+        settle();
+        int off = !DtToolbarGetState(tb, "closeTab");
+        press(DtToolbarGetItemWidget(tb, "closeTab"));
+        settle();
+        printf("toggle_click %s %d\n", yesno(off && DtToolbarGetState(tb, "closeTab")),
+               activations - before);
+    }
 
     /* Update procedure is coalesced. */
     settle();
@@ -392,6 +664,8 @@ run_checks(void)
            yesno(att == XmATTACH_FORM), yesno(height_of(work) > wh),
            yesno(!XmToggleButtonGetState(showToolbar)));
     printf("hide_shell_same %s\n", yesno(width_of(toplevel) == sw && height_of(toplevel) == sh));
+    /* The change applies at once; the file is written once changes settle. */
+    printf("save_deferred %s\n", yesno(strstr(read_conf_raw(), "visible = false") == NULL));
     printf("conf_visible_false %s\n", yesno(strstr(read_conf(), "visible = false") != NULL));
     DtToolbarCatalogSetVisible(cat, True);
     settle();
@@ -415,8 +689,42 @@ run_checks(void)
     printf("labels %s %s %s %s\n", yesno(lt == XmPIXMAP_AND_STRING),
            yesno(width_of(back) >= 77), yesno(h > 60), yesno(same));
     printf("conf_labels_true %s\n", yesno(strstr(read_conf(), "labels = true") != NULL));
-    printf("state_kept %s\n", yesno(XmToggleButtonGetState(DtToolbarGetItemWidget(tb, "closeTab"))
+    printf("state_kept %s\n", yesno(DtToolbarGetState(tb, "closeTab")
+                                    && pixel_of(DtToolbarGetItemWidget(tb, "closeTab"),
+                                                XmNbackground)
+                                       != pixel_of(row(), XmNbackground)
                                     && !XtIsSensitive(DtToolbarGetItemWidget(tb, "stop"))));
+    /* A set toggle draws its label where a push button does (CK Core
+     * Motif's XmToggleButton drew icon and label about 12 px lower and
+     * clipped the label). */
+    {
+        int pt_ = 0, pb = 0, tt = 0, tbm = 0;
+        ink_rows(DtToolbarGetItemWidget(tb, "find"), &pt_, &pb);
+        ink_rows(DtToolbarGetItemWidget(tb, "closeTab"), &tt, &tbm);
+        if (getenv("PROBE_VERBOSE"))
+            fprintf(stderr, "ink rows push %d..%d toggle %d..%d height %d\n", pt_, pb, tt,
+                    tbm, height_of(DtToolbarGetItemWidget(tb, "find")));
+        /* The label is the lowest ink: same baseline, inside the margin.
+         * (The icons differ, so their top rows may.) */
+        int h = height_of(DtToolbarGetItemWidget(tb, "find"));
+        printf("labels_toggle_aligned %s\n",
+               yesno(pt_ > 0 && tt > 0 && abs(pb - tbm) <= 1 && tbm < h - 6));
+    }
+    /* Labelled items are cells at least two icons wide, in 16 px steps,
+     * with an 8 px gap: labels never run together. */
+    {
+        const char *seq[] = { "navBack", "navForward", "navUp" };
+        int ok = 1;
+        for (size_t i = 0; i < XtNumber(seq); i++) {
+            Widget a = DtToolbarGetItemWidget(tb, seq[i]);
+            ok &= width_of(a) >= 96 && width_of(a) % 16 == 0;
+            if (i + 1 < XtNumber(seq)) {
+                Widget b = DtToolbarGetItemWidget(tb, seq[i + 1]);
+                ok &= x_of(b) - (x_of(a) + width_of(a)) == 8;
+            }
+        }
+        printf("labels_cells %s\n", yesno(ok));
+    }
     /* A disabled icon-and-label button draws its label under the icon. */
     {
         DtToolbarSetSensitive(tb, "navForward", False);
@@ -571,7 +879,7 @@ run_checks(void)
         Widget entry = DtToolbarCreateMenuEntries(other, pane2,
                                                   DtTOOLBAR_MENU_SHOW_TOOLBAR
                                                   | DtTOOLBAR_MENU_CUSTOMIZE);
-        DtToolbarCreateShowToggle(other, pane2, "again");  /* same pane twice */
+        DtToolbarCreateShowToggle(other, pane2, "again", NULL, NULL);  /* same pane twice */
         XtAddCallback(entry, XmNdestroyCallback, app_destroy_cb, NULL);
         DtToolbarCatalogDestroy(other);
         settle();
@@ -606,6 +914,9 @@ run_checks(void)
                                                   "stop,separator,closeTab,closeWindow")));
     DtToolbarCatalogSetItemAvailable(cat, "stop", True);
 
+    mainwindow_checks();
+    contrast_checks();
+
     /* Destroying the window releases the instance. */
     DtToolbarDestroy(tb);
     settle();
@@ -616,10 +927,13 @@ int
 main(int argc, char **argv)
 {
     const char *demo = NULL;
-    int one = 1;
-    for (int i = 1; i < argc; i++)
+    int one = 1, exit_test = 0;
+    for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--demo") == 0 && i + 1 < argc)
             demo = argv[++i];
+        else if (strcmp(argv[i], "--exit-after-change") == 0)
+            exit_test = 1;
+    }
     const char *home = getenv("HOME");
     snprintf(conf_path, sizeof(conf_path), "%s/.dt/toolbars/probe.conf", home ? home : ".");
 
@@ -630,6 +944,12 @@ main(int argc, char **argv)
         fprintf(stderr, "cannot open display\n");
         return 2;
     }
+    if (demo && strcmp(demo, "contrast") == 0) {
+        XrmDatabase db = XtDatabase(dpy);
+        XrmPutLineResource(&db, "*background: #000000");
+        XrmPutLineResource(&db, "*foreground: #ffffff");
+        XrmPutLineResource(&db, "probe.toolbar.browser.keyboardFocus: True");
+    }
     toplevel = XtVaAppCreateShell("probe", "Probe", applicationShellWidgetClass, dpy,
                                   XmNwidth, demo ? 1500 : 1700, XmNheight, 520,
                                   XmNtitle, "DtToolbar probe", NULL);
@@ -638,8 +958,20 @@ main(int argc, char **argv)
     XtRealizeWidget(toplevel);
     settle();
 
+    if (exit_test) {
+        /* exit() right after a change: the pending write must happen. */
+        DtToolbarCatalogSetLabelMode(cat, DtTOOLBAR_ICONS_AND_LABELS);
+        printf("exit_pending %s\n", yesno(strstr(read_conf_raw(), "labels = true") == NULL));
+        fflush(stdout);
+        exit(0);
+    }
     if (!demo) {
         run_checks();
+        return 0;
+    }
+    if (strcmp(demo, "mainwindow") == 0) {
+        build_mainwindow(True);
+        XtAppMainLoop(app);
         return 0;
     }
     DtToolbarSetState(tb, "viewIcons", True);
@@ -653,6 +985,20 @@ main(int argc, char **argv)
     settle();
     if (strcmp(demo, "menu") == 0)
         press3(DtToolbarGetItemWidget(tb, "navUp"));
+    if (strcmp(demo, "contrast") == 0) {
+        /* A session palette may override the resources above: give the
+         * row the white-on-black palette directly and rebuild. */
+        Pixel black = BlackPixelOfScreen(XtScreen(toplevel));
+        Pixel white = WhitePixelOfScreen(XtScreen(toplevel));
+        XtVaSetValues(DtToolbarGetWidget(tb), XmNbackground, black, NULL);
+        XtVaSetValues(row(), XmNbackground, black, XmNforeground, white,
+                      XmNtopShadowColor, white, XmNbottomShadowColor, white, NULL);
+        DtToolbarRescale(tb);
+        settle();
+        DtToolbarSetState(tb, "closeTab", True);
+        crossing(DtToolbarGetItemWidget(tb, "find"), EnterNotify);
+        XmProcessTraversal(DtToolbarGetItemWidget(tb, "navUp"), XmTRAVERSE_CURRENT);
+    }
     if (strcmp(demo, "customize") == 0) {
         DtToolbarPostCustomize(cat, row());
         settle();

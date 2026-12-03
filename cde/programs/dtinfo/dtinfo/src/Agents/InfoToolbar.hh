@@ -211,29 +211,6 @@ info_toolbar_table (const InfoToolbarSpec *specs, Cardinal n,
   return t;
 }
 
-// The toolbar's command area in an XmMainWindow.  The form is created
-// here with XmNscrolledWindowChildType XmCOMMAND_WINDOW, so the main window
-// never takes it for its work area (a child created without a type is
-// adopted as the work window, which left the Book List's list and status
-// line unlaid out); DtToolbarCreateMainWindowArea then finds and returns
-// it by its name "toolbarArea".
-static inline Widget
-info_toolbar_main_window_area (Widget main_window)
-{
-  if (XtNameToWidget (main_window, "toolbarArea") == NULL)
-    {
-      Arg args[4];
-      Cardinal n = 0;
-      XtSetArg (args[n], XmNscrolledWindowChildType, XmCOMMAND_WINDOW); n++;
-      XtSetArg (args[n], XmNshadowThickness, 0); n++;
-      XtSetArg (args[n], XmNmarginWidth, 0); n++;
-      XtSetArg (args[n], XmNmarginHeight, 0); n++;
-      XtCreateManagedWidget ("toolbarArea", xmFormWidgetClass, main_window,
-			     args, n);
-    }
-  return DtToolbarCreateMainWindowArea (main_window);
-}
-
 // The localized tooltip of `id`, for the status-line quick help.
 static inline const char *
 info_toolbar_tooltip (const InfoToolbarTable &t, const char *id)

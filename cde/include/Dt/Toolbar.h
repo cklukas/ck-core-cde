@@ -68,7 +68,7 @@ typedef struct _DtToolbarRec        *DtToolbar;        /* one per window   */
 
 typedef enum {
     DtTOOLBAR_PUSH = 0,   /* command button                                  */
-    DtTOOLBAR_TOGGLE,     /* on/off button, drawn sunken while set           */
+    DtTOOLBAR_TOGGLE,     /* on/off button, drawn sunken and filled while set*/
     DtTOOLBAR_RADIO,      /* one of a radio_group; exactly one is set        */
     DtTOOLBAR_MENU,       /* button that posts a pull-down filled by `menu`  */
     DtTOOLBAR_CUSTOM      /* app widget from `create` (e.g. a search field)  */
@@ -78,6 +78,14 @@ typedef enum {
     DtTOOLBAR_ICONS_ONLY       = 0,  /* default; tooltips carry the text    */
     DtTOOLBAR_ICONS_AND_LABELS = 1   /* label centred under every icon      */
 } DtToolbarLabelMode;
+
+/* What showing or hiding the toolbar does to its window (see
+ * DtToolbarSetWindowPolicy). */
+typedef enum {
+    DtTOOLBAR_KEEP_WINDOW_SIZE = 0,  /* default; the work area grows/shrinks*/
+    DtTOOLBAR_RESIZE_WINDOW    = 1   /* the window grows/shrinks instead,
+                                        so the work area keeps its size     */
+} DtToolbarWindowPolicy;
 
 /* DtToolbarItem.flags */
 #define DtTOOLBAR_IMPORTANT       (1U << 0) /* label beside icon even in
@@ -217,7 +225,10 @@ void    DtToolbarCatalogSetItemAvailable(DtToolbarCatalog cat,
                                          const char *id, Boolean available);
 
 /* Global (per catalogue, per user) settings.  Setters apply live to every
- * instance in this process, persist atomically, and notify ChangeProcs. */
+ * instance in this process at once and notify ChangeProcs.  The settings
+ * file is written atomically once the changes settle (a fraction of a
+ * second after the last one), when the catalogue is destroyed and at
+ * process exit; DtToolbarCatalogFlush writes it now. */
 void    DtToolbarCatalogSetVisible(DtToolbarCatalog cat, Boolean visible);
 Boolean DtToolbarCatalogGetVisible(DtToolbarCatalog cat);
 void    DtToolbarCatalogSetLabelMode(DtToolbarCatalog cat,
@@ -236,8 +247,13 @@ void    DtToolbarCatalogSetLayout(DtToolbarCatalog cat,
 Boolean DtToolbarCatalogHasUserLayout(DtToolbarCatalog cat);
 
 /* Re-read the settings file now (normally automatic on FocusIn when the
- * file's mtime/size/inode changed). */
+ * file's mtime/size/inode changed).  The file wins: a write still waiting
+ * in this process is dropped. */
 void    DtToolbarCatalogReload(DtToolbarCatalog cat);
+/* Write settings changes that are still waiting, durably (fsync), now.
+ * Applications rarely need this: pending changes are also written when
+ * the catalogue is destroyed and when the process calls exit(). */
+void    DtToolbarCatalogFlush(DtToolbarCatalog cat);
 /* Full path of the settings file (library-owned string). */
 const char *DtToolbarCatalogGetConfigPath(DtToolbarCatalog cat);
 
@@ -261,10 +277,14 @@ void    DtToolbarPostCustomize(DtToolbarCatalog cat, Widget invoker);
 
 /*
  * Returns (creating once) a vertical XmForm "toolbarArea" installed as the
- * XmMainWindow's command window (XmCOMMAND_ABOVE_WORKSPACE).  Create the
- * toolbar in it with DtToolbarCreate; an application that already had a
- * command window (dtfile header) creates that as a further child of the
- * area and registers it with DtToolbarAddFollower.
+ * XmMainWindow's command window (XmNscrolledWindowChildType
+ * XmCOMMAND_WINDOW, so the main window never takes it for its work
+ * window; XmCOMMAND_ABOVE_WORKSPACE).  Create the toolbar in it with
+ * DtToolbarCreate; an application that already had a command window
+ * (dtfile header) creates that as a further child of the area and
+ * registers it with DtToolbarAddFollower.  The toolbar keeps the area at
+ * its preferred height when it is shown, hidden or changes height, also
+ * when the window keeps its size.
  */
 Widget  DtToolbarCreateMainWindowArea(Widget main_window);
 
@@ -290,6 +310,14 @@ Widget    DtToolbarGetWidget(DtToolbar tb);
  * and back when it is shown.  The shell keeps its size; the work area grows
  * or shrinks. */
 void      DtToolbarAddFollower(DtToolbar tb, Widget follower, int top_offset);
+
+/* By default (DtTOOLBAR_KEEP_WINDOW_SIZE) showing or hiding the toolbar
+ * keeps the window's size: allowShellResize is off while it changes, and
+ * the work area grows or shrinks.  DtTOOLBAR_RESIZE_WINDOW leaves the
+ * shell's allowShellResize alone, so the window grows or shrinks by the
+ * toolbar's height and the work area keeps its size (a terminal keeps its
+ * rows).  Set it right after DtToolbarCreate. */
+void      DtToolbarSetWindowPolicy(DtToolbar tb, DtToolbarWindowPolicy policy);
 
 /* Per-window override without persisting (rare; e.g. a kiosk window).
  * The catalogue setting still governs the menu toggle. */
@@ -319,7 +347,10 @@ void      DtToolbarSetItemIcon(DtToolbar tb, const char *id, const char *icon);
 
 /* Current button for `id`, or NULL if not shown (not in the layout,
  * unavailable, or moved into the overflow menu).  Do not cache it: a
- * relayout may recreate it.  Use the item hook instead. */
+ * relayout may recreate it.  Use the item hook instead.  Every item kind
+ * except DtTOOLBAR_CUSTOM is an XmPushButton: the library draws the set
+ * state of toggle and radio items itself, so read it with
+ * DtToolbarGetState, never from the widget. */
 Widget    DtToolbarGetItemWidget(DtToolbar tb, const char *id);
 
 /* Re-evaluate the scale (shell moved to an output with another DPI, or the
@@ -337,10 +368,15 @@ void      DtToolbarRescale(DtToolbar tb);
  * "Show Labels" (L), "Customize Toolbar..." (z); no accelerators. */
 Widget  DtToolbarCreateMenuEntries(DtToolbarCatalog cat, Widget pulldown,
                                    unsigned int which);
-/* Shorthand for DtToolbarCreateMenuEntries(cat, pane,
- * DtTOOLBAR_MENU_SHOW_TOOLBAR); widget name `name` or "showToolbar". */
+/* Like DtToolbarCreateMenuEntries(cat, pane, DtTOOLBAR_MENU_SHOW_TOOLBAR)
+ * with the application's own wording: widget name `name` (NULL:
+ * "showToolbar"), label `label` (NULL: "Show Toolbar") and mnemonic, the
+ * first character of `mnemonic` (NULL: "T"; "" for none), for a menu where
+ * T is taken or that names its toggles differently (dtterm Options >
+ * Toolbar). */
 Widget  DtToolbarCreateShowToggle(DtToolbarCatalog cat, Widget pulldown,
-                                  const char *name);
+                                  const char *name, const char *label,
+                                  const char *mnemonic);
 /* For apps whose menus are built from command objects (dtmail MotifApp):
  * activate the same actions directly. */
 void    DtToolbarToggleVisible(DtToolbarCatalog cat);

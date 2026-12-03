@@ -20,6 +20,19 @@ the source tree.  It must report:
   - the context menu's Remove "Up" from Toolbar, persisted;
   - disabled buttons drawing their text, as a text fallback and as a
     label under the icon (pixels read back from the window);
+  - toggle and radio items as push buttons whose set state the library
+    draws (sunken, select-colour fill), a click flipping a toggle and
+    setting a radio item, a labelled toggle drawn level with a labelled
+    push button, labelled items as cells >= 2 icons wide with an 8 px gap;
+  - settings changes written once they settle (flushed on demand), and
+    still written when the process calls exit() right after a change;
+  - an XmMainWindow toolbar area (command window type, follower, created
+    before realize): no gap when hidden in a window that keeps its size,
+    the area following labels mode, DtTOOLBAR_RESIZE_WINDOW resizing the
+    window instead, the Show Toolbar toggle with the application's
+    wording;
+  - high contrast: hover, set, pressed and focus distinct, button size
+    unchanged by the focus ring;
   - Customize: live changes, Restore Defaults, Cancel restoring the
     snapshot, Add after the selection, OK persisting; a save from outside
     the dialog during the session writing the snapshot, not the
@@ -53,12 +66,16 @@ EXPECTED = {
     "space_fills": "yes",
     "setstate_callbacks": "0",
     "radio": "01",
+    "toggle_class": "yes",
+    "toggle_look": "yes yes",
     "insensitive": "yes",
     "insensitive_text": "yes",
     "radio_click": "1 10",
+    "toggle_click": "yes 2",
     "update_calls": "1",
     "hidden": "yes yes yes yes",
     "hide_shell_same": "yes",
+    "save_deferred": "yes",
     "conf_visible_false": "yes",
     "shown": "yes yes yes",
     "show_shell_same": "yes",
@@ -67,6 +84,8 @@ EXPECTED = {
     "conf_labels_true": "yes",
     "state_kept": "yes",
     "insensitive_label": "yes",
+    "labels_toggle_aligned": "yes",
+    "labels_cells": "yes",
     "overflow": "yes yes yes",
     "overflow_gone": "yes",
     "popup_remove_label": 'Remove "Up" from Toolbar',
@@ -85,6 +104,14 @@ EXPECTED = {
     "unknown_kept": "yes",
     "defaults_back": "yes",
     "unavailable": "yes",
+    "mw_area": "yes yes yes",
+    "mw_hidden": "yes yes yes",
+    "mw_shown": "yes yes yes",
+    "mw_labels": "yes yes",
+    "resize_policy": "yes yes",
+    "show_toggle_wording": "yes yes",
+    "contrast": "yes yes yes yes yes yes",
+    "contrast_size": "60x60",
     "destroyed": "ok",
 }
 
@@ -163,8 +190,22 @@ def main() -> int:
             if mode != 0o600 or dmode != 0o700:
                 print(f"FAIL: settings file mode {mode:o}, directory {dmode:o}")
                 return 1
-            print("PASS: toolbar metrics, modes, overflow, followers, persistence "
-                  "and Customize")
+            # exit() right after a change still writes the settings.
+            home2 = Path(td) / "home2"
+            home2.mkdir()
+            env2 = dict(env, HOME=str(home2))
+            out2 = subprocess.run([str(exe), "--exit-after-change"], env=env2,
+                                  capture_output=True, text=True, timeout=60)
+            conf2 = home2 / ".dt" / "toolbars" / "probe.conf"
+            text2 = conf2.read_text() if conf2.exists() else ""
+            if out2.returncode or "exit_pending yes" not in out2.stdout \
+                    or "labels = true" not in text2:
+                sys.stderr.write(out2.stderr)
+                print(f"FAIL: settings not written at exit: {out2.stdout!r} {text2!r}")
+                return 1
+            print("exit_written yes")
+            print("PASS: toolbar metrics, modes, overflow, followers, persistence, "
+                  "main window area, high contrast and Customize")
             return 0
         finally:
             xvfb.terminate()

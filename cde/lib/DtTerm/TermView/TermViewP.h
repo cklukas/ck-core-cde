@@ -123,7 +123,6 @@ typedef struct _DtTermViewPart
     Widget toolbarWidget;		/* its container, laid out between
 					 * the menu bar and the terminal */
     XtIntervalId toolbarRelayoutId;	/* pending full relayout	*/
-    Boolean inToolbarRelayout;		/* relayout timeout running	*/
 } DtTermViewPart;
 
 /* full instance record declaration... */

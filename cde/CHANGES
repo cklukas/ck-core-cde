@@ -1,4 +1,16 @@
 2026-12-03
+- libDtWidget (DtToolbar): toggle and radio items draw their label and icon
+  level with push buttons in Show Labels mode, and their set state is drawn by
+  the library (sunken, select-colour fill). Labelled items are evenly spaced
+  cells at least two icons wide. The main-window toolbar area is always the
+  command window and follows the toolbar's height without leaving a gap when
+  it is hidden. New DtToolbarSetWindowPolicy lets a window grow and shrink
+  with the toolbar (the Terminal keeps its rows). DtToolbarCreateShowToggle
+  takes the application's label and mnemonic. Settings are written once
+  changes settle, and at exit, instead of with an fsync on every change (new
+  DtToolbarCatalogFlush). High-contrast palettes show distinct hover, set,
+  pressed, disabled and focus states. dtfile, dtinfo and dtterm drop their
+  toolbar workarounds.
 - dtterm: Options > Toolbar shows the shared CDE toolbar under the menu bar
   with New Window, Copy, Paste, Smaller, Larger, Terminal Options and Global
   Options; Reset can be added in Customize Toolbar. It is hidden by default

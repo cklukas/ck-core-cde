@@ -331,7 +331,7 @@ test_rewrite(void)
 static void
 test_atomic(const char *scratch)
 {
-    char path[1024], dir[1024];
+    char path[1024 + 32], dir[1024];
     snprintf(dir, sizeof(dir), "%s/home/.dt/toolbars", scratch);
     snprintf(path, sizeof(path), "%s/dtfile.conf", dir);
     const char data[] = "version = 1\n\n[browser]\nvisible = true\n";

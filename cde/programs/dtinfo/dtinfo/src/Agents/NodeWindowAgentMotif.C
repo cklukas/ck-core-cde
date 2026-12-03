@@ -988,7 +988,7 @@ NodeWindowAgent::create_ui()
   // Toolbar: the shared DtToolbar in the main window's command area.
   // Every reading window shares the "reader" catalogue and its settings.
   DtToolbarCatalog toolbar_cat = toolbar_catalog();
-  Widget toolbar_area = info_toolbar_main_window_area(mainw);
+  Widget toolbar_area = DtToolbarCreateMainWindowArea(mainw);
   f_toolbar = DtToolbarCreate(toolbar_cat, toolbar_area, "toolbar",
 			      (XtPointer) this, NULL, 0);
   DtToolbarSetUpdateProc(f_toolbar, toolbar_update);
