@@ -42,6 +42,20 @@ static void emit_filter_change(DtMailQuickFilterBar *bar)
     if (txt) XtFree(txt);
 }
 
+static void on_query_focus(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    (void)client_data;
+    (void)call_data;
+    XtVaSetValues(w, XmNcursorPositionVisible, True, NULL);
+}
+
+static void on_query_unfocus(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    (void)client_data;
+    (void)call_data;
+    XtVaSetValues(w, XmNcursorPositionVisible, False, NULL);
+}
+
 static void on_query_changed(Widget w, XtPointer client_data, XtPointer call_data)
 {
     (void)w;
@@ -251,6 +265,7 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
 
     bar->query_field = XtVaCreateManagedWidget("QuickFilterField", xmTextFieldWidgetClass, bar->form,
         XmNcolumns, 22,
+        XmNcursorPositionVisible, False,
         XmNtopAttachment, XmATTACH_FORM,
         XmNtopOffset, 3,
         XmNbottomAttachment, XmATTACH_FORM,
@@ -263,6 +278,8 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
         XmNrightOffset, 6,
         NULL);
     XtAddCallback(bar->query_field, XmNvalueChangedCallback, on_query_changed, bar);
+    XtAddCallback(bar->query_field, XmNfocusCallback, on_query_focus, bar);
+    XtAddCallback(bar->query_field, XmNlosingFocusCallback, on_query_unfocus, bar);
 
     dtmail_quick_filter_set_visible(bar, 1);
     return bar;

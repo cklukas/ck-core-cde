@@ -560,6 +560,11 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     void	refreshFolderSidebar();
     void	applyQuickFilter(const char *query, int mode);
     void	openFolderFromSidebar(const char *mbox_path);
+    void	switch_mailbox_in_place(const char *mbox_path, DtMailBoolean create = DTM_TRUE);
+    void	updateMessageHeaderCard(DtMail::Message *msg);
+    void	clearMessageHeaderCard();
+    void	focusMessageList();
+    void	invokeSync();
     void	setupModernInteractions();
     void	dispatchShortcutKey(unsigned long keysym, unsigned int state);
     void	invokeReplySender() { if (_comp_replySender) _comp_replySender->execute(); }
@@ -582,6 +587,11 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     DtMailFolderSidebar *_folder_sidebar;
     DtMailQuickFilterBar *_quick_filter;
     DtMailItipBanner    *_itip_banner;
+    Widget		_header_card;
+    Widget		_hdr_subject_lbl;
+    Widget		_hdr_from_lbl;
+    Widget		_hdr_to_lbl;
+    Widget		_hdr_date_lbl;
     Widget		_html_open_btn;
     Widget		_onboarding_bar;
     Boolean		_onboarding_dismissed;

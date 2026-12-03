@@ -1,4 +1,24 @@
 2026-12-03
+- dtmail: UX redesign batches 1 and 2 (`FolderSidebar.C`, `MailQuickFilter.C`,
+  `MsgScrollingList.C`, `ItipBanner.C`, `RoamMenuWindow.C`, `Dtmail`):
+  - Selecting a folder in the left **Accounts & Folders** sidebar now switches
+    mailboxes in place inside the existing window (`switch_mailbox_in_place()`)
+    instead of spawning a new Mailer window, highlights the active folder,
+    auto-selects the first visible message, and focuses the message list so
+    single-key navigation (`j`/`k`/`r`/`s`/`e`) works immediately without
+    typing into the Filter field.
+  - Increased the default window and message-list width (`1060x740`, list
+    width `820`) so the **Size** column is no longer clipped beside the
+    persistent sidebar.
+  - Replaced the middle **Next/Previous** button strip with a full-width top
+    toolbar (**Compose**, **Sync** | **Reply**, **Reply All**, **Forward** |
+    **Archive**, **Star**, **Delete**).
+  - Replaced raw RFC header lines in the reading pane with a fixed **Message
+    Header Card** (Subject, right-aligned Date, From, To) while keeping full
+    raw headers available via **View -> Full Header**.
+  - Added theme-aware semantic color tints for the onboarding banner (warm
+    amber), iTip invitation banner (cool blue), elevated Header Card surface,
+    primary **Compose** action, and unread rows in the message list.
 - dtfile: compute HiDPI- and content-aware initial window sizes for File
   Manager and Application Manager (`InitialSize.h`, `Main.c`) instead of
   applying unscaled 96-DPI pixel defaults (`555x400` / `700x250`), which

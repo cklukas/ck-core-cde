@@ -259,7 +259,7 @@ Dtmail*Next*default:   True
 Dtmail*Start*default:  True
 Dtmail*Message_List*scrollBarDisplayPolicy:    STATIC
 Dtmail*Message_List*visibleItemCount:  15
-Dtmail*Message_List*width:     600
+Dtmail*Message_List*width:     820
 Dtmail*Message_List*listSizePolicy:    VARIABLE
 Dtmail*Message_List*viewHeight:        7
 Dtmail*Message_List*selectionPolicy:      EXTENDED_SELECT
@@ -290,8 +290,8 @@ Dtmail*ComposeDialog*menubar*Format.Word_Wrap.visibleWhenOff: TRUE
 Dtmail*menubar*View.Abbreviated_Headers.indicatorType: XmONE_OF_MANY
 Dtmail*menubar*View.Abbreviated_Headers.set: TRUE
 Dtmail*menubar*View.Abbreviated_Headers.visibleWhenOff: TRUE
-*Message_View*Work_Area.width: 600
-*Message_View*Work_Area.height: 400
+*Message_View*Work_Area.width: 1060
+*Message_View*Work_Area.height: 740
 Dtmail*separateViewWindow*Work_Area.width: 600
 Dtmail*separateViewWindow*Work_Area.height: 400
 !###########################   eof   ###########################

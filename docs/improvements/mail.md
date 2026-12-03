@@ -588,4 +588,16 @@ local `/usr/sbin/sendmail` MTA to be usable on a modern desktop:
   Browser** button on the reading-pane status bar; and Compose (`SendMsgDialog.C`)
   provides a **From:** account switcher with per-account signatures stored in
   `~/.dt/dtmail_accounts`.
+- **In-place folder switching, Top Toolbar, Header Card, and semantic color**:
+  clicking any folder in the left **Accounts & Folders** sidebar switches
+  mailboxes in place (`switch_mailbox_in_place()`) without spawning additional
+  windows, auto-selects the first message, and restores keyboard focus to the
+  message list (with a `1060x740` default window so the **Size** column is not
+  clipped). A full-width top toolbar (**Compose**, **Sync**, **Reply**,
+  **Reply All**, **Forward**, **Archive**, **Star**, **Delete**) replaces the
+  middle **Next/Previous** row; a fixed **Message Header Card** replaces raw
+  RFC headers in the reading pane (raw headers remain available via
+  **View → Full Header**); and theme-aware semantic tints highlight the
+  onboarding banner, iTip invitation banner, Header Card, **Compose** button,
+  and unread message rows.
 - Verified under ASan/UBSan by `tests/check-oauth2-pkce.py`.

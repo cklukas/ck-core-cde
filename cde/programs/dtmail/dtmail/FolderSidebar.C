@@ -37,6 +37,8 @@ struct DtMailFolderSidebar {
     DtMailSidebarActionCB on_accounts;
     void *userdata;
     int visible;
+    int suppress_select;
+    char current_path[1024];
     SidebarEntry entries[MAX_SIDEBAR_ITEMS];
     int nentries;
 };
@@ -74,13 +76,15 @@ static void on_list_select(Widget w, XtPointer client_data, XtPointer call_data)
     (void)w;
     DtMailFolderSidebar *sb = (DtMailFolderSidebar *)client_data;
     XmListCallbackStruct *cbs = (XmListCallbackStruct *)call_data;
-    if (!sb || !cbs || cbs->item_position < 1 || cbs->item_position > sb->nentries) {
+    if (!sb || sb->suppress_select || !cbs ||
+        cbs->item_position < 1 || cbs->item_position > sb->nentries) {
         return;
     }
     SidebarEntry *e = &sb->entries[cbs->item_position - 1];
     if (e->is_header || !e->mbox_path[0]) {
         return;
     }
+    snprintf(sb->current_path, sizeof(sb->current_path), "%s", e->mbox_path);
     if (sb->on_select) {
         sb->on_select(e->mbox_path, sb->userdata);
     }
@@ -167,6 +171,41 @@ void dtmail_folder_sidebar_refresh(DtMailFolderSidebar *sb)
                 XmStringFree(items[i]);
             }
             free(items);
+        }
+    }
+    if (sb->current_path[0]) {
+        dtmail_folder_sidebar_select_path(sb, sb->current_path);
+    }
+}
+
+void dtmail_folder_sidebar_set_top_widget(DtMailFolderSidebar *sb, Widget top_w)
+{
+    if (!sb || !sb->form) return;
+    if (top_w) {
+        XtVaSetValues(sb->form,
+            XmNtopAttachment, XmATTACH_WIDGET,
+            XmNtopWidget, top_w,
+            XmNtopOffset, 0,
+            NULL);
+    } else {
+        XtVaSetValues(sb->form,
+            XmNtopAttachment, XmATTACH_FORM,
+            XmNtopOffset, 0,
+            NULL);
+    }
+}
+
+void dtmail_folder_sidebar_select_path(DtMailFolderSidebar *sb, const char *mbox_path)
+{
+    if (!sb || !sb->list_w || !mbox_path || !mbox_path[0]) return;
+    snprintf(sb->current_path, sizeof(sb->current_path), "%s", mbox_path);
+    for (int i = 0; i < sb->nentries; i++) {
+        if (!sb->entries[i].is_header &&
+            strcmp(sb->entries[i].mbox_path, mbox_path) == 0) {
+            sb->suppress_select = 1;
+            XmListSelectPos(sb->list_w, i + 1, False);
+            sb->suppress_select = 0;
+            return;
         }
     }
 }

@@ -107,6 +107,7 @@ class MsgScrollingList : public ScrollingList {
     void items( XmString [], int );
 
     void clearMsgs();
+    void resetForSwitch();
 
     void updateListItems(int current,
 			 Boolean renumber_only = TRUE,

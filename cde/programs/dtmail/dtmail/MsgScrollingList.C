@@ -139,6 +139,43 @@ MsgScrollingList::MsgScrollingList(
     _header_info.header_name[2] = strdup(DtMailMessageContentLength);
     _header_info.header_name[3] = strdup(DtMailMessageSubject);
     _header_info.header_name[4] = strdup(DtMailMessageTo);
+
+    /* Add an "unread" rendition with a theme-aware accent foreground color */
+    if (_w) {
+        Display *dpy = XtDisplay(_w);
+        Colormap cmap = DefaultColormapOfScreen(XtScreen(_w));
+        Pixel bg = 0;
+        XmRenderTable rt_old = NULL;
+        XtVaGetValues(_w, XmNbackground, &bg, XmNrenderTable, &rt_old, NULL);
+        XColor bgc;
+        memset(&bgc, 0, sizeof(bgc));
+        bgc.pixel = bg;
+        if (dpy && XQueryColor(dpy, cmap, &bgc)) {
+            int luma = (int)((bgc.red * 299UL + bgc.green * 587UL + bgc.blue * 114UL) / 1000UL);
+            XColor accent;
+            memset(&accent, 0, sizeof(accent));
+            if (luma < 32768) {
+                /* Dark theme: crisp sky-blue unread accent */
+                accent.red = 0x7e7e; accent.green = 0xc8c8; accent.blue = 0xffff;
+            } else {
+                /* Light theme: deep cobalt unread accent */
+                accent.red = 0x1616; accent.green = 0x4e4e; accent.blue = 0x9c9c;
+            }
+            accent.flags = DoRed | DoGreen | DoBlue;
+            if (XAllocColor(dpy, cmap, &accent)) {
+                Arg rargs[2];
+                XtSetArg(rargs[0], XmNrenditionForeground, accent.pixel);
+                XmRendition rend = XmRenditionCreate(_w, (char *)"unread", rargs, 1);
+                if (rend) {
+                    XmRenderTable rt = XmRenderTableCopy(rt_old, NULL, 0);
+                    rt = XmRenderTableAddRenditions(rt, &rend, 1, XmMERGE_REPLACE);
+                    XtVaSetValues(_w, XmNrenderTable, rt, NULL);
+                    XmRenditionFree(rend);
+                    XmRenderTableFree(rt);
+                }
+            }
+        }
+    }
 }
 
 MsgScrollingList::~MsgScrollingList()
@@ -449,14 +486,8 @@ MsgScrollingList::load_headers(
 	mbox->clearMessageSummary(info);
     }
 
-    // If there were no new messages, select and display the last message.
-    if (first_new) {
- 	select_item = num_items - 1;
-     }
-
-    select_item += 1; // Message slots start at 1.
-
-    select_item -= num_deleted_messages; // List does not have deleted msgs.
+    // Auto-select the first visible message when loading a folder.
+    select_item = (n_vis > 0) ? 1 : 0;
 
     // Add the items to the XmList.
     // All XmStrings are freed in the XmStrCollector destructor.
@@ -1324,12 +1355,14 @@ MsgScrollingList::display_message(
 
     parent()->busyCursor();
 
+    parent()->updateMessageHeaderCard(msg);
+
     if (parent()->fullHeader())
       firstBPHandled =
 	rmw_editor->set_message(msg, &status_string, Editor::HF_FULL);
     else
       firstBPHandled =
-	rmw_editor->set_message(msg, &status_string, Editor::HF_ABBREV);
+	rmw_editor->set_message(msg, &status_string, Editor::HF_NONE);
 
     if (status_string) parent()->message(status_string);
     if (mail_error.isSet()) {} // do something
@@ -2664,7 +2697,9 @@ MsgScrollingList::formatHeader(DtMailHeaderLine & info,
     if (NULL != value)
       free((void*) value);
 
-    XmString header_text = XmStringCreateLocalized(buf);
+    XmString header_text = (new_msg == DTM_TRUE)
+        ? XmStringCreate(buf, (char *)"unread")
+        : XmStringCreateLocalized(buf);
     XmString item, item2, complete_header;
 
     if (has_attachments == DTM_TRUE) {
@@ -2681,7 +2716,9 @@ MsgScrollingList::formatHeader(DtMailHeaderLine & info,
 	XmStringFree(item);
     }
     else {
-	item2 = XmStringConcat(new_status, item);
+	XmString unread_marker = XmStringCreate((char *)"N", (char *)"unread");
+	item2 = XmStringConcat(unread_marker, item);
+	XmStringFree(unread_marker);
 	XmStringFree(item);
     }
 
@@ -2753,6 +2790,34 @@ MsgScrollingList::clearMsgs()
 {
     if ( _msgs->length() > 0 )
 	_msgs->clear();
+}
+
+void
+MsgScrollingList::resetForSwitch()
+{
+    if (_w) {
+        XmListDeleteAllItems(_w);
+    }
+    if (_msgs) {
+        for (int i = _msgs->length() - 1; i >= 0; i--) {
+            MsgStruct *ms = _msgs->at(i);
+            _msgs->remove_entry(i);
+            delete ms;
+        }
+    }
+    if (_deleted_messages) {
+        for (int i = _deleted_messages->length() - 1; i >= 0; i--) {
+            MsgStruct *ms = _deleted_messages->at(i);
+            _deleted_messages->remove_entry(i);
+            delete ms;
+        }
+    }
+    num_new_messages = 0;
+    num_deleted_messages = 0;
+    session_message_number = 0;
+    _selected_item_position = 0;
+    _displayed_item_position = 0;
+    _selection_on = FALSE;
 }
 
 

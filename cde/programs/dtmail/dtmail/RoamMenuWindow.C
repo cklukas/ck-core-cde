@@ -92,6 +92,7 @@
 #include <Xm/Label.h>
 #include <Xm/LabelG.h>
 #include <Xm/List.h>
+#include <Xm/Separator.h>
 #include <Xm/Xm.h>
 #include <Dt/Dnd.h>
 #include <DtMail/DtMailTypes.h>
@@ -416,6 +417,11 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
     _folder_sidebar = NULL;
     _quick_filter = NULL;
     _itip_banner = NULL;
+    _header_card = NULL;
+    _hdr_subject_lbl = NULL;
+    _hdr_from_lbl = NULL;
+    _hdr_to_lbl = NULL;
+    _hdr_date_lbl = NULL;
     _html_open_btn = NULL;
     _onboarding_bar = NULL;
     _onboarding_dismissed = FALSE;
@@ -749,6 +755,32 @@ RoamMenuWindow::inbox()
     return(_inbox);
 }
 
+static Boolean
+dtmail_alloc_tinted_pixel(Widget w,
+                          unsigned short tr,
+                          unsigned short tg,
+                          unsigned short tb,
+                          double blend,
+                          Pixel *out_px)
+{
+    if (!w || !out_px) return False;
+    Display *dpy = XtDisplay(w);
+    Colormap cmap = DefaultColormapOfScreen(XtScreen(w));
+    Pixel bg = 0;
+    XtVaGetValues(w, XmNbackground, &bg, NULL);
+    XColor c;
+    memset(&c, 0, sizeof(c));
+    c.pixel = bg;
+    if (!dpy || !XQueryColor(dpy, cmap, &c)) return False;
+    c.red   = (unsigned short)(c.red   * (1.0 - blend) + tr * blend);
+    c.green = (unsigned short)(c.green * (1.0 - blend) + tg * blend);
+    c.blue  = (unsigned short)(c.blue  * (1.0 - blend) + tb * blend);
+    c.flags = DoRed | DoGreen | DoBlue;
+    if (!XAllocColor(dpy, cmap, &c)) return False;
+    *out_px = c.pixel;
+    return True;
+}
+
 Widget
 RoamMenuWindow::createWorkArea(Widget parent)
 {
@@ -758,12 +790,29 @@ RoamMenuWindow::createWorkArea(Widget parent)
     VacationCmd *vacation_cmd = theRoamApp.vacation();
 
     form1 = XmCreateForm(parent, "Work_Area",  NULL, 0);
-    XtVaSetValues(form1, XmNresizePolicy, XmRESIZE_NONE, NULL);
+    XtVaSetValues(form1,
+                  XmNresizePolicy, XmRESIZE_NONE,
+                  XmNwidth, 1060,
+                  XmNheight, 740,
+                  NULL);
 
     printHelpId("form1", form1);
     /* add help callback */
     // XtAddCallback(form1, XmNhelpCallback, HelpCB, helpId);
     XtAddCallback(form1, XmNhelpCallback, HelpCB, (void *)DTMAILWINDOWID);
+
+    /* Modern full-width Top Toolbar below MenuBar */
+    _rowOfButtons = XtVaCreateManagedWidget(
+        "RowColumn", xmFormWidgetClass, form1,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        XmNshadowThickness, 1,
+        XmNshadowType, XmSHADOW_ETCHED_IN,
+        XmNresizable, FALSE,
+        NULL);
+    printHelpId ("rowOfButtons", _rowOfButtons);
+    this->addToRowOfButtons();
 
     panedW = XtCreateManagedWidget("panedW", xmPanedWindowWidgetClass,
 				   form1, NULL, 0);
@@ -774,7 +823,8 @@ RoamMenuWindow::createWorkArea(Widget parent)
     XtVaSetValues(panedW,
 	XmNrightAttachment,XmATTACH_FORM, 
 	XmNleftAttachment,XmATTACH_FORM, 
-	XmNtopAttachment,XmATTACH_FORM,
+	XmNtopAttachment,XmATTACH_WIDGET,
+	XmNtopWidget, _rowOfButtons,
 	XmNbottomAttachment, XmATTACH_FORM,
 	XmNsashIndent, -30,
 	XmNsashWidth, 18,
@@ -790,24 +840,7 @@ RoamMenuWindow::createWorkArea(Widget parent)
         },
         [](void *ud) {
             RoamMenuWindow *r = (RoamMenuWindow *)ud;
-            if (!r) return;
-            if (dtmail_accounts_count() <= 0) {
-                dtmail_show_accounts_dialog(r->baseWidget(), NULL, NULL);
-            } else {
-                r->message((char *)"Syncing remote mail...");
-                dtmail_start_async_sync(XtWidgetToApplicationContext(r->baseWidget()),
-                    [](int added, const char *msg, void *u) {
-                        RoamMenuWindow *rw = (RoamMenuWindow *)u;
-                        if (!rw) return;
-                        rw->refreshFolderSidebar();
-                        if (added > 0) {
-                            DtMailEnv e;
-                            rw->checkForMail(e);
-                            dtmail_notify_new_mail(added, "Mail", msg);
-                        }
-                        if (msg && msg[0]) rw->message((char *)msg);
-                    }, r);
-            }
+            if (r) r->invokeSync();
         },
         [](void *ud) {
             RoamMenuWindow *r = (RoamMenuWindow *)ud;
@@ -820,6 +853,7 @@ RoamMenuWindow::createWorkArea(Widget parent)
             }
         },
         this);
+    dtmail_folder_sidebar_set_top_widget(_folder_sidebar, _rowOfButtons);
 
 
     form2 = XtCreateManagedWidget("form2", xmFormWidgetClass, panedW, NULL, 0);
@@ -905,7 +939,7 @@ RoamMenuWindow::createWorkArea(Widget parent)
 
     XmString ob_lbl_s = XmStringCreateLocalized(
         (char *)"Welcome to Mail - Add a Gmail, iCloud, Fastmail, M365, or IMAP account to sync mail.");
-    XtVaCreateManagedWidget("OnboardingLabel", xmLabelWidgetClass,
+    Widget ob_lbl = XtVaCreateManagedWidget("OnboardingLabel", xmLabelWidgetClass,
         _onboarding_bar,
         XmNlabelString, ob_lbl_s,
         XmNalignment, XmALIGNMENT_BEGINNING,
@@ -915,6 +949,14 @@ RoamMenuWindow::createWorkArea(Widget parent)
         XmNrightAttachment, XmATTACH_WIDGET, XmNrightWidget, ob_add, XmNrightOffset, 8,
         NULL);
     XmStringFree(ob_lbl_s);
+    {
+        /* Subtle warm-amber semantic tint for onboarding info banner */
+        Pixel ob_px = 0;
+        if (dtmail_alloc_tinted_pixel(_onboarding_bar, 0xe8e8, 0xb8b8, 0x4040, 0.16, &ob_px)) {
+            XtVaSetValues(_onboarding_bar, XmNbackground, ob_px, NULL);
+            XtVaSetValues(ob_lbl, XmNbackground, ob_px, NULL);
+        }
+    }
     refreshOnboardingBanner();
 
     _list = new MsgScrollingList( this, form2, "Message_List");
@@ -942,35 +984,27 @@ RoamMenuWindow::createWorkArea(Widget parent)
 	_list->get_scrolling_list(), XmNhelpCallback, 
 	HelpCB, (void *)DTMAILMSGLISTID);
 
-    XtVaSetValues(_list->get_scrolling_list(), XmNuserData, this, NULL);
-    _rowOfButtons =
-      XtCreateManagedWidget("RowColumn", xmFormWidgetClass, form2, NULL, 0);
-    printHelpId ("rowOfButtons", _rowOfButtons);
-    // Add help callback
-    // XtAddCallback(_rowOfButtons, XmNhelpCallback, HelpCB, helpId);
+    XtVaSetValues(_list->get_scrolling_list(),
+                  XmNuserData, this,
+                  XmNwidth, 820,
+                  NULL);
 
+    /* Default keyboard focus goes to Message List, not Quick Filter */
+    Widget list_sw = XtParent(_list->get_scrolling_list());
+    XtVaSetValues(list_sw, XmNinitialFocus, _list->get_scrolling_list(), NULL);
+    XtVaSetValues(form2, XmNinitialFocus, list_sw, NULL);
+    XtVaSetValues(panedW, XmNinitialFocus, form2, NULL);
+    XtVaSetValues(form1, XmNinitialFocus, panedW, NULL);
 
-    // Place it closer to the scrolling list than to the text widget
-    // that is below.
     XtVaSetValues(XtParent(_list->get_scrolling_list()),
 		XmNrightAttachment,XmATTACH_FORM, 
 		XmNleftAttachment,XmATTACH_FORM, 
 		XmNtopAttachment,XmATTACH_WIDGET,
 		XmNtopWidget, _rowOfLabels,
 		XmNtopOffset, 3,
-		XmNbottomAttachment, XmATTACH_WIDGET,
-		XmNbottomWidget, _rowOfButtons,
-		XmNbottomOffset, 7,
+		XmNbottomAttachment, XmATTACH_FORM,
+		XmNbottomOffset, 2,
 		NULL );
-
-    XtVaSetValues(_rowOfButtons,
-		  XmNrightAttachment,XmATTACH_FORM, 
-		  XmNleftAttachment,XmATTACH_FORM, 
-		  XmNbottomAttachment, XmATTACH_FORM,
-		  XmNresizable, FALSE, 
-		  NULL );
-
-    this->addToRowOfButtons();
 
     form3 = XtCreateManagedWidget("form3", xmFormWidgetClass, panedW, NULL, 0);
     XtVaSetValues(form3, XmNallowResize, True, NULL);
@@ -993,10 +1027,78 @@ RoamMenuWindow::createWorkArea(Widget parent)
   	XmNrightAttachment,XmATTACH_FORM, 
   	XmNleftAttachment,XmATTACH_FORM, 
   	XmNtopAttachment,XmATTACH_FORM,
- 	XmNtopOffset, 5,
+ 	XmNtopOffset, 4,
  	NULL );
 
     this->addToRowOfMessageStatus();
+
+    /* Fixed Message Header Card replacing raw RFC headers in the reading pane */
+    _header_card = XtVaCreateManagedWidget("MessageHeaderCard", xmFormWidgetClass, form3,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, _rowOfMessageStatus,
+        XmNtopOffset, 3,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNleftOffset, 4,
+        XmNrightAttachment, XmATTACH_FORM,
+        XmNrightOffset, 4,
+        XmNshadowThickness, 1,
+        XmNshadowType, XmSHADOW_ETCHED_IN,
+        NULL);
+
+    XmString empty_s = XmStringCreateLocalized((char *)"");
+    _hdr_date_lbl = XtVaCreateManagedWidget("HeaderCardDate", xmLabelWidgetClass, _header_card,
+        XmNlabelString, empty_s,
+        XmNalignment, XmALIGNMENT_END,
+        XmNtopAttachment, XmATTACH_FORM, XmNtopOffset, 5,
+        XmNrightAttachment, XmATTACH_FORM, XmNrightOffset, 8,
+        NULL);
+    _hdr_subject_lbl = XtVaCreateManagedWidget("HeaderCardSubject", xmLabelWidgetClass, _header_card,
+        XmNlabelString, empty_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_FORM, XmNtopOffset, 5,
+        XmNleftAttachment, XmATTACH_FORM, XmNleftOffset, 8,
+        XmNrightAttachment, XmATTACH_WIDGET, XmNrightWidget, _hdr_date_lbl, XmNrightOffset, 10,
+        NULL);
+    _hdr_from_lbl = XtVaCreateManagedWidget("HeaderCardFrom", xmLabelWidgetClass, _header_card,
+        XmNlabelString, empty_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, _hdr_subject_lbl, XmNtopOffset, 3,
+        XmNleftAttachment, XmATTACH_FORM, XmNleftOffset, 8,
+        XmNrightAttachment, XmATTACH_FORM, XmNrightOffset, 8,
+        NULL);
+    _hdr_to_lbl = XtVaCreateManagedWidget("HeaderCardTo", xmLabelWidgetClass, _header_card,
+        XmNlabelString, empty_s,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_WIDGET, XmNtopWidget, _hdr_from_lbl, XmNtopOffset, 2,
+        XmNbottomAttachment, XmATTACH_FORM, XmNbottomOffset, 5,
+        XmNleftAttachment, XmATTACH_FORM, XmNleftOffset, 8,
+        XmNrightAttachment, XmATTACH_FORM, XmNrightOffset, 8,
+        NULL);
+    XmStringFree(empty_s);
+    {
+        /* Subtle elevated card tint adapted to light/dark CDE theme */
+        Display *dpy = XtDisplay(_header_card);
+        Colormap cmap = DefaultColormapOfScreen(XtScreen(_header_card));
+        Pixel bg = 0;
+        XtVaGetValues(_header_card, XmNbackground, &bg, NULL);
+        XColor bgc;
+        memset(&bgc, 0, sizeof(bgc));
+        bgc.pixel = bg;
+        if (dpy && XQueryColor(dpy, cmap, &bgc)) {
+            int luma = (int)((bgc.red * 299UL + bgc.green * 587UL + bgc.blue * 114UL) / 1000UL);
+            Pixel card_px = 0;
+            unsigned short tr = (luma < 32768) ? 0x4a4a : 0xffff;
+            unsigned short tg = (luma < 32768) ? 0x5252 : 0xffff;
+            unsigned short tb = (luma < 32768) ? 0x5c5c : 0xffff;
+            if (dtmail_alloc_tinted_pixel(_header_card, tr, tg, tb, 0.22, &card_px)) {
+                XtVaSetValues(_header_card, XmNbackground, card_px, NULL);
+                XtVaSetValues(_hdr_subject_lbl, XmNbackground, card_px, NULL);
+                XtVaSetValues(_hdr_date_lbl, XmNbackground, card_px, NULL);
+                XtVaSetValues(_hdr_from_lbl, XmNbackground, card_px, NULL);
+                XtVaSetValues(_hdr_to_lbl, XmNbackground, card_px, NULL);
+            }
+        }
+    }
 
     _my_editor = new DtMailEditor(form3, this);
     _my_editor->initialize();
@@ -1015,12 +1117,13 @@ RoamMenuWindow::createWorkArea(Widget parent)
 	XmNrightAttachment,XmATTACH_FORM, 
 	XmNleftAttachment,XmATTACH_FORM, 
 	XmNtopAttachment,XmATTACH_WIDGET, 
-	XmNtopWidget, _rowOfMessageStatus,
+	XmNtopWidget, _header_card,
+	XmNtopOffset, 2,
 	XmNbottomAttachment, XmATTACH_FORM,
 	NULL );
 
     /* Inline clickable Motif RSVP banner for text/calendar invitations */
-    _itip_banner = dtmail_itip_banner_create(form3, _rowOfMessageStatus, wid);
+    _itip_banner = dtmail_itip_banner_create(form3, _header_card, wid);
     dtmail_itip_register_change_cb(
         [](int, const DtMailItipInvite *, void *ud) {
             RoamMenuWindow *rw = (RoamMenuWindow *)ud;
@@ -2258,7 +2361,7 @@ RoamMenuWindow::mapnotify()
 		_msg_delete->deactivate();
 		_msg_undelete_last->deactivate();
 		_msg_undelete_from_list->deactivate();
-		_delete_button->deactivate();
+		if (_delete_button) _delete_button->deactivate();
 		_file_destroy_deleted_msgs->deactivate();
 		if (NULL != _move_cascade)
 		  XtSetSensitive(_move_cascade, FALSE);
@@ -2273,6 +2376,11 @@ RoamMenuWindow::mapnotify()
 	      setIconName(NormalIcon);
 	    else
 	      setIconName(EmptyIcon);
+
+	    if (_folder_sidebar && _mailbox_fullpath) {
+		dtmail_folder_sidebar_select_path(_folder_sidebar, _mailbox_fullpath);
+	    }
+	    focusMessageList();
 	}
     }
     else
@@ -2988,71 +3096,95 @@ RoamMenuWindow::ifViewExists(DtMailMessageHandle msg_num)
 }
 
 	
+static Widget
+dtmail_add_toolbar_btn(Widget parent, const char *name, const char *label,
+                       Widget prev_w, int left_gap,
+                       XtCallbackProc cb, XtPointer userdata)
+{
+    XmString s = XmStringCreateLocalized((char *)label);
+    Widget w;
+    if (prev_w) {
+        w = XtVaCreateManagedWidget(name, xmPushButtonWidgetClass, parent,
+            XmNlabelString, s,
+            XmNleftAttachment, XmATTACH_WIDGET,
+            XmNleftWidget, prev_w,
+            XmNleftOffset, left_gap,
+            XmNtopAttachment, XmATTACH_FORM,
+            XmNtopOffset, 4,
+            XmNbottomAttachment, XmATTACH_FORM,
+            XmNbottomOffset, 4,
+            XmNmarginLeft, 8,
+            XmNmarginRight, 8,
+            XmNtraversalOn, False,
+            NULL);
+    } else {
+        w = XtVaCreateManagedWidget(name, xmPushButtonWidgetClass, parent,
+            XmNlabelString, s,
+            XmNleftAttachment, XmATTACH_FORM,
+            XmNleftOffset, 6,
+            XmNtopAttachment, XmATTACH_FORM,
+            XmNtopOffset, 4,
+            XmNbottomAttachment, XmATTACH_FORM,
+            XmNbottomOffset, 4,
+            XmNmarginLeft, 10,
+            XmNmarginRight, 10,
+            XmNtraversalOn, False,
+            NULL);
+    }
+    XmStringFree(s);
+    if (cb) XtAddCallback(w, XmNactivateCallback, cb, userdata);
+    return w;
+}
+
+static Widget
+dtmail_add_toolbar_sep(Widget parent, const char *name, Widget prev_w)
+{
+    return XtVaCreateManagedWidget(name, xmSeparatorWidgetClass, parent,
+        XmNorientation, XmVERTICAL,
+        XmNseparatorType, XmSHADOW_ETCHED_IN,
+        XmNleftAttachment, XmATTACH_WIDGET,
+        XmNleftWidget, prev_w,
+        XmNleftOffset, 8,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNtopOffset, 5,
+        XmNbottomAttachment, XmATTACH_FORM,
+        XmNbottomOffset, 5,
+        NULL);
+}
+
 void
 RoamMenuWindow::addToRowOfButtons()
 {
     FORCE_SEGV_DECL(CmdInterface, ci);
     Widget w, prev_widget;
-    int offset = 10;
 
-    _delete_button = new DeleteCmd ( 
-				"Delete",
-				CATGETS(DT_catd, 1, 9, "Delete"),
-				TRUE, this );
-    ci  = new ButtonInterface (_rowOfButtons, _delete_button);
-    w = ci->baseWidget();
-    XtAddCallback(w, XmNhelpCallback, HelpCB, (void *)DTMAILDELBTNID);
-    XtVaSetValues(w,
-	XmNleftAttachment, XmATTACH_FORM,
-	XmNtopAttachment, XmATTACH_FORM,
-	XmNbottomAttachment, XmATTACH_FORM,
-	XmNmarginLeft, offset,
-	XmNmarginRight, offset,
- 	NULL );
-    ci->manage();
-    prev_widget = w;
+    /* Group 1: Compose (primary accent) + Sync */
+    prev_widget = dtmail_add_toolbar_btn(
+        _rowOfButtons, "ToolbarComposeBtn", "Compose", NULL, 0,
+        [](Widget, XtPointer ud, XtPointer) {
+            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
+            if (rw) rw->invokeComposeNew();
+        }, this);
+    {
+        Pixel compose_px = 0;
+        if (dtmail_alloc_tinted_pixel(prev_widget, 0x2b2b, 0x6c6c, 0xb0b0, 0.22, &compose_px)) {
+            XtVaSetValues(prev_widget, XmNbackground, compose_px, NULL);
+        }
+    }
 
-    _next_button  = new NextCmd ( 
-			"Next",
-			CATGETS(DT_catd, 1, 10, "Next"),
-			TRUE, this );
-    ci  = new ButtonInterface (_rowOfButtons, _next_button);
-    w = ci->baseWidget();
-    XtAddCallback(w, XmNhelpCallback, HelpCB, (void *)DTMAILNEXTBTNID);
-    XtVaSetValues(w,
-	XmNleftAttachment, XmATTACH_WIDGET,
-	XmNleftWidget, prev_widget,
-	XmNleftOffset, 10,
-	XmNtopAttachment, XmATTACH_FORM,
-	XmNbottomAttachment, XmATTACH_FORM,
-	XmNmarginLeft, offset,
-	XmNmarginRight, offset,
- 	NULL );
-    ci->manage();
-    prev_widget = w;
+    prev_widget = dtmail_add_toolbar_btn(
+        _rowOfButtons, "ToolbarSyncBtn", "Sync", prev_widget, 6,
+        [](Widget, XtPointer ud, XtPointer) {
+            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
+            if (rw) rw->invokeSync();
+        }, this);
 
-    _previous_button = new PrevCmd ( 
-				"Previous",
-				CATGETS(DT_catd, 1, 11, "Previous"),
-				TRUE, this );
-    ci  = new ButtonInterface (_rowOfButtons, _previous_button);
-    w = ci->baseWidget();
-    XtAddCallback(w, XmNhelpCallback, HelpCB, (void *)DTMAILPREVBTNID);
-    XtVaSetValues(w,
-	XmNleftAttachment, XmATTACH_WIDGET,
-	XmNleftWidget, prev_widget,
-	XmNleftOffset, 10,
-	XmNtopAttachment, XmATTACH_FORM,
-	XmNbottomAttachment, XmATTACH_FORM,
-	XmNmarginLeft, offset,
-	XmNmarginRight, offset,
- 	NULL );
-    ci->manage();
-    prev_widget = w;
+    prev_widget = dtmail_add_toolbar_sep(_rowOfButtons, "ToolbarSep1", prev_widget);
 
+    /* Group 2: Reply, Reply All, Forward */
     _replySender_button = new ReplyCmd (
-				"Reply to Sender",
-				CATGETS(DT_catd, 1, 12, "Reply to Sender"),
+				"Reply",
+				(char *)"Reply",
 				TRUE, 
 				this, 
 				FALSE );
@@ -3062,32 +3194,69 @@ RoamMenuWindow::addToRowOfButtons()
     XtVaSetValues(w,
 	XmNleftAttachment, XmATTACH_WIDGET,
 	XmNleftWidget, prev_widget,
-	XmNleftOffset, 10,
+	XmNleftOffset, 8,
 	XmNtopAttachment, XmATTACH_FORM,
+	XmNtopOffset, 4,
 	XmNbottomAttachment, XmATTACH_FORM,
-	XmNmarginLeft, offset,
-	XmNmarginRight, offset,
+	XmNbottomOffset, 4,
+	XmNmarginLeft, 8,
+	XmNmarginRight, 8,
+	XmNtraversalOn, False,
  	NULL );
     ci->manage();
     prev_widget = w;
 
+    prev_widget = dtmail_add_toolbar_btn(
+        _rowOfButtons, "ToolbarReplyAllBtn", "Reply All", prev_widget, 6,
+        [](Widget, XtPointer ud, XtPointer) {
+            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
+            if (rw) rw->invokeReplyAll();
+        }, this);
 
-    _print_button  = new PrintCmd ( "Print", CATGETS(DT_catd, 1, 13, "Print"),
-				TRUE, TRUE, this);
-    ci  = new ButtonInterface (_rowOfButtons, _print_button);
+    prev_widget = dtmail_add_toolbar_btn(
+        _rowOfButtons, "ToolbarForwardBtn", "Forward", prev_widget, 6,
+        [](Widget, XtPointer ud, XtPointer) {
+            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
+            if (rw) rw->invokeForward();
+        }, this);
+
+    prev_widget = dtmail_add_toolbar_sep(_rowOfButtons, "ToolbarSep2", prev_widget);
+
+    /* Group 3: Archive, Star, Delete */
+    prev_widget = dtmail_add_toolbar_btn(
+        _rowOfButtons, "ToolbarArchiveBtn", "Archive", prev_widget, 8,
+        [](Widget, XtPointer ud, XtPointer) {
+            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
+            if (rw) rw->archiveSelected();
+        }, this);
+
+    prev_widget = dtmail_add_toolbar_btn(
+        _rowOfButtons, "ToolbarStarBtn", "Star", prev_widget, 6,
+        [](Widget, XtPointer ud, XtPointer) {
+            RoamMenuWindow *rw = (RoamMenuWindow *)ud;
+            if (rw) rw->toggleStarSelected();
+        }, this);
+
+    _delete_button = new DeleteCmd ( 
+				"Delete",
+				CATGETS(DT_catd, 1, 9, "Delete"),
+				TRUE, this );
+    ci  = new ButtonInterface (_rowOfButtons, _delete_button);
     w = ci->baseWidget();
-    XtAddCallback(w, XmNhelpCallback, HelpCB, (void *)DTMAILPRINTBTNID);
+    XtAddCallback(w, XmNhelpCallback, HelpCB, (void *)DTMAILDELBTNID);
     XtVaSetValues(w,
 	XmNleftAttachment, XmATTACH_WIDGET,
 	XmNleftWidget, prev_widget,
-	XmNleftOffset, 10,
+	XmNleftOffset, 6,
 	XmNtopAttachment, XmATTACH_FORM,
+	XmNtopOffset, 4,
 	XmNbottomAttachment, XmATTACH_FORM,
-	XmNmarginLeft, offset,
-	XmNmarginRight, offset,
+	XmNbottomOffset, 4,
+	XmNmarginLeft, 8,
+	XmNmarginRight, 8,
+	XmNtraversalOn, False,
  	NULL );
     ci->manage();
-    prev_widget = w;
 }
 
 void
@@ -4487,9 +4656,19 @@ RoamMenuWindow::load_mailbox(
     if (count == 0) {
 	this->message(CATGETS(DT_catd, 3, 28, "Empty container"));
 	setIconName(EmptyIcon);
+	clearMessageHeaderCard();
+	if (_my_editor && _my_editor->textEditor()) {
+	    _my_editor->textEditor()->clear_contents();
+	}
     }
 
     _list->sort_messages();
+
+    if (_list->get_num_messages() > 0) {
+	DtMailEnv sel_err;
+	sel_err.clear();
+	_list->display_message(sel_err, 1);
+    }
 
     theRoamApp.unbusyAllWindows();
 }
@@ -6426,16 +6605,247 @@ RoamMenuWindow::refreshFolderSidebar()
 }
 
 void
+RoamMenuWindow::invokeSync()
+{
+    if (dtmail_accounts_count() <= 0) {
+        dtmail_show_accounts_dialog(this->baseWidget(), NULL, NULL);
+    } else {
+        this->message((char *)"Syncing remote mail...");
+        dtmail_start_async_sync(XtWidgetToApplicationContext(this->baseWidget()),
+            [](int added, const char *msg, void *u) {
+                RoamMenuWindow *rw = (RoamMenuWindow *)u;
+                if (!rw) return;
+                rw->refreshFolderSidebar();
+                if (added > 0) {
+                    DtMailEnv e;
+                    rw->checkForMail(e);
+                    dtmail_notify_new_mail(added, "Mail", msg);
+                }
+                if (msg && msg[0]) rw->message((char *)msg);
+            }, this);
+    }
+}
+
+static void
+dtmail_focus_list_timeout_cb(XtPointer ud, XtIntervalId *)
+{
+    Widget lw = (Widget)ud;
+    if (lw && XtIsWidget(lw) && XtIsRealized(lw)) {
+        XmProcessTraversal(lw, XmTRAVERSE_CURRENT);
+    }
+}
+
+void
+RoamMenuWindow::focusMessageList()
+{
+    if (!_list) return;
+    Widget lw = _list->get_scrolling_list();
+    if (lw) {
+        XmProcessTraversal(lw, XmTRAVERSE_CURRENT);
+        XtAppAddTimeOut(XtWidgetToApplicationContext(lw), 120,
+                        dtmail_focus_list_timeout_cb, (XtPointer)lw);
+    }
+}
+
+static void
+dtmail_set_card_label(Widget w, const char *text)
+{
+    if (!w) return;
+    XmString s = XmStringCreateLocalized((char *)(text ? text : ""));
+    XtVaSetValues(w, XmNlabelString, s, NULL);
+    XmStringFree(s);
+}
+
+void
+RoamMenuWindow::clearMessageHeaderCard()
+{
+    dtmail_set_card_label(_hdr_subject_lbl, "No message selected");
+    dtmail_set_card_label(_hdr_date_lbl, "");
+    dtmail_set_card_label(_hdr_from_lbl, "");
+    dtmail_set_card_label(_hdr_to_lbl, "");
+}
+
+void
+RoamMenuWindow::updateMessageHeaderCard(DtMail::Message *msg)
+{
+    if (!_header_card) return;
+    if (!msg) {
+        clearMessageHeaderCard();
+        return;
+    }
+
+    DtMailEnv err;
+    err.clear();
+    DtMail::Envelope *env = msg->getEnvelope(err);
+    if (!env || err.isSet()) {
+        clearMessageHeaderCard();
+        return;
+    }
+
+    char subj_buf[512] = "(No Subject)";
+    char from_buf[512] = "From: (Unknown)";
+    char to_buf[512]   = "";
+    char date_buf[256] = "";
+
+    DtMailValueSeq val;
+    char *hdr_name = NULL;
+    for (DtMailHeaderHandle hh = env->getFirstHeader(err, &hdr_name, val);
+         hh && !err.isSet();
+         hh = env->getNextHeader(err, hh, &hdr_name, val)) {
+        if (hdr_name && val.length() > 0 && *(val[0]) && (*(val[0]))[0]) {
+            const char *v = (const char *)(*(val[0]));
+            if (strcasecmp(hdr_name, "Subject") == 0) {
+                snprintf(subj_buf, sizeof(subj_buf), "%s", v);
+            } else if (strcasecmp(hdr_name, "From") == 0) {
+                snprintf(from_buf, sizeof(from_buf), "From: %s", v);
+            } else if (strcasecmp(hdr_name, "To") == 0) {
+                snprintf(to_buf, sizeof(to_buf), "To: %s", v);
+            } else if (strcasecmp(hdr_name, "Date") == 0) {
+                snprintf(date_buf, sizeof(date_buf), "%s", v);
+            }
+        }
+        val.clear();
+        if (hdr_name) {
+            free(hdr_name);
+            hdr_name = NULL;
+        }
+    }
+
+    /* Strip any embedded newlines from header card strings */
+    char *fields[] = { subj_buf, from_buf, to_buf, date_buf };
+    for (int f = 0; f < 4; f++) {
+        for (char *p = fields[f]; *p; p++) {
+            if (*p == '\r' || *p == '\n' || *p == '\t') *p = ' ';
+        }
+    }
+
+    dtmail_set_card_label(_hdr_subject_lbl, subj_buf);
+    dtmail_set_card_label(_hdr_date_lbl, date_buf);
+    dtmail_set_card_label(_hdr_from_lbl, from_buf);
+    dtmail_set_card_label(_hdr_to_lbl, to_buf);
+}
+
+void
+RoamMenuWindow::switch_mailbox_in_place(const char *mbox_path, DtMailBoolean create)
+{
+    if (!mbox_path || !mbox_path[0]) return;
+
+    DtMailEnv err;
+    err.clear();
+    MailSession *ses = theRoamApp.session();
+    DtMail::Session *d_session = ses ? ses->session() : NULL;
+    if (!ses || !d_session) return;
+
+    char *expanded = d_session->expandPath(err, mbox_path);
+    if (!expanded || err.isSet()) {
+        if (expanded) free(expanded);
+        return;
+    }
+
+    if (_mailbox_fullpath && strcmp(_mailbox_fullpath, expanded) == 0) {
+        free(expanded);
+        focusMessageList();
+        return;
+    }
+
+    /* If another window already has this mailbox open, focus it instead */
+    if (ses->isMboxOpen(expanded)) {
+        RoamMenuWindow *other = ses->getRMW(expanded);
+        if (other && other != this) {
+            ses->activateRMW(other);
+            other->displayInCurrentWorkspace();
+            free(expanded);
+            return;
+        }
+    }
+
+    /* Clear any active filter or thread view */
+    if (_quick_filter) dtmail_quick_filter_clear(_quick_filter);
+    clearFilterSnapshot();
+    _thread_mode = FALSE;
+
+    /* Close any detached ViewMsgDialogs belonging to the old folder */
+    for (int i = _numDialogs - 1; i >= 0; i--) {
+        if (_dialogs[i]) {
+            _dialogs[i]->unmanage();
+            _dialogs[i]->quit();
+        }
+    }
+
+    /* Reset UI list and reading pane */
+    if (_list) _list->resetForSwitch();
+    if (_my_editor && _my_editor->textEditor()) {
+        _my_editor->textEditor()->clear_contents();
+        _my_editor->unmanageAttachArea();
+    }
+    clearMessageHeaderCard();
+    dtmail_itip_set_current(NULL, 0);
+    refreshItipBanner();
+
+    /* Close old mailbox cleanly */
+    stopAutoSave();
+    if (_mailbox) {
+        err.clear();
+        ses->close(err, _mailbox);
+        _mailbox = NULL;
+    }
+
+    /* Point this RoamMenuWindow at the new folder */
+    _is_loaded = FALSE;
+    _create_mailbox_file = create;
+    mailboxFullpath(expanded);
+    mailboxName(expanded);
+
+    char *fname = strrchr(_mailbox_fullpath, '/');
+    setIconTitle(fname ? fname + 1 : _mailbox_fullpath);
+    setTitle(NULL);
+
+    /* Open and load in place */
+    err.clear();
+    theRoamApp.busyAllWindows(CATGETS(DT_catd, 3, 20, "Opening mailbox..."));
+    this->open(err, create, DTM_TRUE);
+    if (!err.isSet() && _mailbox) {
+        this->load_mailbox(err);
+        _is_loaded = TRUE;
+    }
+    theRoamApp.unbusyAllWindows();
+
+    if (!err.isSet() && _mailbox) {
+        DtMailEnv werr;
+        werr.clear();
+        DtMailBoolean writable = _mailbox->mailBoxWritable(werr);
+        if (writable == DTM_FALSE) {
+            if (_msg_delete) _msg_delete->deactivate();
+            if (_delete_button) _delete_button->deactivate();
+            if (_move_cascade) XtSetSensitive(_move_cascade, FALSE);
+            setTitle(CATGETS(DT_catd, 20, 3, "Read Only"));
+        } else {
+            if (_msg_delete) _msg_delete->activate();
+            if (_delete_button) _delete_button->activate();
+            if (_move_cascade) XtSetSensitive(_move_cascade, TRUE);
+        }
+        if (_list && _list->get_num_messages() > 0) {
+            setIconName(NormalIcon);
+        } else {
+            setIconName(EmptyIcon);
+        }
+        startAutoSave();
+    } else {
+        this->message((char *)"Unable to open folder.");
+    }
+
+    if (_folder_sidebar) {
+        dtmail_folder_sidebar_select_path(_folder_sidebar, _mailbox_fullpath);
+    }
+    focusMessageList();
+    free(expanded);
+}
+
+void
 RoamMenuWindow::openFolderFromSidebar(const char *mbox_path)
 {
     if (!mbox_path || !mbox_path[0]) return;
-    if (_mailbox_fullpath && strcmp(_mailbox_fullpath, mbox_path) == 0) {
-        return;
-    }
-    char *copy = strdup(mbox_path);
-    if (!copy) return;
-    view_mail_file(copy, DTM_TRUE);
-    free(copy);
+    switch_mailbox_in_place(mbox_path, DTM_TRUE);
 }
 
 void

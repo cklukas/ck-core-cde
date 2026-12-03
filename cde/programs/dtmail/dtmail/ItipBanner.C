@@ -381,6 +381,28 @@ DtMailItipBanner *dtmail_itip_banner_create(Widget parent_form,
         NULL);
     XmStringFree(lbl_s);
 
+    /* Subtle cool-blue semantic banner tint adapted to current theme background */
+    {
+        Display *dpy = XtDisplay(parent_form);
+        Colormap cmap = DefaultColormapOfScreen(XtScreen(parent_form));
+        Pixel bg = 0;
+        XtVaGetValues(parent_form, XmNbackground, &bg, NULL);
+        XColor c;
+        memset(&c, 0, sizeof(c));
+        c.pixel = bg;
+        if (dpy && XQueryColor(dpy, cmap, &c)) {
+            /* Blend ~16% toward calm calendar blue (#2b6cb0) */
+            c.red   = (unsigned short)(c.red   * 0.84 + (0x2b2b) * 0.16);
+            c.green = (unsigned short)(c.green * 0.84 + (0x6c6c) * 0.16);
+            c.blue  = (unsigned short)(c.blue  * 0.84 + (0xb0b0) * 0.16);
+            c.flags = DoRed | DoGreen | DoBlue;
+            if (XAllocColor(dpy, cmap, &c)) {
+                XtVaSetValues(b->form, XmNbackground, c.pixel, NULL);
+                XtVaSetValues(b->label_w, XmNbackground, c.pixel, NULL);
+            }
+        }
+    }
+
     return b;
 }
 
