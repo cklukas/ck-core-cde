@@ -651,10 +651,12 @@ LayoutCB( Widget w, XtPointer client_data, XtPointer call_data )
      * - Make sure the login widgets don't overlap.
      */
     if (login_form) {
+	Widget top_label = (dt_label && XtIsManaged(dt_label)) ? dt_label : greeting;
+
 	i = 0;
 	XtSetArg(argt[i], XmNy,			&y			); i++;
 	XtSetArg(argt[i], XmNheight, 		&height			); i++;
-	XtGetValues(greeting, argt, i);
+	XtGetValues(top_label, argt, i);
 
 	i = 0;
 	XtSetArg(argt[i], XmNy,			&y1			); i++;
@@ -667,7 +669,7 @@ LayoutCB( Widget w, XtPointer client_data, XtPointer call_data )
             XtSetArg(argt[i], XmNbottomAttachment, XmATTACH_WIDGET); 	i++;
             XtSetArg(argt[i], XmNbottomWidget,	   login_form); 	i++;
             XtSetArg(argt[i], XmNbottomOffset,	   10);			i++;
-            XtSetValues(greeting, argt, i);
+            XtSetValues(top_label, argt, i);
 	}
     }
  

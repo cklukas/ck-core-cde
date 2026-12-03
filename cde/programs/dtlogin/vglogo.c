@@ -235,7 +235,21 @@ MakeLogo( void )
     	logo_pixmap = _DtCreateIcon(logo1, "logo_pixmap", argt, i);
     	XtManageChild(logo_pixmap);
 
-        XtSetArg(argt[0], XmNheight,  245); /* keeps dialog a consistent height and width */
-        XtSetArg(argt[1], XmNwidth,   245);
-        XtSetValues(logo1, argt, 2);
+        {
+            XtWidgetGeometry pref;
+            Dimension frame_w = 245;
+            Dimension frame_h = 245;
+
+            memset(&pref, 0, sizeof(pref));
+            XtQueryGeometry(logo_pixmap, nullptr, &pref);
+            /* Add frame shadow thickness (2px each side) + small breathing room. */
+            if (pref.width > 0 && (Dimension)(pref.width + 8) > frame_w)
+                frame_w = (Dimension)(pref.width + 8);
+            if (pref.height > 0 && (Dimension)(pref.height + 8) > frame_h)
+                frame_h = (Dimension)(pref.height + 8);
+
+            XtSetArg(argt[0], XmNheight, frame_h); /* keeps dialog a consistent height and width */
+            XtSetArg(argt[1], XmNwidth,  frame_w);
+            XtSetValues(logo1, argt, 2);
+        }
 }

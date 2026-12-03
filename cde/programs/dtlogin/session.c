@@ -174,6 +174,8 @@ extern char *progName;	/* dtlogin name */
 
 #ifdef DTLOGIN_WAYLAND_SEAT
 #include "wayland_seat.h"
+#include <sys/stat.h>
+static char native_wayland_xenv_file[PATH_MAX] = "";
 #endif
 
 /***************************************************************************
@@ -563,7 +565,14 @@ ManageSession( struct display *d )
 	    dpy = nullptr;
 	    greet.name = greet.string = nullptr;
 	    while (greet.name == nullptr) {
+		LoadXloginResources(d);
 		RunGreeter(d, &greet, &verify);
+#ifdef DTLOGIN_WAYLAND_SEAT
+		if (native_wayland_xenv_file[0]) {
+		    unlink(native_wayland_xenv_file);
+		    native_wayland_xenv_file[0] = '\0';
+		}
+#endif
 	    }
 	} else {
 	    (void)XSetIOErrorHandler(IOErrorHandler);
@@ -849,6 +858,53 @@ RunXrdb( struct display *d, const char *authority, const char *file )
 }
 
 
+#ifdef DTLOGIN_WAYLAND_SEAT
+static int
+PreprocessWaylandResources(const char *src_path, char *out_path, size_t out_cap)
+{
+    int fd;
+    pid_t pid;
+    int status = 0;
+
+    if (!src_path || !src_path[0] || !out_path || out_cap < 32)
+        return -1;
+    snprintf(out_path, out_cap, "/var/dt/dtlogin_cpp_XXXXXX");
+    fd = mkstemp(out_path);
+    if (fd == -1) {
+        out_path[0] = '\0';
+        return -1;
+    }
+    pid = fork();
+    if (pid == 0) {
+        if (dup2(fd, STDOUT_FILENO) < 0)
+            _exit(127);
+        close(fd);
+        execlp("cpp", "cpp", "-P", "-DCOLOR", "-DWIDTH=1920", "-DHEIGHT=1200",
+               src_path, (char *)nullptr);
+        _exit(127);
+    }
+    close(fd);
+    if (pid < 0) {
+        unlink(out_path);
+        out_path[0] = '\0';
+        return -1;
+    }
+    while (waitpid(pid, &status, 0) == -1) {
+        if (errno != EINTR) {
+            unlink(out_path);
+            out_path[0] = '\0';
+            return -1;
+        }
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        unlink(out_path);
+        out_path[0] = '\0';
+        return -1;
+    }
+    return 0;
+}
+#endif
+
 int
 LoadXloginResources( struct display *d )
 {
@@ -886,8 +942,44 @@ LoadXloginResources( struct display *d )
 	}
 
 	Debug("LoadXloginResources - loading resource db from %s\n", resources);
+	XrmInitialize();
 	if (XresourceDB)
 	    XrmDestroyDatabase(XresourceDB);
+#ifdef DTLOGIN_WAYLAND_SEAT
+	if (is_native_wayland_greeter(d)) {
+	    char cpp_tmp[64] = "";
+	    const char *load_src = resources;
+	    if (PreprocessWaylandResources(resources, cpp_tmp, sizeof(cpp_tmp)) == 0)
+		load_src = cpp_tmp;
+	    if ((XresourceDB = XrmGetFileDatabase(load_src)) == nullptr)
+		Debug("LoadXloginResources - Loading resource db from %s failed\n", load_src);
+	    if (cpp_tmp[0])
+		unlink(cpp_tmp);
+
+	    LoadAltDtsResources(d);
+	    DtloginPopulateDesktopSessions(d, &XresourceDB);
+
+	    if (native_wayland_xenv_file[0]) {
+		unlink(native_wayland_xenv_file);
+		native_wayland_xenv_file[0] = '\0';
+	    }
+	    if (d->waylandRuntimeDir && d->waylandRuntimeDir[0]) {
+		snprintf(native_wayland_xenv_file, sizeof(native_wayland_xenv_file),
+			 "%s/Xresources.merged", d->waylandRuntimeDir);
+	    } else {
+		snprintf(native_wayland_xenv_file, sizeof(native_wayland_xenv_file),
+			 "/var/dt/dtlogin_wl_%ld.Xresources", (long)getpid());
+	    }
+	    if (XresourceDB) {
+		XrmPutFileDatabase(XresourceDB, native_wayland_xenv_file);
+		chmod(native_wayland_xenv_file, 0644);
+	    } else {
+		native_wayland_xenv_file[0] = '\0';
+	    }
+	    free(resources);
+	    return 0;
+	}
+#endif
 	if((XresourceDB = XrmGetFileDatabase(resources)) == nullptr)
           Debug("LoadXloginResources - Loading resource db from %s failed\n",
 		resources);
@@ -2168,7 +2260,9 @@ RunGreeter( struct display *d, struct greet_info *greet,
 		    env = setEnv(env, "XDG_RUNTIME_DIR", d->waylandRuntimeDir);
 		if (d->waylandSocket && d->waylandSocket[0])
 		    env = setEnv(env, "WAYLAND_DISPLAY", d->waylandSocket);
-		if (d->resources && d->resources[0] && access(d->resources, R_OK) == 0)
+		if (native_wayland_xenv_file[0] && access(native_wayland_xenv_file, R_OK) == 0)
+		    env = setEnv(env, "XENVIRONMENT", native_wayland_xenv_file);
+		else if (d->resources && d->resources[0] && access(d->resources, R_OK) == 0)
 		    env = setEnv(env, "XENVIRONMENT", d->resources);
 		if ((path = getenv("LD_LIBRARY_PATH")) != nullptr && path[0])
 		    env = setEnv(env, "LD_LIBRARY_PATH", path);

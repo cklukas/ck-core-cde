@@ -1,4 +1,21 @@
 2026-12-03
+- dtlogin, dtgreet, dtwm-wayland: Fixed pure-Wayland (`--no-xwayland`) login
+  greeter resource loading, HiDPI layout, and fullscreen positioning:
+  - `dtlogin` (`session.c`): Preprocessed and merged `Xresources` (including
+    alternate desktop sessions via `DtloginPopulateDesktopSessions()`) into
+    `<greeter-runtime-dir>/Xresources.merged` and exported it via
+    `XENVIRONMENT` to `dtgreet` in native Wayland greeter mode, restoring
+    proportioned CDE greeting/label/text fonts and defaulting `SESSION` to
+    `/usr/dt/bin/Xsession.wayland`.
+  - `dtgreet` (`vglogo.c`, `vgcallback.c`): Sized the logo frame dynamically
+    from `logo_pixmap`'s preferred geometry (minimum `245x245`) so 2x HiDPI
+    logos are not clipped and the login matte scales vertically without
+    overlapping widgets; updated `LayoutCB()` overlap detection to account for
+    `dt_label` below `greeting`.
+  - `dtwm-wayland` (`dtwm_wayland_main.c`): Updated `frame_tree` scene-node
+    coordinates after snapping full-screen native Wayland greeter views to
+    `(obox.x, obox.y)`, eliminating the top/left backdrop strip behind
+    `dtgreet`.
 - dtcm: UX redesign batches 3, 4, and 5 (`calendarA.c`, `weekglance.c`,
   `dayglance.c`, `monthglance.c`, `MonthPanel.c`, `overlay_ui.c`, `select.c`,
   `graphics.c`, `yearglance.c`, `inspector_drawer.c`):

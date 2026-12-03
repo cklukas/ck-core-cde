@@ -10206,6 +10206,9 @@ static void xdg_toplevel_map(struct wl_listener *listener, void *data) {
             view->has_max_btn = false;
             view->x = obox.x;
             view->y = obox.y;
+            if (view->frame_tree) {
+                wlr_scene_node_set_position(&view->frame_tree->node, view->x, view->y);
+            }
         }
     }
     try_apply_wayland_session_rule(view);
