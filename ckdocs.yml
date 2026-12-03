@@ -39,6 +39,7 @@ nav:
           - docs/improvements/accessibility.md
           - docs/improvements/terminal.md
           - docs/improvements/editor.md
+          - docs/improvements/calculator.md
           - docs/improvements/file-manager.md
           - docs/improvements/folder-comparison.md
           - docs/improvements/launching.md

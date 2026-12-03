@@ -767,7 +767,9 @@ Grad (gradients), and Rad (radians).
 </Sect3>
 <Sect3 Id="blank">
 <Title>Blank Button</Title>
-<Para>Blank buttons are not used by &calcname;.
+<Para>Blank buttons are not used by &calcname;. In Financial and Logical
+modes the unused positions in the mode-dependent rows are shown as flat,
+inactive plates.
 </Para>
 </Sect3>
 <Sect3 Id="Functions">
@@ -1351,7 +1353,9 @@ the display area.
 </Sect3>
 <Sect3 Id="Quit">
 <Title>Quit</Title>
-<Para>Use Quit to terminate the calculator program.
+<Para>To terminate the calculator program, choose Exit from the Options menu,
+press Ctrl+Q, or type q. Quit is not a button on the keypad, so that it cannot
+be pressed by accident next to the = button.
 </Para>
 </Sect3>
 </Sect2>

@@ -1,4 +1,14 @@
 2026-12-03
+- dtcalc: Key labels and the display text use a colour checked against each
+  key's background (at least 4.5:1) in every palette; white on the pink
+  operator keys was about 2.4:1. Disabled keys, such as A-F outside Hex, are
+  drawn flat with a faded label. Quit is no longer a keypad key beside "=",
+  which now spans both cells; use Options > Exit (new Ctrl+Q accelerator) or
+  q. The always-blank top-left key is gone, the INV/HYP/pending-operation
+  indicators sit at the left end of the display instead of a mostly empty row,
+  the display is always wide enough for the longest value, and the read-only
+  display no longer shows a text cursor. New page
+  `docs/improvements/calculator.md`. Tests: `dtcalc/tests/check-keypad.py`.
 - Help Viewer (libDtHelp, dthelpview) and desktop help: In UTF-8 locales help
   topic text uses the desktop's proportional interface font with bold
   headings; monospace is kept for literal and computer text. The topic area

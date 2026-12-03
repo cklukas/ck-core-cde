@@ -71,6 +71,7 @@
 #include <Xm/Protocols.h>
 #include <Xm/VendorSEP.h>
 #include <Xm/SeparatoG.h>
+#include <Xm/Appearance.h>
 /* Copied from BaseClassI.h */
 extern XmWidgetExtData _XmGetWidgetExtData(
                         Widget widget,
@@ -113,6 +114,10 @@ extern XmWidgetExtData _XmGetWidgetExtData(
 #include "ds_popup.h"
 #include "ds_xlib.h"
 #include "text.h"
+#include "keypad.h"
+
+static_assert(CALC_KEYPAD_ROWS == BROWS && CALC_KEYPAD_COLS == BCOLS,
+              "keypad.h grid must match the buttons[] table");
 
 Pixmap _DtGetMask(Screen *screen, char *image_name); // DtSvc/DtUtil2/XmWrap.c
 
@@ -181,6 +186,11 @@ static int countArmed = 0;
 
 static Boolean colorSrv;
 
+/* Disabled keys are drawn flat; these hold their raised shadow colours. */
+static Boolean key_flat[BROWS][BCOLS];
+static Pixel key_top_shadow[BROWS][BCOLS];
+static Pixel key_bottom_shadow[BROWS][BCOLS];
+
 /*  Structure used on a save session to see if a dt is iconic  */
 typedef struct
 {
@@ -226,6 +236,9 @@ static void update_cf_value(void);
 static int xerror_interpose(Display *, XErrorEvent *);
 
 static Widget button_create(Widget, int, int, int, int);
+static void style_key_label(Widget);
+static Pixel readable_label(Pixel, Pixel);
+static void set_key_enabled(int, int, Boolean);
 static void save_state(Widget, XtPointer, XtPointer);
 static void SaveSession(char *, char *);
 static void setCalcHints(void);
@@ -385,9 +398,31 @@ button_create(Widget owner, int row, int column, int maxrows, int maxcols)
   Widget button ;
   XmString lstr ;
   Pixel bg;
+  CalcKeyCell cell;
+  Arg args[16];
+  int nargs = 0;
+
+  (void)maxrows;
+  /* Cells without a key: the unused top-left blank and the old Quit cell. */
+  if (!calc_keypad_cell(row, column, &cell))
+    return nullptr;
 
   get_label(n) ;
   lstr = XmStringCreateLocalized(v->pstr) ;
+
+  XtSetArg(args[nargs], XmNtopAttachment,    XmATTACH_POSITION); nargs++;
+  XtSetArg(args[nargs], XmNtopPosition,      cell.top);          nargs++;
+  XtSetArg(args[nargs], XmNleftAttachment,   XmATTACH_POSITION); nargs++;
+  XtSetArg(args[nargs], XmNleftPosition,     cell.left);         nargs++;
+  XtSetArg(args[nargs], XmNrightAttachment,  XmATTACH_POSITION); nargs++;
+  XtSetArg(args[nargs], XmNrightPosition,    cell.right);        nargs++;
+  XtSetArg(args[nargs], XmNbottomAttachment, XmATTACH_POSITION); nargs++;
+  XtSetArg(args[nargs], XmNbottomPosition,   cell.bottom);       nargs++;
+  XtSetArg(args[nargs], XmNlabelString,      lstr);              nargs++;
+  XtSetArg(args[nargs], XmNtraversalOn,      TRUE);              nargs++;
+  XtSetArg(args[nargs], XmNalignment,        XmALIGNMENT_CENTER); nargs++;
+  XtSetArg(args[nargs], XmNrecomputeSize,    False);             nargs++;
+  XtSetArg(args[nargs], XmNnavigationType,   XmNONE);            nargs++;
 
   if(colorSrv)
   {
@@ -395,52 +430,19 @@ button_create(Widget owner, int row, int column, int maxrows, int maxcols)
         bg = pixels[5].bg;
      else if(row >= 3  && row < 6)
         bg = pixels[7].bg;
-     else if(((row == 7 && column == 3) || (row == 13 && column == 3)) &&
-                                                                   !BlackWhite)
+     else if(row == 7 && column == 3 && !BlackWhite)    /* Clr */
         bg = pixels[0].bg;
      else if((row >= 6  && row < 8) || (row >= 8  && row < 13 && column == 3) ||
                                          (row == 13 && column == 2))
         bg = pixels[6].bg;
      else
         bg = pixels[2].bg;
-
-     button = XtVaCreateManagedWidget(buttons[n].resname,
-                      xmPushButtonWidgetClass,
-                      owner,
-                      XmNtopAttachment,    XmATTACH_POSITION,
-                      XmNtopPosition,      row * maxcols,
-                      XmNleftAttachment,   XmATTACH_POSITION,
-                      XmNleftPosition,     column * maxrows,
-                      XmNrightAttachment,  XmATTACH_POSITION,
-                      XmNrightPosition,    (column+1) * maxrows,
-                      XmNbottomAttachment, XmATTACH_POSITION,
-                      XmNbottomPosition,   (row+1) * maxcols,
-                      XmNlabelString,      lstr,
-                      XmNbackground,       bg,
-                      XmNtraversalOn,      TRUE,
-                      XmNalignment,        XmALIGNMENT_CENTER,
-                      XmNrecomputeSize,    False,
-                      XmNnavigationType,   XmNONE,
-                      nullptr) ;
+     XtSetArg(args[nargs], XmNbackground, bg); nargs++;
   }
-  else
-     button = XtVaCreateManagedWidget(buttons[n].resname,
-                      xmPushButtonWidgetClass,
-                      owner,
-                      XmNtopAttachment,    XmATTACH_POSITION,
-                      XmNtopPosition,      row * maxcols,
-                      XmNleftAttachment,   XmATTACH_POSITION,
-                      XmNleftPosition,     column * maxrows,
-                      XmNrightAttachment,  XmATTACH_POSITION,
-                      XmNrightPosition,    (column+1) * maxrows,
-                      XmNbottomAttachment, XmATTACH_POSITION,
-                      XmNbottomPosition,   (row+1) * maxcols,
-                      XmNlabelString,      lstr,
-                      XmNtraversalOn,      TRUE,
-                      XmNalignment,        XmALIGNMENT_CENTER,
-                      XmNrecomputeSize,    False,
-                      XmNnavigationType,   XmNONE,
-                      nullptr) ;
+
+  button = XtCreateManagedWidget(buttons[n].resname, xmPushButtonWidgetClass,
+                                 owner, args, nargs);
+  style_key_label(button);
 
   XmStringFree(lstr) ;
 
@@ -706,7 +708,8 @@ dtcalc_kkeyboard_create(Widget owner)
   X->kkeyboard = XtVaCreateManagedWidget("kkeyboard",
                                          xmFormWidgetClass,
                                          buttonFrame,
-                                         XmNfractionBase, BROWS * BCOLS,
+                                         XmNfractionBase,
+                                         CALC_KEYPAD_FRACTION_BASE,
                                          XmNnavigationType,  XmSTICKY_TAB_GROUP,
                                          nullptr) ;
 
@@ -714,13 +717,55 @@ dtcalc_kkeyboard_create(Widget owner)
   for (row = 0; row < BROWS; row++)
     for (column = 0; column < BCOLS; column++)
       {
+        /* nullptr for grid cells that have no key (see calc_keypad_cell). */
         X->kbuttons[row][column] = button_create(X->kkeyboard, row, column,
                                                  BROWS, BCOLS) ;
-        XtManageChild(X->kbuttons[row][column]) ;
       }
   grey_buttons(v->base) ;
 }
 
+
+/*
+ * Give the pending-operation indicator a fixed width that fits every
+ * string it can show: the label of any operation key (all modes) and CLR.
+ * Without it the label resizes, and with it the whole window, whenever an
+ * operation is pressed.
+ */
+static void
+fix_op_label_width(Widget w)
+{
+  XmRenderTable rt = nullptr ;
+  Dimension mw = 0, ml = 0, mr = 0, st = 0, ht = 0, widest = 0 ;
+  const char *strs[NOBUTTONS + MAXMODES * MODEKEYS + 1] ;
+  int n = 0 ;
+
+  for (int k = 0; k < NOBUTTONS; k++)
+    if (buttons[k].opdisp == OP_SET && buttons[k].str != nullptr)
+      strs[n++] = buttons[k].str ;
+  for (int k = 0; k < MAXMODES * MODEKEYS; k++)
+    if (mode_buttons[k].opdisp == OP_SET && mode_buttons[k].str != nullptr)
+      strs[n++] = mode_buttons[k].str ;
+  strs[n++] = vstrs[(int) V_CLR] ;
+
+  XtVaGetValues(w, XmNrenderTable, &rt,
+                   XmNmarginWidth, &mw, XmNmarginLeft, &ml,
+                   XmNmarginRight, &mr, XmNshadowThickness, &st,
+                   XmNhighlightThickness, &ht, nullptr) ;
+  if (rt == nullptr)
+    return ;
+  for (int k = 0; k < n; k++)
+    {
+      XmString xs = XmStringCreateLocalized((char *) strs[k]) ;
+      Dimension sw = XmStringWidth(rt, xs) ;
+
+      XmStringFree(xs) ;
+      if (sw > widest)
+        widest = sw ;
+    }
+  XtVaSetValues(w, XmNrecomputeSize, False,
+                   XmNwidth, (Dimension) (widest + 2 * (mw + st + ht) + ml + mr),
+                   nullptr) ;
+}
 
 static void
 dtcalc_kpanel_create(Widget owner)
@@ -754,7 +799,7 @@ dtcalc_kpanel_create(Widget owner)
     else
     {
        tmp_pixelbg = pixels[6].bg;
-       tmp_pixelfg = white_pixel;
+       tmp_pixelfg = readable_label(pixels[6].bg, pixels[6].fg);
     }
   }
   else
@@ -820,6 +865,71 @@ dtcalc_kpanel_create(Widget owner)
   XtAddCallback(X->textForm, XmNhelpCallback, HelpRequestCB,
                                                  (XtPointer)HELP_DISPLAY) ;
 
+  /*
+   * Status indicators (INV, HYP and the pending operation or CLR) sit at
+   * the left end of the display, like the annunciators of a pocket
+   * calculator, instead of a mostly empty row of their own above the
+   * option menus.  INV, HYP and the operation label have fixed widths
+   * (the operation label fits the widest operation name), so setting an
+   * indicator never resizes the window.  The display text stays right of
+   * them: see the width ruler below.
+   */
+  i = (int) INVITEM;
+  label_string = XmStringCreateLocalized (vstrs[(int) V_INV]);
+  X->modevals[i] = XtVaCreateManagedWidget(mnames[i],
+                       xmLabelWidgetClass,
+                       X->textForm,
+                       XmNleftAttachment, XmATTACH_FORM,
+                       XmNtopAttachment, XmATTACH_FORM,
+                       XmNbottomAttachment, XmATTACH_FORM,
+                       XmNrecomputeSize, False,
+                       XmNalignment, XmALIGNMENT_BEGINNING,
+                       XmNlabelString, label_string,
+                       XmNbackground, tmp_pixelbg,
+                       XmNforeground, tmp_pixelfg,
+                       nullptr) ;
+  XmStringFree(label_string);
+  XtAddCallback(X->modevals[i], XmNhelpCallback, HelpRequestCB,
+                                                    (XtPointer) HELP_MODELINE) ;
+
+  i = (int) HYPITEM;
+  label_string = XmStringCreateLocalized (vstrs[(int) V_HYP]);
+  X->modevals[i] = XtVaCreateManagedWidget(mnames[i],
+                       xmLabelWidgetClass,
+                       X->textForm,
+                       XmNleftAttachment, XmATTACH_WIDGET,
+                       XmNleftWidget,  X->modevals[(int) INVITEM],
+                       XmNtopAttachment, XmATTACH_FORM,
+                       XmNbottomAttachment, XmATTACH_FORM,
+                       XmNrecomputeSize, False,
+                       XmNalignment, XmALIGNMENT_BEGINNING,
+                       XmNlabelString, label_string,
+                       XmNbackground, tmp_pixelbg,
+                       XmNforeground, tmp_pixelfg,
+                       nullptr) ;
+  XmStringFree(label_string);
+  XtAddCallback(X->modevals[i], XmNhelpCallback, HelpRequestCB,
+                                                    (XtPointer) HELP_MODELINE) ;
+
+  i = (int) OPITEM;
+  label_string = XmStringCreateLocalized ("");
+  X->modevals[i] = XtVaCreateManagedWidget(mnames[i],
+                       xmLabelWidgetClass,
+                       X->textForm,
+                       XmNleftAttachment, XmATTACH_WIDGET,
+                       XmNleftWidget,  X->modevals[(int) HYPITEM],
+                       XmNtopAttachment, XmATTACH_FORM,
+                       XmNbottomAttachment, XmATTACH_FORM,
+                       XmNalignment, XmALIGNMENT_BEGINNING,
+                       XmNlabelString, label_string,
+                       XmNbackground, tmp_pixelbg,
+                       XmNforeground, tmp_pixelfg,
+                       nullptr) ;
+  XmStringFree(label_string);
+  XtAddCallback(X->modevals[i], XmNhelpCallback, HelpRequestCB,
+                                                    (XtPointer) HELP_MODELINE) ;
+  fix_op_label_width(X->modevals[i]) ;
+
   X->modevals[(int) DISPLAYITEM] = XtVaCreateManagedWidget("display",
                                        xmTextWidgetClass,
                                        X->textForm,
@@ -830,6 +940,10 @@ dtcalc_kpanel_create(Widget owner)
                                        XmNshadowThickness,    0,
                                        XmNhighlightThickness, 0,
                                        XmNeditable,           FALSE,
+                                       /* Read-only result: no text
+                                          cursor; selecting and copying
+                                          the value still works. */
+                                       XmNcursorPositionVisible, FALSE,
                                        XmNverifyBell,         FALSE,
                                        XmNbackground,         tmp_pixelbg,
                                        XmNforeground,         tmp_pixelfg,
@@ -838,6 +952,43 @@ dtcalc_kpanel_create(Widget owner)
                                                     (XtPointer) HELP_DISPLAY) ;
   XtAddEventHandler(X->modevals[(int) DISPLAYITEM],
                 KeyPressMask | KeyReleaseMask, FALSE, event_proc, nullptr) ;
+
+  /*
+   * Width ruler: an unmapped label as wide as CALC_DISPLAY_COLUMNS
+   * characters of the display font, between the indicators and the right
+   * edge.  It gives the display area a stable width that holds the
+   * longest number dtcalc shows.  The display text stays attached to the
+   * right only and grows leftwards up to that width, so it is never drawn
+   * over the indicators and a long result never widens the window.
+   */
+  {
+    char ruler[CALC_DISPLAY_COLUMNS(MAX_DIGITS) + 1] ;
+    XmRenderTable rt = nullptr ;
+    Widget rw ;
+
+    memset(ruler, '0', sizeof(ruler) - 1) ;
+    ruler[sizeof(ruler) - 1] = '\0' ;
+    XtVaGetValues(X->modevals[(int) DISPLAYITEM], XmNrenderTable, &rt,
+                  nullptr) ;
+    label_string = XmStringCreateLocalized(ruler) ;
+    rw = XtVaCreateWidget("displayRuler",
+                       xmLabelWidgetClass,
+                       X->textForm,
+                       XmNleftAttachment,   XmATTACH_WIDGET,
+                       XmNleftWidget,       X->modevals[(int) OPITEM],
+                       XmNrightAttachment,  XmATTACH_FORM,
+                       XmNtopAttachment,    XmATTACH_FORM,
+                       XmNbottomAttachment, XmATTACH_FORM,
+                       XmNlabelString,      label_string,
+                       XmNrenderTable,      rt,
+                       XmNmappedWhenManaged, False,
+                       XmNtraversalOn,      False,
+                       XmNbackground,       tmp_pixelbg,
+                       XmNforeground,       tmp_pixelbg,
+                       nullptr) ;
+    XmStringFree(label_string) ;
+    XtManageChild(rw) ;
+  }
 
 
   X->modeFrame = XtVaCreateManagedWidget("modeFrame",
@@ -863,48 +1014,6 @@ dtcalc_kpanel_create(Widget owner)
   XtAddCallback(X->modeline, XmNhelpCallback, HelpRequestCB,
                                                     (XtPointer) HELP_MODELINE) ;
 
-  label_string = XmStringCreateLocalized ("                        ");
-  i = (int) OPITEM;
-  X->modevals[i] = XtVaCreateManagedWidget(mnames[i],
-                       xmLabelWidgetClass,
-                       X->modeline,
-                       XmNtopAttachment, XmATTACH_FORM,
-                       XmNrightAttachment, XmATTACH_FORM,
-                       XmNrecomputeSize, False,
-                       XmNalignment, XmALIGNMENT_CENTER,
-                       XmNlabelString, label_string,
-                       nullptr) ;
-  XtAddCallback(X->modevals[i], XmNhelpCallback, HelpRequestCB,
-                                                    (XtPointer) HELP_MODELINE) ;
-
-  i = (int) HYPITEM;
-  X->modevals[i] = XtVaCreateManagedWidget(mnames[i],
-                       xmLabelWidgetClass,
-                       X->modeline,
-                       XmNrightAttachment, XmATTACH_WIDGET,
-                       XmNrightWidget,  X->modevals[(int) OPITEM],
-                       XmNtopAttachment, XmATTACH_FORM,
-                       XmNrecomputeSize, False,
-                       XmNalignment, XmALIGNMENT_CENTER,
-                       XmNlabelString, label_string,
-                       nullptr) ;
-  XtAddCallback(X->modevals[i], XmNhelpCallback, HelpRequestCB,
-                                                    (XtPointer) HELP_MODELINE) ;
-
-  i = (int) INVITEM;
-  X->modevals[i] = XtVaCreateManagedWidget(mnames[i],
-                       xmLabelWidgetClass,
-                       X->modeline,
-                       XmNrightAttachment, XmATTACH_WIDGET,
-                       XmNrightWidget,  X->modevals[(int) HYPITEM],
-                       XmNtopAttachment, XmATTACH_FORM,
-                       XmNrecomputeSize, False,
-                       XmNalignment, XmALIGNMENT_CENTER,
-                       XmNlabelString, label_string,
-                       nullptr) ;
-  XtAddCallback(X->modevals[i], XmNhelpCallback, HelpRequestCB,
-                                                    (XtPointer) HELP_MODELINE) ;
-  XmStringFree(label_string);
 
   {
     i = (int) MODEITEM;
@@ -946,8 +1055,7 @@ dtcalc_kpanel_create(Widget owner)
 
     /* create the Option Menu and attach it to the Pulldown MenuPane */
     n = 0;
-    XtSetArg (args[n], XmNtopAttachment, XmATTACH_WIDGET);            n++;
-    XtSetArg (args[n], XmNtopWidget, X->modevals[(int)HYPITEM]);      n++;
+    XtSetArg (args[n], XmNtopAttachment, XmATTACH_FORM);              n++;
     XtSetArg (args[n], XmNbottomAttachment, XmATTACH_FORM);           n++;
     XtSetArg(args[n], XmNsubMenuId, modePulldown);                    n++;
     XtSetArg(args[n], XmNmenuHistory, modeArry[(int)v->modetype]);    n++;
@@ -1010,8 +1118,7 @@ dtcalc_kpanel_create(Widget owner)
 
     /* create the Option Menu and attach it to the Pulldown MenuPane */
     n = 0;
-    XtSetArg (args[n], XmNtopAttachment, XmATTACH_WIDGET);            n++;
-    XtSetArg (args[n], XmNtopWidget, X->modevals[(int)HYPITEM]);      n++;
+    XtSetArg (args[n], XmNtopAttachment, XmATTACH_FORM);              n++;
     XtSetArg (args[n], XmNbottomAttachment, XmATTACH_FORM);           n++;
     XtSetArg(args[n], XmNsubMenuId, basePulldown);                    n++;
     XtSetArg(args[n], XmNmenuHistory, X->baseWidgArry[(int)v->base]); n++;
@@ -1064,8 +1171,7 @@ dtcalc_kpanel_create(Widget owner)
 
     /* create the Option Menu and attach it to the Pulldown MenuPane */
     n = 0;
-    XtSetArg (args[n], XmNtopAttachment, XmATTACH_WIDGET);             n++;
-    XtSetArg (args[n], XmNtopWidget, X->modevals[(int)HYPITEM]);       n++;
+    XtSetArg (args[n], XmNtopAttachment, XmATTACH_FORM);               n++;
     XtSetArg (args[n], XmNbottomAttachment, XmATTACH_FORM);            n++;
     XtSetArg(args[n], XmNsubMenuId, numPulldown);                      n++;
     XtSetArg(args[n], XmNmenuHistory, X->numWidgArry[(int)v->dtype]);  n++;
@@ -1122,8 +1228,7 @@ dtcalc_kpanel_create(Widget owner)
     /* create the Option Menu and attach it to the Pulldown MenuPane */
     n = 0;
     XtSetArg (args[n], XmNrightAttachment, XmATTACH_FORM);              n++;
-    XtSetArg (args[n], XmNtopAttachment, XmATTACH_WIDGET);              n++;
-    XtSetArg (args[n], XmNtopWidget, X->modevals[(int) HYPITEM]);       n++;
+    XtSetArg (args[n], XmNtopAttachment, XmATTACH_FORM);                n++;
     XtSetArg (args[n], XmNbottomAttachment, XmATTACH_FORM);             n++;
     XtSetArg(args[n], XmNsubMenuId, trigPulldown);                      n++;
     XtSetArg(args[n], XmNmenuHistory, X->ttypeWidgArry[(int)v->ttype]); n++;
@@ -1554,6 +1659,10 @@ draw_button(int n, enum fcp_type fcptype, int row, int column, int inverted)
   if(inverted)
   {
      widget = X->kbuttons[row][column] ;
+     /* Keys without a keypad button (e.g. q for Quit) have nothing to arm. */
+     if (widget == nullptr ||
+         countArmed >= (int)(sizeof(lastArmed) / sizeof(lastArmed[0])))
+        return;
      lastArmed[countArmed] = n;
      countArmed++;
   }
@@ -1572,7 +1681,7 @@ draw_button(int n, enum fcp_type fcptype, int row, int column, int inverted)
      row2 = lastArmed[i] / MAXCOLS ;
      column2 = lastArmed[i] - (row2 * MAXCOLS) ;
      widget = X->kbuttons[row2][column2] ;
-     for(j = i; j < countArmed; j++)
+     for(j = i; j < countArmed - 1; j++)
         lastArmed[j] = lastArmed[j + 1];
      countArmed--;
   }
@@ -1638,6 +1747,11 @@ event_proc(Widget widget, XtPointer client_data, XEvent *event, Boolean *continu
 
   X->event = event ;
   v->event_type = get_next_event(widget, 0, event) ;
+
+  /* Ctrl+Q is the Options > Exit accelerator; it is not a calculator key. */
+  if (v->cur_ch == CTL('q') &&
+      (v->event_type == KEYBOARD_DOWN || v->event_type == KEYBOARD_UP))
+     return;
 
   /* first check to see if there is an error condition, if there is we
      want to beep and return.
@@ -2063,7 +2177,7 @@ get_resource(enum res_type rtype)
 void
 grey_button(int row, int column, int state)
 {
-  XtSetSensitive(X->kbuttons[row][column], !state) ;
+  set_key_enabled(row, column, !state) ;
 }
 
 
@@ -2157,6 +2271,156 @@ keypad_keysym(XEvent *xevent)
     }
   return(NoSymbol) ;
 }
+
+static CalcRGB
+pixel_rgb(Colormap cmap, Pixel p)
+{
+    XColor c;
+    CalcRGB rgb = { 0, 0, 0 };
+
+    memset(&c, 0, sizeof(c));
+    c.pixel = p;
+    if (XQueryColor(X->dpy, cmap, &c)) {
+        rgb.red = c.red;
+        rgb.green = c.green;
+        rgb.blue = c.blue;
+    }
+    return rgb;
+}
+
+static Pixel
+rgb_pixel(Colormap cmap, CalcRGB rgb, Pixel fallback)
+{
+    XColor c;
+
+    memset(&c, 0, sizeof(c));
+    c.red = rgb.red;
+    c.green = rgb.green;
+    c.blue = rgb.blue;
+    c.flags = DoRed | DoGreen | DoBlue;
+    return XAllocColor(X->dpy, cmap, &c) ? c.pixel : fallback;
+}
+
+/*
+ * Label colours for text on background bg: a readable label colour and a
+ * clearly faded one for disabled keys.  The palette's foreground is
+ * computed by a brightness threshold that leaves white text on mid-tone
+ * colours (e.g. the pink operator keys and display or the light blue
+ * function keys of the Default palette); measure the real contrast instead
+ * and fall back to black or white.
+ */
+static void
+label_colors(Colormap cmap, Pixel bg, Pixel fg, Pixel *label, Pixel *faded)
+{
+    static struct {
+        Colormap cmap;
+        Pixel bg, fg, label, faded;
+    } cache[32];
+    static int ncache;
+    CalcRGB bg_rgb, label_rgb;
+    int i;
+
+    for (i = 0; i < ncache; i++)
+        if (cache[i].cmap == cmap && cache[i].bg == bg && cache[i].fg == fg) {
+            *label = cache[i].label;
+            *faded = cache[i].faded;
+            return;
+        }
+
+    bg_rgb = pixel_rgb(cmap, bg);
+    label_rgb = pixel_rgb(cmap, fg);
+    *label = fg;
+    switch (calc_pick_label(bg_rgb, label_rgb)) {
+    case CALC_LABEL_BLACK:
+        label_rgb = (CalcRGB){ 0, 0, 0 };
+        *label = rgb_pixel(cmap, label_rgb, black_pixel);
+        break;
+    case CALC_LABEL_WHITE:
+        label_rgb = (CalcRGB){ 65535, 65535, 65535 };
+        *label = rgb_pixel(cmap, label_rgb, white_pixel);
+        break;
+    case CALC_LABEL_PALETTE:
+        break;
+    }
+    *faded = rgb_pixel(cmap, calc_faded_label(bg_rgb, label_rgb), *label);
+
+    if (ncache < (int)(sizeof(cache) / sizeof(cache[0]))) {
+        cache[ncache].cmap = cmap;
+        cache[ncache].bg = bg;
+        cache[ncache].fg = fg;
+        cache[ncache].label = *label;
+        cache[ncache].faded = *faded;
+        ncache++;
+    }
+}
+
+/*
+ * Readable label colour for text drawn on bg, for widgets that take their
+ * colours at creation (a later XtSetValues on the resizeWidth display
+ * text shrinks it back to its one-column width).
+ */
+static Pixel
+readable_label(Pixel bg, Pixel fg)
+{
+    Pixel label, faded;
+
+    label_colors(DefaultColormap(X->dpy, X->screen), bg, fg, &label, &faded);
+    return label;
+}
+
+/* Apply label_colors() to a keypad button. */
+static void
+style_key_label(Widget w)
+{
+    Pixel bg, fg, label, faded;
+    Colormap cmap;
+
+    if (w == nullptr)
+        return;
+    XtVaGetValues(w, XmNbackground, &bg, XmNforeground, &fg,
+                  XmNcolormap, &cmap, nullptr);
+    label_colors(cmap, bg, fg, &label, &faded);
+
+    if (BlackWhite)     /* two-colour palette: keep Motif's own rendering */
+        XtVaSetValues(w, XmNforeground, label, nullptr);
+    else
+        XtVaSetValues(w, XmNforeground, label,
+                      XmNinsensitiveForeground, faded, nullptr);
+}
+
+/*
+ * Enable or disable a keypad key.  A disabled key loses its bevel (both
+ * shadows take the key colour) and shows a faded label, so it no longer
+ * looks like a key that can be pressed.
+ */
+static void
+set_key_enabled(int row, int column, Boolean on)
+{
+    Widget w = X->kbuttons[row][column];
+    Pixel bg;
+
+    if (w == nullptr)
+        return;
+    if (!on && !key_flat[row][column]) {
+        XtVaGetValues(w, XmNbackground, &bg,
+                      XmNtopShadowColor, &key_top_shadow[row][column],
+                      XmNbottomShadowColor, &key_bottom_shadow[row][column],
+                      nullptr);
+        if (!BlackWhite)
+            XtVaSetValues(w, XmNtopShadowColor, bg,
+                          XmNbottomShadowColor, bg, nullptr);
+        key_flat[row][column] = True;
+    } else if (on && key_flat[row][column]) {
+        if (!BlackWhite)
+            XtVaSetValues(w,
+                          XmNtopShadowColor, key_top_shadow[row][column],
+                          XmNbottomShadowColor, key_bottom_shadow[row][column],
+                          nullptr);
+        key_flat[row][column] = False;
+    }
+    XtSetSensitive(w, on);
+}
+
 
 void
 load_resources(void)
@@ -2418,7 +2682,9 @@ redraw_buttons(void)
         n = row * MAXCOLS + column ;
         get_label(n);
         lstr = XmStringCreateLocalized(v->pstr) ;
-        XtVaSetValues(X->kbuttons[row][column], XmNlabelString, lstr, nullptr);
+        if (X->kbuttons[row][column] != nullptr)
+          XtVaSetValues(X->kbuttons[row][column], XmNlabelString, lstr,
+                        nullptr);
         XmStringFree(lstr) ;
       }
   v->curwin = scurwin ;
@@ -2669,7 +2935,10 @@ start_tool(void)
   XSetErrorHandler(xerror_interpose) ;
   XtAddEventHandler(X->kframe, KeyPressMask | KeyReleaseMask,
                     FALSE, event_proc, nullptr) ;
-  XmProcessTraversal( X->kbuttons[0][0], XmTRAVERSE_CURRENT );
+  /* Start with the keyboard focus on the read-only display (it forwards
+     keystrokes to event_proc like the keys do), not on a key that Space
+     would activate.  The unused blank key used to serve this purpose. */
+  XmProcessTraversal( X->modevals[(int) DISPLAYITEM], XmTRAVERSE_CURRENT );
 
   do_clear();
 
@@ -2700,20 +2969,7 @@ clear_buttons(int start)
      buttons[i].value = 0;
      buttons[i].opdisp = OP_SET;
      buttons[i].mtype = M_NONE;
-
-     n = 0;
-     lstr = XmStringCreateLocalized(buttons[i].str);
-     XtSetArg (args[n], XmNlabelString, lstr); n++;
-     if(colorSrv)
-     {
-        XtSetArg (args[n], XmNbackground, pixels[1].bg); n++;
-        XtSetArg (args[n], XmNforeground, pixels[1].fg); n++;
-        XtSetArg (args[n], XmNtopShadowColor, pixels[1].ts); n++;
-        XtSetArg (args[n], XmNbottomShadowColor, pixels[1].bs); n++;
-        XtSetArg (args[n], XmNarmColor, pixels[1].sc); n++;
-     }
-     XtSetValues( X->kbuttons[0][0], args, n);
-     XmStringFree(lstr) ;
+     /* buttons[0] has no key on the keypad (see calc_keypad_cell). */
      first = False;
   }
 
@@ -2729,6 +2985,7 @@ clear_buttons(int start)
      buttons[i].opdisp = OP_SET;
      buttons[i].mtype = M_NONE;
 
+     set_key_enabled(row, column, True);
      n = 0;
      lstr = XmStringCreateLocalized(buttons[i].str);
      XtSetArg (args[n], XmNlabelString, lstr); n++;
@@ -2742,6 +2999,9 @@ clear_buttons(int start)
      }
      XtSetValues( X->kbuttons[row][column], args, n);
      XmStringFree(lstr) ;
+     style_key_label(X->kbuttons[row][column]);
+     /* An unused mode slot is an empty, inactive plate, not a key. */
+     set_key_enabled(row, column, False);
 
      column++;
      if(column % BCOLS == 0)
@@ -2778,6 +3038,7 @@ make_buttons_fin(void)
      buttons[i].mtype = mode_buttons[i - 12].mtype;
      buttons[i].func = mode_buttons[i - 12].func;
 
+     set_key_enabled(row, column, True);
      n = 0;
      if(v->tstate)
         lstr = XmStringCreateLocalized(buttons[i].str2);
@@ -2794,6 +3055,7 @@ make_buttons_fin(void)
      }
      XtSetValues( X->kbuttons[row][column], args, n);
      XmStringFree(lstr) ;
+     style_key_label(X->kbuttons[row][column]);
 
      column++;
      if(column % BCOLS == 0)
@@ -2831,6 +3093,7 @@ make_buttons_log(void)
      buttons[i].mtype = mode_buttons[i + 4].mtype;
      buttons[i].func = mode_buttons[i + 4].func;
 
+     set_key_enabled(row, column, True);
      n = 0;
      if(v->tstate)
         lstr = XmStringCreateLocalized(buttons[i].str2);
@@ -2847,6 +3110,7 @@ make_buttons_log(void)
      }
      XtSetValues( X->kbuttons[row][column], args, n);
      XmStringFree(lstr) ;
+     style_key_label(X->kbuttons[row][column]);
 
      column++;
      if(column % BCOLS == 0)
@@ -2884,6 +3148,7 @@ make_buttons_sci(void)
      buttons[i].mtype = mode_buttons[i + 20].mtype;
      buttons[i].func = mode_buttons[i + 20].func;
 
+     set_key_enabled(row, column, True);
      n = 0;
      if(v->tstate)
         lstr = XmStringCreateLocalized(buttons[i].str2);
@@ -2900,6 +3165,7 @@ make_buttons_sci(void)
      }
      XtSetValues( X->kbuttons[row][column], args, n);
      XmStringFree(lstr) ;
+     style_key_label(X->kbuttons[row][column]);
 
      column++;
      if(column % BCOLS == 0)
@@ -3296,7 +3562,7 @@ create_menu_bar(Widget parent)
    Widget WidgList[10];
    Arg args[5];
    char *mnemonic;
-   XmString labelString;
+   XmString labelString, accelText;
    Widget child, mem_reg;
    Widget lastCascadeButtonGadget;
    Widget lastMenuPane;
@@ -3401,11 +3667,16 @@ create_menu_bar(Widget parent)
    mnemonic = GETMESSAGE(2, 44, "x");
    mnemonic = XtNewString(mnemonic);
    labelString = XmStringCreateLocalized ( GETMESSAGE(3, 403, "Exit") );
+   accelText = XmStringCreateLocalized ( "Ctrl+Q" );
    XtSetArg(args[0], XmNlabelString, labelString );
    XtSetArg(args[1], XmNmnemonic, XStringToKeysym( mnemonic ) );
-   child = XmCreatePushButtonGadget (lastMenuPane, "exit", args, 2);
+   /* Quit is no longer a keypad key; keep a standard shortcut for it. */
+   XtSetArg(args[2], XmNaccelerator, "Ctrl<Key>q" );
+   XtSetArg(args[3], XmNacceleratorText, accelText );
+   child = XmCreatePushButtonGadget (lastMenuPane, "exit", args, 4);
    XtManageChild(child);
    XmStringFree(labelString);
+   XmStringFree(accelText);
    XtAddCallback(child, XmNactivateCallback, do_frame_callback,
                                                           (XtPointer) nullptr);
 
