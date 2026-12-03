@@ -1,4 +1,14 @@
 2026-12-03
+- DtHelp, dthelpview: every help window now has the shared desktop toolbar
+  under its menu bar (Back, Home Topic, All Volumes, History, Index, Print;
+  Copy and New Window via Customize Toolbar). It replaces the
+  Backtrack/History/Index/Top Level button column beside the topic tree, which
+  now uses the full width. Toolbar labels use the desktop UI font
+  (*systemFont) rather than the help reading font. A new View menu offers Show
+  Toolbar, Show Labels and Customize Toolbar..., Navigate gains All Volumes,
+  and the menus, popup menu and toolbar share one sensitivity update. The
+  settings, in ~/.dt/toolbars/dthelp.conf, apply to the help windows of all
+  applications. libDtHelp now links libDtWidget.
 - dtinfo: The Book List and reading windows use the shared desktop toolbar. It
   has scalable icons, tooltips, Show Labels, a right-click menu and the
   Customize Toolbar dialog, Options > Show Toolbar is now saved, and settings

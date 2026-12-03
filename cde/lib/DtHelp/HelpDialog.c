@@ -100,6 +100,7 @@ extern XmGeoMatrix _XmGeoMatrixAlloc(
 #include "HistoryI.h"
 #include "HelpUtilI.h"
 #include "PathAreaI.h"
+#include "HelpToolbarI.h"
 #include "HelpAccessI.h"
 #include "HourGlassI.h"
 #include "HyperTextI.h"
@@ -807,6 +808,14 @@ DtHelpDialogWidget nw)
   hw->help_dialog.browser.btnBoxBackBtn    = nullptr;
   hw->help_dialog.browser.btnBoxHistoryBtn = nullptr;
   hw->help_dialog.browser.btnBoxIndexBtn   = nullptr;
+  hw->help_dialog.browser.btnBoxTopLevelBtn = nullptr;
+
+  /* Toolbar and the navigation state it shares with the menus */
+  hw->help_dialog.tb.toolbarArea        = nullptr;
+  hw->help_dialog.tb.toolbar            = nullptr;
+  hw->help_dialog.tb.topLevelBtn        = nullptr;
+  hw->help_dialog.tb.homeTopicSensitive = TRUE;
+  hw->help_dialog.tb.topLevelSensitive  = TRUE;
  
   /* Set our parentId to a null starting value */
   hw->help_dialog.ghelp.parentId       = nullptr;
@@ -854,6 +863,9 @@ static void Initialize(
   /* Build the Menus bar */
   hw->help_dialog.menu.menuBar = SetupHelpDialogMenus((Widget)hw);
 
+  /* The toolbar goes directly under the menu bar */
+  _DtHelpToolbarCreate(hw);
+
 
   /* Build the Paned Window to hold the path area and display area */
   n = 0;
@@ -882,6 +894,9 @@ static void Initialize(
   
   /* Call the setup routine to build the display area */
   BuildDisplayArea(hw->help_dialog.browser.panedWindow, hw);
+
+  /* Nothing to go back to yet: set menus and toolbar alike */
+  _DtHelpSyncNavigation(hw);
  
   
   /* Add the proper help callback to the top level shell of our dialog */
@@ -1218,6 +1233,44 @@ static void MenuBarFix(
 
 
 /*****************************************************************************
+ * Function:	    static void ToolbarFix(...)
+ *
+ * Purpose: 	  Fix-up for the toolbar row: like the menu bar it spans
+ *                the full width of the dialog, ignoring the margin, and its
+ *                preferred width never widens the dialog (overflowing
+ *                items go to the toolbar's More menu instead).
+ *
+ *****************************************************************************/
+static void ToolbarFix(
+    XmGeoMatrix geoSpec,
+    int action,
+    XmGeoMajorLayout layoutPtr,
+    XmKidGeometry rowPtr )
+{
+    Dimension       marginW = geoSpec->margin_w ;
+    Dimension       twoMarginW = (marginW << 1) ;
+
+    switch(    action    )
+    {
+        case XmGEO_PRE_SET:
+            rowPtr->box.x -= marginW ;
+            rowPtr->box.width += twoMarginW ;
+            break ;
+        default:
+            if(    rowPtr->box.width > twoMarginW    )
+            {
+                rowPtr->box.x += marginW ;
+                rowPtr->box.width -= twoMarginW ;
+            }
+            if(    action == XmGET_PREFERRED_SIZE    )
+                rowPtr->box.width = 1 ;
+            break ;
+    }
+}
+
+
+
+/*****************************************************************************
  * Function:	     XmGeoMatrix _DtHelpDialogWidgeGeoMatrixCreate(
  *                           Widget wid,
  *                           Widget instigator,
@@ -1265,6 +1318,16 @@ XmGeoMatrix _DtHelpDialogWidgetGeoMatrixCreate(
          boxPtr += 2;     
           ++layoutPtr; 
        } 
+
+    /* Toolbar row (unmanaged, and so left out, while hidden) */
+    if( hw->help_dialog.tb.toolbarArea
+        && _XmGeoSetupKid( boxPtr, hw->help_dialog.tb.toolbarArea))
+       {
+         layoutPtr->fix_up = ToolbarFix;
+         layoutPtr->space_above = 0;
+         boxPtr += 2;
+         ++layoutPtr;
+       }
      
     
     /* Display area setup stuff */
@@ -1839,8 +1902,8 @@ void _DtHelpSetupDisplayType(
    /* Here we set our UP, and Home Topic buttons to FALSE, they should be
     * true then the following code will set them correctly.
     */
-   XtSetSensitive(hw->help_dialog.menu.topBtn, FALSE);
-   XtSetSensitive(hw->help_dialog.menu.popupTopBtn, FALSE);
+   hw->help_dialog.tb.homeTopicSensitive = FALSE;
+   _DtHelpSyncNavigation(hw);
 	
 
    switch (hw->help_dialog.display.helpType)
@@ -2181,9 +2244,11 @@ void _DtHelpSetupDisplayType(
 
      /* covers error states and non-help topics; case of help topic but
         in/not in the top-level volume is covered elsewhere */
-     if (    hw->help_dialog.browser.showTopLevelBtn == TRUE
-         && hw->help_dialog.display.helpType != DtHELP_TYPE_TOPIC)
-        XtSetSensitive(hw->help_dialog.browser.btnBoxTopLevelBtn, TRUE);
+     if (hw->help_dialog.display.helpType != DtHELP_TYPE_TOPIC)
+        hw->help_dialog.tb.topLevelSensitive = TRUE;
+
+     /* Bring Back, History, Home Topic and All Volumes up to date */
+     _DtHelpSyncNavigation(hw);
 }
 
 
@@ -2308,33 +2373,22 @@ void _DtHelpUpdateDisplayArea(
        else if (listUpdateType == DtJUMP_ONLY)
            _DtHelpUpdateJumpList(locationId,  topicUpdateType,(Widget)hw);
         
-       /* Adjust our "Top Level" browser home buttons */
-       if (hw->help_dialog.browser.showTopLevelBtn == TRUE)
+       /* Adjust our "All Volumes" (browser home) command */
+       if (hw->help_dialog.display.helpVolume != nullptr
+           && strstr (hw->help_dialog.display.helpVolume, DtBROWSER_NAME) != nullptr)
        {
-           if (strstr (hw->help_dialog.display.helpVolume, DtBROWSER_NAME) != nullptr) 
-           {
-		/* FIX: get top topic of the current volume & compare with locationId */
-               if (strcmp (hw->help_dialog.display.locationId, DtBROWSER_HOME)== 0)
-        	    XtSetSensitive(hw->help_dialog.browser.btnBoxTopLevelBtn, FALSE);
-               else
-        	    XtSetSensitive(hw->help_dialog.browser.btnBoxTopLevelBtn, TRUE);
-            }
-            else
-        	XtSetSensitive(hw->help_dialog.browser.btnBoxTopLevelBtn, TRUE);
-       }  /* if showTopLevelBtn */
-        
-       /* Check to see if we are going to display the top level is so */
-       if (_DtHelpCeIsTopTopic(hw->help_dialog.display.volumeHandle,
-                               hw->help_dialog.display.locationId) == 0)
-       {
-           XtSetSensitive(hw->help_dialog.menu.topBtn, FALSE);
-           XtSetSensitive(hw->help_dialog.menu.popupTopBtn, FALSE);
+	    /* FIX: get top topic of the current volume & compare with locationId */
+           hw->help_dialog.tb.topLevelSensitive =
+             (strcmp (hw->help_dialog.display.locationId, DtBROWSER_HOME) != 0);
        }
        else
-       {
-           XtSetSensitive(hw->help_dialog.menu.topBtn, TRUE);
-           XtSetSensitive(hw->help_dialog.menu.popupTopBtn, TRUE);
-       }
+           hw->help_dialog.tb.topLevelSensitive = TRUE;
+        
+       /* Check to see if we are going to display the top level is so */
+       hw->help_dialog.tb.homeTopicSensitive =
+           (_DtHelpCeIsTopTopic(hw->help_dialog.display.volumeHandle,
+                                hw->help_dialog.display.locationId) != 0);
+       _DtHelpSyncNavigation(hw);
         
        /* Change the widget instance record locationId field to 
         *  represent the new locationId being desplayed.
@@ -2375,27 +2429,10 @@ void _DtHelpUpdateDisplayArea(
          * with out valid topics.
          */
       
-        XtSetSensitive(hw->help_dialog.menu.topBtn, FALSE);
-        XtSetSensitive(hw->help_dialog.menu.popupTopBtn, FALSE);
+        hw->help_dialog.tb.homeTopicSensitive = FALSE;
 
-        if (hw->help_dialog.history.pHistoryListHead == nullptr)
-        {    
-           XtSetSensitive(hw->help_dialog.menu.historyBtn, FALSE);
-           XtSetSensitive(hw->help_dialog.browser.btnBoxHistoryBtn, FALSE);
-        }
-        else
-        {
-           /* in case they were desensitized for any reason */
-           XtSetSensitive(hw->help_dialog.menu.historyBtn, TRUE);
-           XtSetSensitive(hw->help_dialog.browser.btnBoxHistoryBtn, TRUE);
-        }
-
-        if (hw->help_dialog.backtr.pJumpListHead != nullptr)    
-        {
-           XtSetSensitive(hw->help_dialog.menu.backBtn, TRUE);
-           XtSetSensitive(hw->help_dialog.menu.popupBackBtn, TRUE);
-           XtSetSensitive(hw->help_dialog.browser.btnBoxBackBtn, TRUE);
-        } 
+        /* History follows the history list, Backtrack the jump list */
+        _DtHelpSyncNavigation(hw);
 
         
         /* Determin the proper error message to give */
@@ -2482,18 +2519,8 @@ void _DtHelpUpdateJumpList(
                         &hw->help_dialog.backtr.totalJumpNodes,
                         -1);
 
-  if (hw->help_dialog.backtr.totalJumpNodes <= 1) 
-    {
-      XtSetSensitive(hw->help_dialog.menu.backBtn, FALSE);
-      XtSetSensitive(hw->help_dialog.menu.popupBackBtn, FALSE);
-      XtSetSensitive(hw->help_dialog.browser.btnBoxBackBtn, FALSE);
-    }
-  else
-    {
-      XtSetSensitive(hw->help_dialog.menu.backBtn, TRUE);
-      XtSetSensitive(hw->help_dialog.menu.popupBackBtn, TRUE);
-      XtSetSensitive(hw->help_dialog.browser.btnBoxBackBtn, TRUE);
-    }
+  /* Backtrack needs a second entry on the jump list */
+  _DtHelpSyncNavigation(hw);
 }
 
 
@@ -2531,18 +2558,7 @@ static void ProcessJumpBack(
   /* Assign pTemp to the current head pointer for or jump list */
   pTemp = hw->help_dialog.backtr.pJumpListHead;
 
-  if (hw->help_dialog.backtr.totalJumpNodes <= 1)
-    {
-      XtSetSensitive(hw->help_dialog.menu.backBtn, FALSE);
-      XtSetSensitive(hw->help_dialog.menu.popupBackBtn, FALSE);
-      XtSetSensitive(hw->help_dialog.browser.btnBoxBackBtn, FALSE);
-    }
-  else
-    {
-      XtSetSensitive(hw->help_dialog.menu.backBtn, TRUE);
-      XtSetSensitive(hw->help_dialog.menu.popupBackBtn, TRUE);
-       XtSetSensitive(hw->help_dialog.browser.btnBoxBackBtn, TRUE);
-    }
+  _DtHelpSyncNavigation(hw);
 
 
   /* Assign the jump values to or instance structure variables */
@@ -3069,10 +3085,8 @@ static void CleanUpHelpDialog(
   else
     {
 
-      /* Reset our buttons to the proper state */
-      XtSetSensitive(hw->help_dialog.menu.backBtn, FALSE);
-      XtSetSensitive(hw->help_dialog.menu.popupBackBtn, FALSE);
-      XtSetSensitive(hw->help_dialog.browser.btnBoxBackBtn, FALSE);
+      /* Reset our buttons to the proper state (lists are empty now) */
+      _DtHelpSyncNavigation(hw);
 
       /* Clean and close our index search dialog */
       _DtHelpGlobSrchCleanAndClose(&hw->help_dialog.srch,False);
@@ -3223,6 +3237,9 @@ static Widget SetupHelpDialogMenus(
    Widget       c[10];
    Widget	cascadeB5;
    Widget       menupane1, menupane2, menupane3, menupane4, menupane5;
+   Widget       menupane6;
+   DtToolbarCatalog toolbarCat;
+   _DtHelpToolbarProcs toolbarProcs;
    Widget       helpBtn1, helpBtn2, helpBtn3, helpBtn4, helpBtn5, helpBtn6;
    Arg		args[10];	
    int          n;
@@ -3442,6 +3459,23 @@ static Widget SetupHelpDialogMenus(
   XmStringFree(labelStr); 
 
 
+  /* All Volumes (browser home): formerly the "Top Level" button beside
+   * the topic tree, now also on the toolbar.  Only dialogs created with
+   * DtNshowTopLevelButton offer it. */
+  labelStr = XmStringCreateLocalized(((char *)_DTGETMESSAGE(12, 20,"All Volumes")));
+  mnemonic = ((char *)_DTGETMESSAGE(12, 21,"A"));
+  n = 0; 
+  XtSetArg(args[n], XmNlabelString, labelStr); n++;
+  XtSetArg(args[n], XmNmnemonic, mnemonic[0]); n++;
+  hw->help_dialog.tb.topLevelBtn = XmCreatePushButtonGadget(menupane4,
+                                            "allVolumes", args, n);
+  XtAddCallback(hw->help_dialog.tb.topLevelBtn,XmNactivateCallback, 
+                 _DtHelpDisplayBrowserHomeCB, (XtPointer) hw); 
+  XmStringFree(labelStr); 
+  if (hw->help_dialog.browser.showTopLevelBtn == TRUE)
+    XtManageChild(hw->help_dialog.tb.topLevelBtn);
+
+
   /* Place a menu break here  */
   n = 0;
   c[2] = XmCreateSeparatorGadget(menupane4, "seporator",args, n);
@@ -3463,6 +3497,33 @@ static Widget SetupHelpDialogMenus(
 
   /* Manage all the children of this manu pane */ 
   XtManageChildren(c, 4);
+
+
+  /*******************************************************
+   * Menupane:  View (toolbar)
+   *******************************************************/
+
+  n = 0;
+  XtSetArg(args[n], XmNmarginWidth, 0);		++n;
+  XtSetArg(args[n], XmNmarginHeight, 0);		++n;
+  menupane6 = XmCreatePulldownMenu(menuBar, "viewMenu", args, n);
+
+  /* Show Toolbar, Show Labels and Customize Toolbar... of the toolbar
+   * shared by all help windows */
+  toolbarProcs.back      = _DtHelpDisplayBackCB;
+  toolbarProcs.homeTopic = DisplayTopLevelCB;
+  toolbarProcs.topLevel  = _DtHelpDisplayBrowserHomeCB;
+  toolbarProcs.history   = _DtHelpDisplayHistoryCB;
+  toolbarProcs.index     = _DtHelpDisplayIndexCB;
+  toolbarProcs.print     = DisplayPrintCB;
+  toolbarProcs.copy      = CopyTextCB;
+  toolbarProcs.newWindow = _DtHelpDuplicateWindowCB;
+  toolbarCat = _DtHelpToolbarCatalog((Widget) hw, &toolbarProcs);
+  if (toolbarCat != nullptr)
+    DtToolbarCreateMenuEntries(toolbarCat, menupane6,
+                               DtTOOLBAR_MENU_SHOW_TOOLBAR |
+                               DtTOOLBAR_MENU_SHOW_LABELS |
+                               DtTOOLBAR_MENU_CUSTOMIZE);
 
 
 
@@ -3639,6 +3700,16 @@ static Widget SetupHelpDialogMenus(
   c[3] = XmCreateCascadeButton(menuBar, "navigate", args, n); 
   XmStringFree(labelStr); 
 
+  /* View Menu */
+  labelStr = XmStringCreateLocalized(((char *) _DTGETMESSAGE(12, 22,"View")));
+  mnemonic = ((char *)_DTGETMESSAGE(12, 23,"V"));
+  n = 0;
+  XtSetArg(args[n], XmNmnemonic, mnemonic[0]); n++;
+  XtSetArg(args[n], XmNsubMenuId, menupane6); n++;
+  XtSetArg(args[n], XmNlabelString, labelStr); n++;
+  c[4] = XmCreateCascadeButton(menuBar, "view", args, n); 
+  XmStringFree(labelStr); 
+
   /* Help Menu */
   labelStr = XmStringCreateLocalized(((char *) _DTGETMESSAGE(2, 35,"Help")));
   mnemonic = ((char *)_DTGETMESSAGE(2, 36,"H"));
@@ -3646,10 +3717,10 @@ static Widget SetupHelpDialogMenus(
   XtSetArg(args[n], XmNmnemonic, mnemonic[0]); n++;
   XtSetArg(args[n], XmNsubMenuId, menupane5); n++;
   XtSetArg(args[n], XmNlabelString, labelStr); n++;
-  c[4] = cascadeB5 = XmCreateCascadeButton(menuBar, "help", args, n); 
+  c[5] = cascadeB5 = XmCreateCascadeButton(menuBar, "help", args, n); 
   XmStringFree(labelStr); 
 
-  XtManageChildren(c, 5);
+  XtManageChildren(c, 6);
 
    
   /* Attaches the Help menupane to the right side */

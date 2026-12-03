@@ -103,7 +103,7 @@ void _DtHelpBuildPathArea(
 
   Arg		args[20];
   int      	n;	
-  Widget pathForm, pathLabel, btnBox, tocFrame;
+  Widget pathForm, pathLabel, tocFrame;
   Widget _pathForm;
   XmString labelString;
   XmFontList  defaultList;
@@ -169,81 +169,16 @@ void _DtHelpBuildPathArea(
   XtSetArg (args[n], XmNtopAttachment, XmATTACH_WIDGET);		n++;
   XtSetArg (args[n], XmNtopOffset, 0);                                  n++;
   XtSetArg (args[n], XmNtopWidget, _pathForm);n++;
+  XtSetArg (args[n], XmNrightAttachment, XmATTACH_FORM); 		n++;
+  XtSetArg (args[n], XmNrightOffset, 0);		                n++;
   tocFrame =  XmCreateFrame (pathForm, "tocFrame", args, n);
   XtManageChild (tocFrame);
 
 
-  /* Build our button box rowcol widget container */
-  n = 0;
-  XtSetArg (args[n], XmNbottomAttachment, XmATTACH_FORM); 		n++;
-  XtSetArg (args[n], XmNbottomOffset, 2);		                n++;
-  XtSetArg (args[n], XmNtopAttachment, XmATTACH_OPPOSITE_WIDGET);	n++;
-  XtSetArg (args[n], XmNtopOffset, 2);                                  n++;
-  XtSetArg (args[n], XmNtopWidget, tocFrame);                           n++;
-  XtSetArg (args[n], XmNrightAttachment, XmATTACH_FORM); 		n++;
-  XtSetArg (args[n], XmNrightOffset, 1);		                n++;
-  XtSetArg (args[n], XmNspacing, 5);			                n++;
-  XtSetArg (args[n], XmNentryVerticalAlignment, XmALIGNMENT_CENTER);    n++;
-  XtSetArg (args[n], XmNpacking, XmPACK_COLUMN);	                n++;
-  XtSetArg (args[n], XmNorientation, XmVERTICAL);	                n++;
-  btnBox = XmCreateRowColumn (pathForm, "BtnBox", args, n);
-  XtManageChild (btnBox);
-
-  
-  /* Backtrack button */
-  labelString = XmStringCreateLocalized(((char *)_DTGETMESSAGE(9, 2,"Backtrack")));
-  n = 0; 
-  XtSetArg(args[n], XmNlabelString, labelString); n++;
-  hw->help_dialog.browser.btnBoxBackBtn  = XmCreatePushButtonGadget(btnBox,
-                                            "btnBoxBackBtn", args, n);
-  XtManageChild (hw->help_dialog.browser.btnBoxBackBtn);
-  XmStringFree(labelString); 
-  XtAddCallback(hw->help_dialog.browser.btnBoxBackBtn,XmNactivateCallback, 
-                 _DtHelpDisplayBackCB, (XtPointer) hw); 
-  XtSetSensitive(hw->help_dialog.browser.btnBoxBackBtn, FALSE);
-
-
-  /* History Button */
-  labelString = XmStringCreateLocalized(((char *)_DTGETMESSAGE(9, 3,"History...")));
-  n = 0;
-  XtSetArg(args[n], XmNlabelString, labelString); n++;
-  hw->help_dialog.browser.btnBoxHistoryBtn = XmCreatePushButtonGadget(btnBox,
-				          "btnBoxHistoryBtn",args, n);
-  XtManageChild (hw->help_dialog.browser.btnBoxHistoryBtn);
-  XmStringFree(labelString); 
-  XtAddCallback(hw->help_dialog.browser.btnBoxHistoryBtn,XmNactivateCallback, 
-                 _DtHelpDisplayHistoryCB, (XtPointer) hw); 
-   
-
-  /* Index  button */
-  labelString = 
-  XmStringCreateLocalized(((char *)_DTGETMESSAGE(9, 4,"Index...")));
-  n = 0;
-  XtSetArg(args[n], XmNlabelString, labelString); n++;
-  hw->help_dialog.browser.btnBoxIndexBtn = XmCreatePushButtonGadget(btnBox,
-	    		          "btnBoxIndexBtn",args, n);
-  XtManageChild (hw->help_dialog.browser.btnBoxIndexBtn);
-  XmStringFree(labelString); 
-  XtAddCallback(hw->help_dialog.browser.btnBoxIndexBtn,XmNactivateCallback, 
-                _DtHelpDisplayIndexCB, (XtPointer) hw); 
-
-
-  /* Top Level Browser Button */
- 
-  if (hw->help_dialog.browser.showTopLevelBtn == TRUE)
-    {
-      labelString = 
-      XmStringCreateLocalized(((char *)_DTGETMESSAGE(9, 5,"Top Level")));
-      n = 0;
-      XtSetArg(args[n], XmNlabelString, labelString); n++;
-      hw->help_dialog.browser.btnBoxTopLevelBtn = XmCreatePushButtonGadget(btnBox,
-	    		          "btnBoxTopLevelBtn",args, n);
-      XtManageChild (hw->help_dialog.browser.btnBoxTopLevelBtn);
-      XmStringFree(labelString); 
-      XtAddCallback(hw->help_dialog.browser.btnBoxTopLevelBtn,XmNactivateCallback, 
-                    _DtHelpDisplayBrowserHomeCB, (XtPointer) hw); 
-
-    }
+  /* The Backtrack / History... / Index... / Top Level button column that
+   * used to sit at the right of the topic tree is now the help dialog's
+   * toolbar (HelpToolbar.c); the topic tree takes the full width.
+   */
 
   /* Get our current fontlist value */
   n = 0;
@@ -274,15 +209,6 @@ void _DtHelpBuildPathArea(
 
   XtManageChild(_pathForm);
   XtManageChild(pathForm);
-
-  /* Attach tocFrame to btnBox so button width changes (e.g. font/profile
-   * updates) resize the button column and TOC area dynamically. */
-  n = 0;
-  XtSetArg (args[n], XmNrightAttachment, XmATTACH_WIDGET); 		n++;
-  XtSetArg (args[n], XmNrightWidget, btnBox);				n++;
-  XtSetArg (args[n], XmNrightOffset, 6);	                        n++;
-  XtSetValues (tocFrame, args, n);
-
 
 }
 

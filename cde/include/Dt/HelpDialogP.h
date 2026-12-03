@@ -212,6 +212,9 @@ typedef struct _DtHelpBrowserStuff
 	Widget		pathArea;
 
         Boolean         showTopLevelBtn;
+        /* The btnBox* buttons belonged to the old vertical button column
+         * beside the topic tree.  The toolbar replaced it; the fields stay
+         * (always NULL) so the record keeps its layout. */
         Widget          btnBoxBackBtn;
         Widget          btnBoxHistoryBtn;
         Widget          btnBoxIndexBtn;
@@ -342,6 +345,17 @@ typedef struct _DtHelpPrintStuff
 } _DtHelpPrintStuff;
 
 
+typedef struct _DtHelpToolbarStuff
+{
+        /* Shared DtToolbar ("dthelp" catalogue "viewer") under the menu bar */
+        Widget          toolbarArea;		/* toolbar row plus its rule */
+        struct _DtToolbarRec * toolbar;	/* DtToolbar instance */
+        Widget          topLevelBtn;		/* Navigate > All Volumes */
+        Boolean         homeTopicSensitive;	/* Home Topic applies */
+        Boolean         topLevelSensitive;	/* All Volumes applies */
+} _DtHelpToolbarStuff;
+
+
 /* fields for the GeneralHelp widget record */
 typedef struct
 {
@@ -354,6 +368,7 @@ typedef struct
       _DtHelpBacktrackStuff	backtr;
       _DtHelpGlobSearchStuff	srch;
       _DtHelpPrintStuff		print;
+      _DtHelpToolbarStuff	tb;		/* added last: keeps the layout above */
 } DtHelpDialogWidgetPart;
 
 

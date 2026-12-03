@@ -77,6 +77,7 @@
 #include "HistoryI.h"
 #include "HelpDialogI.h"
 #include "HelpDialogP.h"
+#include "HelpToolbarI.h"
 #include "HelpUtilI.h"
 #include "HelpAccessI.h"
 #include "FormatI.h"
@@ -132,9 +133,8 @@ static void CloseHistoryCB (
   /* We unmap the history dialog */
   XtUnmanageChild(hw->help_dialog.history.historyWidget);
   
-  /* Re-sensatize the search button so the user can select it agan */
-  XtSetSensitive(hw->help_dialog.menu.historyBtn, TRUE);
-  XtSetSensitive(hw->help_dialog.browser.btnBoxHistoryBtn, TRUE);
+  /* Re-sensatize the History commands (menu and toolbar) */
+  _DtHelpSyncNavigation(hw);
 }
 
 

@@ -17,7 +17,8 @@ EXTRA_DIST = tests/check-help-strings.py tests/help-strings.c \
 	     tests/check-sdl-attributes.py tests/check-sdl-attributes.c \
 	     tests/check-stream-end.py tests/check-stream-end.c \
 	     tests/check-xft-fontlist-property.py tests/check-xft-fontlist-property.c \
-	     tests/check-help-reading-surface.py tests/check-help-reading-surface.c
+	     tests/check-help-reading-surface.py tests/check-help-reading-surface.c \
+	     tests/check-help-toolbar.py tests/check-help-toolbar.c
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-help-strings.py
@@ -27,6 +28,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-access-uncompress-temp.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-canvas-interp-temp.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-stream-end.py
+	CC="$(CC)" python3 $(srcdir)/tests/check-help-toolbar.py
 	CC="$(CC)" LDFLAGS="$(LDFLAGS)" python3 $(srcdir)/tests/check-realloc-failures.py \
 	    --library-dir .libs --library-dir ../DtSearch/.libs \
 	    --library-dir ../DtSvc/.libs --library-dir ../tt/lib/.libs \
@@ -42,7 +44,9 @@ libDtHelp_la_CFLAGS = -I./il -I$(srcdir)/il -I./jpeg -I$(srcdir)/jpeg \
 		      -DCDE_CONFIGURATION_TOP='"$(CDE_CONFIGURATION_TOP)"' \
 		      @DT_INCDIR@ @DTI_INCDIR@
 
-libDtHelp_la_LIBADD = $(JPEGLIB) il/libil.la $(LTLIBICONV)
+# The help dialog's toolbar is the shared DtToolbar of libDtWidget, which is
+# built before DtHelp and does not use it.
+libDtHelp_la_LIBADD = $(JPEGLIB) il/libil.la $(LIBWIDGET) $(LTLIBICONV)
 
 if SOLARIS
 libDtHelp_la_LIBADD += -lw -lgen
@@ -67,7 +71,7 @@ libDtHelp_la_SOURCES = Actions.c       AsciiSpc.c      Callbacks.c \
 		       bufio.c         decompress.c    HelpXlate.c  \
 		       Canvas.c        CanvasOs.c      CvString.c \
 		       Layout.c        LayoutUtil.c    LinkMgr.c \
-		       Selection.c     VirtFuncs.c
+		       Selection.c     VirtFuncs.c     HelpToolbar.c
 
 # in order to try to keep lib versions the same across platforms, (2.1.0)
 if BSD

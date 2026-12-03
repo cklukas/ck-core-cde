@@ -342,8 +342,8 @@ $ *****  Module: PathArea.c  *****
 $ These messages are used in the general Help Dialog Widget.
 $ Message 1 is the label used to label Topic Tree Area  
 1 Volume: 
-$ Messages 2 though 5 are used in the Button Box area of our general 
-$ help dialog.
+$ Messages 2 though 5 were used in the Button Box area of our general 
+$ help dialog.  The toolbar (set 12) replaced it; they are no longer used.
 2 Backtrack
 3 History...
 4 Index...
@@ -368,6 +368,41 @@ $ These messages are used as labels for the quick help dialog.
 3 Backtrack
 4 Print ...
 5 Help ...
+
+$set 12
+$ *****  Module: HelpToolbar.c, HelpDialog.c  *****
+$ The toolbar under the menu bar of the general help dialog.  Each item has
+$ a short label (shown under the icon in "Show Labels" mode and in the
+$ Customize Toolbar dialog) and a tooltip.
+$ Message 1 names the toolbar's owner in the Customize Toolbar dialog,
+$ e.g. "Help Viewer - Customize Toolbar".
+1 Help Viewer
+2 Back
+3 Go back to the previous topic
+4 Home Topic
+5 Go to the first topic of this help volume
+6 All Volumes
+7 Show the list of all help volumes
+8 History
+9 Show the topics and volumes you have visited
+10 Index
+11 Search the index of this and other help volumes
+12 Print
+13 Print this topic or volume
+14 Copy
+15 Copy the selected text
+16 New Window
+17 Open this topic in another help window
+$ Messages 18 and 19 are group headings in the Customize Toolbar dialog.
+18 Navigation
+19 Topic
+$ Message 20 is the Navigate menu item that shows the list of all help
+$ volumes; message 21 is its mnemonic.
+20 All Volumes
+21 A
+$ Message 22 is the View menu of the help dialog; message 23 its mnemonic.
+22 View
+23 V
 
 $set 99
 $    DO NOT TRANSLATE THESE MESSAGES
