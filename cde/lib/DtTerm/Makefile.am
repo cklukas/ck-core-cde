@@ -6,18 +6,22 @@ lib_LTLIBRARIES = libDtTerm.la
 
 EXTRA_DIST = tests/check-terminal-parser.py tests/check-suid-root.py \
 	     tests/check-realloc-failures.py tests/check-realloc-failures.c \
-	     tests/realloc-inject.h tests/check-utf8-font-fallback.py
+	     tests/realloc-inject.h tests/check-utf8-font-fallback.py \
+	     tests/check-toolbar-catalogue.py tests/check-font-step.py
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-terminal-parser.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-suid-root.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-realloc-failures.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-utf8-font-fallback.py
+	python3 $(srcdir)/tests/check-toolbar-catalogue.py
+	CC="$(CC)" python3 $(srcdir)/tests/check-font-step.py
 
 libDtTerm_la_SOURCES =
 
+# The terminal toolbar (TermView/TermViewToolbar.c) is the shared DtToolbar.
 libDtTerm_la_LIBADD = Term/libTerm.la TermPrim/libTermPrim.la \
-		       TermView/libTermView.la
+		       TermView/libTermView.la $(LIBWIDGET)
 
 if OPENBSD
 libDtTerm_la_LIBADD += -lutil

@@ -57,6 +57,8 @@
 #include "TermPrimMessageCatI.h"
 #include "TermPrimSelect.h"
 #include "TermFunction.h"
+#include "TermViewToolbar.h"
+#include <Dt/Toolbar.h>
 
 static Widget currentWidget = (Widget ) 0;
 					/* widget for current menu
@@ -454,6 +456,9 @@ typedef struct _fontArrayType {
 
 static fontArrayType *fontArray = (fontArrayType *) 0;
 static short fontArrayCount = 0;
+/* Lazily measured text height of each fontArray entry for the toolbar's
+ * Smaller/Larger steps: 0 = not measured yet, -1 = unusable. */
+static int *fontHeights = (int *) 0;
 
 static void
 createFontMenu
@@ -806,6 +811,28 @@ CreateMenu(Widget termView, Widget parent, Boolean menuBar,
 	                 (GETMESSAGE(NL_SETN_ViewMenu,34, "Scroll Bar")),
 		          ks,
 			  nullptr, nullptr, scrollBarToggleCallback, nullptr);
+
+	/* "Toolbar" beside "Menu Bar" and "Scroll Bar".  The shared
+	 * toolbar helper keeps it in step with the toolbar of every
+	 * terminal window and with the toolbar's own Hide Toolbar.
+	 */
+	{
+	    DtToolbarCatalog cat = _DtTermViewToolbarCatalog(termView);
+	    Widget toggle = nullptr;
+
+	    if (cat)
+		toggle = DtToolbarCreateShowToggle(cat, pulldown[pc],
+			"toolbarToggle");
+	    if (toggle) {
+		XmString label = XmStringCreateLocalized(
+			GETMESSAGE(NL_SETN_ViewMenu,100, "Toolbar"));
+
+		ks = XStringToKeysym(GETMESSAGE(NL_SETN_ViewMenu,101, "o"));
+		(void) XtVaSetValues(toggle, XmNlabelString, label,
+			XmNmnemonic, ks, nullptr);
+		XmStringFree(label);
+	    }
+	}
 
 	ks = XStringToKeysym(GETMESSAGE(NL_SETN_ViewMenu,37, "G"));
 	(void) _DtTermViewCreatePushButton(pulldown[pc], 
@@ -1550,6 +1577,7 @@ fontChangeCallback(Widget w, XtPointer client_data, XtPointer call_data)
     tw->termview.currentFontToggleButtonIndex = i1;
     if (call_data != nullptr)
         SaveUserFontListIndexResource(tw);
+    _DtTermViewToolbarRequestUpdate((Widget) tw);
     _DtTermProcessUnlock();
 }
 
@@ -1578,6 +1606,7 @@ defaultFontCallback(Widget w, XtPointer client_data, XtPointer call_data)
     tw->termview.currentFontToggleButtonIndex = fontSizeTogglesDefault;
     if (call_data != nullptr)
         SaveUserFontListIndexResource(tw);
+    _DtTermViewToolbarRequestUpdate((Widget) tw);
 }
 /*ARGSUSED*/
 static void
@@ -1694,4 +1723,201 @@ _DtTermViewSetUserFontListIndex
     }
     _DtTermProcessUnlock();
     _DtTermAppUnlock(app);
+}
+
+/*************************************************************************
+ *
+ *  toolbar support: run menu commands and step through the Font Size list
+ */
+
+void
+_DtTermViewMenuRunCommand
+(
+    Widget		  w,
+    _DtTermViewMenuCommand cmd,
+    XEvent		 *event
+)
+{
+    XmPushButtonCallbackStruct cbs;
+
+    if (!w || !XtIsSubclass(w, dtTermViewWidgetClass))
+	return;
+
+    (void) memset(&cbs, 0, sizeof(cbs));
+    cbs.reason = XmCR_ACTIVATE;
+    cbs.event = event;
+
+    /* the menu callbacks act on the window the menu was posted from;
+     * for the toolbar that is the toolbar's own window...
+     */
+    _DtTermProcessLock();
+    currentWidget = w;
+    _DtTermProcessUnlock();
+
+    switch (cmd) {
+    case _DtTermViewCmdNewWindow:
+	if (DtTermViewGetCloneEnabled(w))
+	    (void) cloneCallback(w, nullptr, (XtPointer) &cbs);
+	break;
+    case _DtTermViewCmdCopy:
+	(void) copyClipboardCallback(w, nullptr, (XtPointer) &cbs);
+	break;
+    case _DtTermViewCmdPaste:
+	(void) pasteClipboardCallback(w, nullptr, (XtPointer) &cbs);
+	break;
+    case _DtTermViewCmdSoftReset:
+	(void) softResetCallback(w, nullptr, (XtPointer) &cbs);
+	break;
+    case _DtTermViewCmdTerminalOptions:
+	(void) terminalOptionsCallback(w, nullptr, (XtPointer) &cbs);
+	break;
+    case _DtTermViewCmdGlobalOptions:
+	(void) globalOptionsCallback(w, nullptr, (XtPointer) &cbs);
+	break;
+    }
+}
+
+int
+_DtTermViewPickFontStep
+(
+    const int		 *heights,
+    int			  count,
+    int			  current,
+    int			  currentHeight,
+    int			  direction
+)
+{
+    int best = -1;
+    int i;
+
+    if (!heights || count <= 0 || direction == 0)
+	return(-1);
+    if (currentHeight <= 0) {
+	/* fall back to the height of the active list entry... */
+	if ((current < 0) || (current >= count) || (heights[current] <= 0))
+	    return(-1);
+	currentHeight = heights[current];
+    }
+
+    for (i = 0; i < count; i++) {
+	if ((i == current) || (heights[i] <= 0))
+	    continue;
+	if (direction > 0) {
+	    /* the smallest entry that is larger than the current font */
+	    if ((heights[i] > currentHeight) &&
+		    ((best < 0) || (heights[i] < heights[best])))
+		best = i;
+	} else {
+	    /* the largest entry that is smaller than the current font */
+	    if ((heights[i] < currentHeight) &&
+		    ((best < 0) || (heights[i] > heights[best])))
+		best = i;
+	}
+    }
+    return(best);
+}
+
+static int
+measureFontList(XmFontList fontList)
+{
+    XmString string;
+    Dimension height;
+
+    if (!fontList)
+	return(-1);
+    string = XmStringCreateLocalized("M");
+    height = XmStringHeight(fontList, string);
+    XmStringFree(string);
+    return((height > 0) ? (int) height : -1);
+}
+
+static int
+fontEntryHeight(Widget w, int i1)
+{
+    XrmValue from;
+    XrmValue to;
+
+    if (!fontHeights) {
+	fontHeights = (int *) XtCalloc((fontArrayCount > 0) ?
+		fontArrayCount : 1, sizeof(int));
+    }
+    if (fontHeights[i1] == 0) {
+	fontHeights[i1] = -1;
+	if (fontArray[i1].fontName && *fontArray[i1].fontName) {
+	    from.size = strlen(fontArray[i1].fontName);
+	    from.addr = (XtPointer) fontArray[i1].fontName;
+	    to.size = sizeof(fontArray[i1].fontList);
+	    to.addr = (XtPointer) &fontArray[i1].fontList;
+	    if (XtConvertAndStore(w, XmRString, &from, XmRFontList, &to))
+		fontHeights[i1] = measureFontList(fontArray[i1].fontList);
+	}
+    }
+    return(fontHeights[i1]);
+}
+
+/* the fontArray index to step to, or -1; call with the process lock held */
+static int
+pickFontStep(Widget w, int direction)
+{
+    DtTermViewWidget tw = (DtTermViewWidget) w;
+    int current;
+    int i1;
+
+    if (!fontArray || (fontArrayCount <= 0) || (fontSizeTogglesDefault < 0))
+	return(-1);
+    for (i1 = 0; i1 < fontArrayCount; i1++)
+	(void) fontEntryHeight(w, i1);
+
+    current = tw->termview.currentFontToggleButtonIndex;
+    if ((current < 0) || (current >= fontArrayCount))
+	current = -1;		/* the Default font... */
+
+    return(_DtTermViewPickFontStep(fontHeights, fontArrayCount, current,
+	    measureFontList(tw->termview.fontList), direction));
+}
+
+Boolean
+_DtTermViewMenuCanStepFont
+(
+    Widget		  w,
+    int			  direction
+)
+{
+    int i1;
+
+    if (!w || !XtIsSubclass(w, dtTermViewWidgetClass))
+	return(False);
+    _DtTermProcessLock();
+    i1 = pickFontStep(w, direction);
+    _DtTermProcessUnlock();
+    return(i1 >= 0);
+}
+
+Boolean
+_DtTermViewMenuStepFont
+(
+    Widget		  w,
+    int			  direction
+)
+{
+    XmPushButtonCallbackStruct cbs;
+    int i1;
+
+    if (!w || !XtIsSubclass(w, dtTermViewWidgetClass))
+	return(False);
+
+    (void) memset(&cbs, 0, sizeof(cbs));
+    cbs.reason = XmCR_ACTIVATE;
+
+    _DtTermProcessLock();
+    i1 = pickFontStep(w, direction);
+    if (i1 >= 0) {
+	currentWidget = w;
+	/* a non-null call_data saves the choice in ~/.dt/dttermrc, as
+	 * choosing the entry from Options > Font Size does...
+	 */
+	(void) fontChangeCallback(w, (XtPointer) (long) i1, (XtPointer) &cbs);
+    }
+    _DtTermProcessUnlock();
+    return(i1 >= 0);
 }

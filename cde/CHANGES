@@ -1,4 +1,14 @@
 2026-12-03
+- dtterm: Options > Toolbar shows the shared CDE toolbar under the menu bar
+  with New Window, Copy, Paste, Smaller, Larger, Terminal Options and Global
+  Options; Reset can be added in Customize Toolbar. It is hidden by default
+  and never takes the keyboard focus. Like Options > Menu Bar, showing or
+  hiding it makes the window taller or shorter, so the terminal keeps its rows
+  and no line moves into the scroll-back. Show Labels and Customize Toolbar...
+  are on its right-click menu, and its settings are stored in
+  ~/.dt/toolbars/dtterm.conf. Smaller and Larger step to the nearest smaller
+  or larger Font Size entry and save the choice like the menu. Copy is
+  available only while text is selected.
 - DtHelp, dthelpview: every help window now has the shared desktop toolbar
   under its menu bar (Back, Home Topic, All Volumes, History, Index, Print;
   Copy and New Window via Customize Toolbar). It replaces the

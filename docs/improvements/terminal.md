@@ -1,6 +1,6 @@
 ---
 title: Terminal improvements
-description: Filename drops and persistent font choices in CDE Terminal.
+description: Filename drops, persistent font choices and an optional toolbar in CDE Terminal.
 ---
 
 # Terminal improvements
@@ -48,6 +48,46 @@ saved session still takes precedence.
 ![CDE Terminal Options menu with persistent font-size choices](../images/features/terminal-font-size.png)
 
 *The live Terminal font-size menu in the uConsole session.*
+
+## Toolbar
+
+**Options > Toolbar** (beside **Menu Bar** and **Scroll Bar**) shows a toolbar
+under the menu bar. It is the shared CDE toolbar described in
+[Toolbars](toolbars.md): icons with tooltips, **Show Labels**,
+**Customize Toolbar...** and **Hide Toolbar** on its right-click menu, and the
+same look, spacing and icon sizes as the other applications.
+
+Terminal windows are bare by default, as in GNOME Terminal and Konsole, so the
+toolbar stays hidden until a user turns it on. The choice applies to every
+Terminal window at once and is kept in `~/.dt/toolbars/dtterm.conf`, section
+`[terminal]`. Showing or hiding the toolbar makes the window taller or shorter
+by the toolbar's height, as Options > Menu Bar does, so the terminal keeps its
+rows and no line moves into the scroll-back. When the window cannot change its
+size (for example while it is maximized), the terminal gives up or gains rows
+instead, as when the window is resized. The buttons never take the keyboard
+focus, so every key still goes to the shell.
+
+| Button | Id | Does the same as |
+| --- | --- | --- |
+| **New Window** | `newWindow` | Window > New |
+| **Copy** | `copy` | Edit > Copy (`Ctrl+Insert`); available while text is selected |
+| **Paste** | `paste` | Edit > Paste (`Shift+Insert`) |
+| **Smaller** | `fontSmaller` | the next smaller Options > Font Size entry; repeats while held |
+| **Larger** | `fontLarger` | the next larger Options > Font Size entry; repeats while held |
+| **Terminal Options** | `terminalOptions` | Options > Terminal... |
+| **Global Options** | `globalOptions` | Options > Global... |
+| **Reset** | `softReset` | Options > Reset > Soft Reset (not on the toolbar by default) |
+
+The default order is New Window | Copy, Paste | Smaller, Larger, then
+Terminal Options and Global Options at the right end. **Smaller** and
+**Larger** measure the Font Size entries and step to the nearest one that is
+really smaller or larger than the font shown now, also from the **Default**
+font; at either end of the list the button is unavailable. The choice is saved
+in `~/.dt/dttermrc` exactly as choosing the entry from the menu.
+
+`Dtterm.toolbar.terminal.showToolbar: true` in the resources shows the toolbar
+for users who have not chosen yet; the app-defaults file lists the other
+toolbar resources.
 
 ## Reliable UTF-8 rendering across `XFontSet` and `XFontStruct` fallbacks
 

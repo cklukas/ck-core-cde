@@ -213,6 +213,23 @@ _DtTermPrimSelectGetSelection
 }    
 
 
+Boolean
+_DtTermPrimSelectHasSelection
+(
+    Widget          w
+)
+{
+    TermSelectInfo  selectInfo;
+
+    if (w == nullptr || ((DtTermPrimitiveWidget)w)->term.tpd == nullptr)
+        return(False);
+    selectInfo = ((DtTermPrimitiveWidget)w)->term.tpd->selectInfo;
+    if (selectInfo == nullptr)
+        return(False);
+    return(selectInfo->ownPrimary && selectInfo->begin >= 0 &&
+           selectInfo->begin < selectInfo->end);
+}
+
 /* 
 ** convert an x,y pair into the appropriate text position
 ** 

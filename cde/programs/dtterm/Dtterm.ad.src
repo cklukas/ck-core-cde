@@ -33,6 +33,15 @@ XCOMM include "Dt"
 ! *menuBar: true
 ! *menuBar: false
 
+! The toolbar (Options > Toolbar) is hidden until a user turns it on; the
+! choice, the label mode and the buttons are then kept per user in
+! ~/.dt/toolbars/dtterm.conf, which takes precedence over these defaults.
+! To show it for users who have not chosen yet, or change its defaults:
+! Dtterm.toolbar.terminal.showToolbar: true
+! Dtterm.toolbar.terminal.showLabels: false
+! Dtterm.toolbar.terminal.iconSize: 24
+! Dtterm.toolbar.terminal.defaultItems: newWindow, separator, copy, paste, separator, fontSmaller, fontLarger, space, terminalOptions, globalOptions
+
 ! Since we are bypassing the normal OSF Motif key bindings for terminal
 ! windows, we need to explicitly specify the menu accelerators.  These
 ! will disable the menu accelerators which is necessary to allow F10
@@ -52,6 +61,7 @@ XCOMM include "Dt"
 !	------------------------------	----------------
 !	applicationShellWidgetClass	"Dtterm"
 !	dtTermViewWidgetClass		"dtTermView"
+!	xmFormWidgetClass		"terminal" (the toolbar)
 !	xmFrameWidgetClass		"dtTermScrolledWindowFrame"
 !	xmScrolledWindowWidgetClass	"dtTermScrolledWindow"
 !	dtTermWidgetClass		"dtTerm"

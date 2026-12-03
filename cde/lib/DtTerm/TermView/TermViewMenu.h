@@ -116,5 +116,53 @@ _DtTermViewSetUserFontListIndex
     long		  i
 );
 
+/* Commands the toolbar runs through the same code as the menu items. */
+typedef enum {
+    _DtTermViewCmdNewWindow = 1,
+    _DtTermViewCmdCopy,
+    _DtTermViewCmdPaste,
+    _DtTermViewCmdSoftReset,
+    _DtTermViewCmdTerminalOptions,
+    _DtTermViewCmdGlobalOptions
+} _DtTermViewMenuCommand;
+
+extern void
+_DtTermViewMenuRunCommand
+(
+    Widget		  termView,
+    _DtTermViewMenuCommand cmd,
+    XEvent		 *event
+);
+
+/* Font Size steps: direction -1 picks the next smaller entry of the
+ * Font Size menu, +1 the next larger one, measured against the font the
+ * terminal shows now.  Step saves the choice like the menu does. */
+extern Boolean
+_DtTermViewMenuCanStepFont
+(
+    Widget		  termView,
+    int			  direction
+);
+
+extern Boolean
+_DtTermViewMenuStepFont
+(
+    Widget		  termView,
+    int			  direction
+);
+
+/* Pure helper (unit tested): index of the entry to step to, or -1.
+ * heights[i] <= 0 marks an entry that could not be measured; `current`
+ * is the active entry or -1 for the Default font. */
+extern int
+_DtTermViewPickFontStep
+(
+    const int		 *heights,
+    int			  count,
+    int			  current,
+    int			  currentHeight,
+    int			  direction
+);
+
 #endif	/* _Dt_TermViewMenu_h */
 /* DON'T ADD ANYTHING AFTER THIS #endif... */

@@ -311,6 +311,35 @@ $ Current CDE Help menu
 82 About Terminal
 83 About Terminal
 
+$ Options menu toggle for the toolbar, and its mnemonic
+100 Toolbar
+101 o
+
+$ Toolbar buttons (TermViewToolbar.c): label, then tooltip
+102 New Window
+103 Open another terminal window
+104 Copy
+105 Copy the selected text (Ctrl+Insert)
+106 Paste
+107 Paste text into the terminal (Shift+Insert)
+108 Smaller
+109 Use the next smaller font size
+110 Larger
+111 Use the next larger font size
+112 Reset
+113 Reset the terminal modes without clearing the screen
+114 Terminal Options
+115 Change settings of this terminal
+116 Global Options
+117 Change settings for all terminal windows
+
+$ Headings in the Customize Toolbar dialog, and its title
+118 Window
+119 Edit
+120 Font Size
+121 Options
+122 Terminal
+
 $set 9
 $ ****** Module: TermTerminalDialog.c
 $ These are the messages for the terminal options dialog

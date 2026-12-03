@@ -42,9 +42,11 @@
 #include <Xm/Label.h>
 #include <Xm/LabelG.h>
 #include <Xm/Frame.h>
+#include <Xm/Form.h>
 #include <Xm/RowColumn.h>
 #include "Term.h"
 #include "TermViewMenu.h"
+#include "TermViewToolbar.h"
 #include "TermPrimDebug.h"
 #include <time.h>
 #include <signal.h>
@@ -67,6 +69,39 @@
 				(w)->termview.marginWidth))
 #define	ourWidth(w)		((w)->core.width - ourWidthAdjustment(w))
 #define	ourHeight(w)		((w)->core.height - ourHeightAdjustment(w))
+
+/* The toolbar (TermViewToolbar.c) sits between the menu bar and the
+ * terminal and spans the full width like the menu bar.  Its container is
+ * an XmForm; until DtToolbarCreate has returned its widget is not yet
+ * recorded, so a Form child that is not the terminal frame counts too.
+ */
+static Boolean
+isToolbarChild(DtTermViewWidget tw, Widget child)
+{
+    if (!child)
+	return(False);
+    if (tw->termview.toolbarWidget)
+	return(child == tw->termview.toolbarWidget);
+    return(XmIsForm(child) && (child != tw->termview.scrolledWindowFrame));
+}
+
+static Dimension
+toolbarHeight(DtTermViewWidget tw)
+{
+    Widget tb = tw->termview.toolbarWidget;
+
+    return((tb && XtIsManaged(tb)) ? widgetHeight(tb) : 0);
+}
+
+/* height of the menu bar and the toolbar above the terminal */
+static Dimension
+topAreaHeight(DtTermViewWidget tw)
+{
+    Widget mb = tw->termview.menuBar.widget;
+
+    return(((mb && XtIsManaged(mb)) ? widgetHeight(mb) : 0) +
+	    toolbarHeight(tw));
+}
 
 static void ClassInitialize(void);
 static void ClassPartInitialize(WidgetClass wc);
@@ -859,6 +894,12 @@ Initialize(Widget rw, Widget w, Arg *args, Cardinal *num_args)
     /* Widget terminalOptionsDialog */
     tw->termview.terminalOptionsDialog = (Widget) 0;
 
+    /* toolbar		created below					*/
+    tw->termview.toolbar = (XtPointer) 0;
+    tw->termview.toolbarWidget = (Widget) 0;
+    tw->termview.toolbarRelayoutId = (XtIntervalId) 0;
+    tw->termview.inToolbarRelayout = False;
+
     /* char emulationId			set via setvalues		*/
     /* unsigned char charCursorStyle	set via setvalues		*/
     /* int blinkRate			set via setvalues		*/
@@ -1180,6 +1221,12 @@ Initialize(Widget rw, Widget w, Arg *args, Cardinal *num_args)
 	tw->termview.scrollBar.managed = False;
     }
 
+    /* create the toolbar (shown or hidden as the user's settings say)...
+     */
+    Debug('T', timeStamp("DtTermView Initialize() toolbar create starting"));
+    _DtTermViewToolbarCreate(w);
+    Debug('T', timeStamp("DtTermView Initialize() toolbar create finished"));
+
     /* create the function key form...
      */
 
@@ -1274,6 +1321,22 @@ Resize(Widget w)
 	menuBarHeight = widgetHeight(tw->termview.menuBar.widget);
     }
 
+    /* the toolbar goes under the menu bar, also at the full width, at
+     * the height it asked for (see GeometryManager)...
+     */
+    if (tw->termview.toolbarWidget && XtIsManaged(tw->termview.toolbarWidget)) {
+	Widget tb = tw->termview.toolbarWidget;
+	int tbWidth = (int) tw->core.width - 2 * (int) tb->core.border_width;
+
+	(void) XtConfigureWidget(tb,
+		0,
+		(Position) menuBarHeight,
+		(Dimension) ((tbWidth > 0) ? tbWidth : 1),
+		(tb->core.height > 0) ? tb->core.height : 1,
+		tb->core.border_width);
+	menuBarHeight += widgetHeight(tb);
+    }
+
     /* now, the terminal widget gets the height that is left and
      * the full width (i.e., goes from the left border to the right
      * border)...
@@ -1311,6 +1374,24 @@ Resize(Widget w)
     return;
 }
 
+static void
+toolbarRelayoutTimeout(XtPointer client_data, XtIntervalId *id)
+{
+    DtTermViewWidget tw = (DtTermViewWidget) client_data;
+
+    tw->termview.toolbarRelayoutId = (XtIntervalId) 0;
+    if (!tw->core.being_destroyed && XtIsRealized((Widget) tw)) {
+	/* ChangeManaged keeps the terminal's size and asks for a window
+	 * that is taller or shorter by the toolbar's new height, as the
+	 * Menu Bar toggle does, so no line moves into the scroll-back...
+	 */
+	tw->termview.inToolbarRelayout = True;
+	(void) ChangeManaged((Widget) tw);
+	tw->termview.inToolbarRelayout = False;
+	(void) Redisplay((Widget) tw, (XEvent *) 0, (Region) 0);
+    }
+}
+
 /*ARGSUSED*/
 static void
 Redisplay(Widget w, XEvent *event, Region region)
@@ -1327,14 +1408,16 @@ Redisplay(Widget w, XEvent *event, Region region)
 
 	(void) XClearArea(XtDisplay(w), XtWindow(w), 0, 0, tw->core.width,
 		tw->core.height, False);
-	if (tw->termview.menuBar.managed) {
+	if (tw->termview.menuBar.managed || toolbarHeight(tw)) {
+	    Dimension top = topAreaHeight(tw);
+
 	    (void) XmeDrawShadows(XtDisplay(w), XtWindow(w),
 		    tw->manager.top_shadow_GC,
 		    tw->manager.bottom_shadow_GC,
 		    0,
-		    widgetHeight(tw->termview.menuBar.widget),
+		    top,
 		    tw->core.width,
-		    tw->core.height - widgetHeight(tw->termview.menuBar.widget),
+		    tw->core.height - top,
 		    tw->manager.shadow_thickness,
 		    tw->termview.shadowType);
 	} else {
@@ -1525,6 +1608,10 @@ Destroy(Widget w)
 
     if (tw->termview.userFontName)
         XtFree(tw->termview.userFontName);
+    if (tw->termview.toolbarRelayoutId) {
+	XtRemoveTimeOut(tw->termview.toolbarRelayoutId);
+	tw->termview.toolbarRelayoutId = (XtIntervalId) 0;
+    }
 }
 
 Widget
@@ -1601,6 +1688,7 @@ GeometryManager(Widget child, XtWidgetGeometry *desired,
 	    }
 	    if (tw->termview.menuBar.widget && tw->termview.menuBar.managed)
 		height += widgetHeight(tw->termview.menuBar.widget);
+	    height += toolbarHeight(tw);
 
 	    /* we need to update our widthInc, heightInc, baseWidth, and
 	     * baseHeight before we change our size so that the window
@@ -1632,6 +1720,7 @@ GeometryManager(Widget child, XtWidgetGeometry *desired,
 		     */
 		    if (tw->termview.menuBar.managed)
 			heightReturn -= widgetHeight(tw->termview.menuBar.widget);
+		    heightReturn -= toolbarHeight(tw);
 		    allowed->height = heightReturn - ourHeightAdjustment(tw);
 		    result = XtGeometryAlmost;
 		}
@@ -1683,6 +1772,38 @@ GeometryManager(Widget child, XtWidgetGeometry *desired,
 	return(result);
     }
 	
+    if (isToolbarChild(tw, child)) {
+	/* the toolbar changes its height when it is first laid out and
+	 * when its label mode, icon size or layout changes.  Grant the
+	 * request; the relayout below then grows or shrinks the window by
+	 * the difference, so the terminal keeps its rows...
+	 */
+	if (desired->request_mode & XtCWQueryOnly)
+	    return(XtGeometryYes);
+	if (desired->request_mode & CWX)
+	    child->core.x = desired->x;
+	if (desired->request_mode & CWY)
+	    child->core.y = desired->y;
+	if (desired->request_mode & CWWidth)
+	    child->core.width = desired->width;
+	if (desired->request_mode & CWHeight)
+	    child->core.height = desired->height;
+	if (desired->request_mode & CWBorderWidth)
+	    child->core.border_width = desired->border_width;
+
+	if (XtIsRealized((Widget) tw) && XtIsManaged(child) &&
+		!tw->termview.toolbarRelayoutId) {
+	    /* lay out everything again once the toolbar has its new
+	     * size (it may not be reconfigured from inside its own
+	     * request)...
+	     */
+	    tw->termview.toolbarRelayoutId =
+		    XtAppAddTimeOut(XtWidgetToApplicationContext((Widget) tw),
+		    0, toolbarRelayoutTimeout, (XtPointer) tw);
+	}
+	return(XtGeometryYes);
+    }
+
     if (child == tw->termview.menuBar.widget) {
 	c = "menuBar";
     } else {
@@ -1703,6 +1824,7 @@ ChangeManaged(Widget w)
     Dimension height;
     Dimension widthReturn;
     Dimension heightReturn;
+    XtGeometryResult result;
 
     /* we have 3 widgets to worry about:
      *	-the scrolled window that holds the term widget,
@@ -1729,6 +1851,18 @@ ChangeManaged(Widget w)
 	height += widgetHeight(tw->termview.menuBar.widget);
     }
 
+    if (tw->termview.toolbarWidget && XtIsManaged(tw->termview.toolbarWidget)) {
+	Widget tb = tw->termview.toolbarWidget;
+
+	(void) XtConfigureWidget(tb,
+		0,
+		height,
+		width + ourWidthAdjustment(tw) - 2 * tb->core.border_width,
+		(tb->core.height > 0) ? tb->core.height : 1,
+		tb->core.border_width);
+	height += widgetHeight(tb);
+    }
+
     (void) XtConfigureWidget(tw->termview.scrolledWindowFrame,
 	    ourWidthOffset(tw),
 	    ourHeightOffset(tw) + height,
@@ -1745,8 +1879,9 @@ ChangeManaged(Widget w)
     height += ourHeightAdjustment(tw);
     (void) ResetSizeInfo(w, width, height);
 
-    switch (XtMakeResizeRequest(w, width, height, &widthReturn,
-	    &heightReturn)) {
+    result = XtMakeResizeRequest(w, width, height, &widthReturn,
+	    &heightReturn);
+    switch (result) {
 	case XtGeometryAlmost:
 	    /* we didn't get our requested size, so we mey need to recalculate
 	     * lines and or columns...
@@ -1754,11 +1889,45 @@ ChangeManaged(Widget w)
 	    (void) XtMakeResizeRequest(w, widthReturn, heightReturn,
 		    (Dimension *) 0, (Dimension *) 0);
 	    break;
+	default:
+	    break;
+    }
+
+    /* The shared toolbar turns the shell's allowShellResize off while it
+     * shows or hides itself, so that the window of an application keeps
+     * its size.  A terminal should keep its rows instead (as with the
+     * Menu Bar toggle), so ask again once the toolbar has turned it back
+     * on, and leave the terminal alone until then: fitting it into the
+     * old size now would push its top lines into the scroll-back...
+     */
+    if ((result == XtGeometryNo) && XtIsRealized(w) &&
+	    !tw->termview.inToolbarRelayout && XtIsShell(XtParent(w))) {
+	Boolean allowShellResize = True;
+	Arg arg;
+
+	(void) XtSetArg(arg, XmNallowShellResize, &allowShellResize);
+	(void) XtGetValues(XtParent(w), &arg, 1);
+	if (!allowShellResize) {
+	    if (!tw->termview.toolbarRelayoutId)
+		tw->termview.toolbarRelayoutId =
+			XtAppAddTimeOut(XtWidgetToApplicationContext(w),
+			0, toolbarRelayoutTimeout, (XtPointer) tw);
+	    return;
+	}
     }
 
     /* set the window manager hints now...
      */
     (void) SetSizeInfo(w, -1, -1);
+
+    /* The window grows or shrinks by the height of the menu bar or the
+     * toolbar that was shown or hidden, so the terminal keeps its rows.
+     * When the window manager refuses (a maximized window, for example),
+     * fit the children into the size we have rather than the size we
+     * asked for...
+     */
+    if (XtIsRealized(w))
+	(void) Resize(w);
 
     return;
 }

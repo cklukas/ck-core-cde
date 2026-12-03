@@ -119,6 +119,11 @@ typedef struct _DtTermViewPart
     char    *userFontName;
     int currentFontToggleButtonIndex;
     Boolean sized;
+    XtPointer toolbar;			/* DtToolbar, see TermViewToolbar.c */
+    Widget toolbarWidget;		/* its container, laid out between
+					 * the menu bar and the terminal */
+    XtIntervalId toolbarRelayoutId;	/* pending full relayout	*/
+    Boolean inToolbarRelayout;		/* relayout timeout running	*/
 } DtTermViewPart;
 
 /* full instance record declaration... */

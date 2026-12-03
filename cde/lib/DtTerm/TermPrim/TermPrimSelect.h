@@ -302,6 +302,16 @@ _DtTermPrimSelectDisown
     Widget          w
 );
 
+/* True while this terminal owns PRIMARY with a non-empty selection.  Unlike
+ * _DtTermPrimSelectGetSelection it never changes the selection state, so
+ * toolbars and menus may poll it. */
+extern
+Boolean
+_DtTermPrimSelectHasSelection
+(
+    Widget          w
+);
+
 extern
 Boolean
 _DtTermPrimSelectIsInSelection
