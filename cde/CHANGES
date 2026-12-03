@@ -1,4 +1,17 @@
 2026-12-03
+- dtsession, cde-color-sync, Xsession.wayland: Session helper daemons no
+  longer outlive the Wayland session. `cde-color-sync` and the `dtappintegrate
+  --watch` XDG watcher ran in their own process groups and kept running after
+  every logout; a `cde-color-sync` started with SIGTERM blocked could not be
+  stopped, and later logins and colour-scheme changes added more instances
+  (five were found after one session). `Xsession.wayland` passes the helpers
+  it starts to `dtsession` in `CK_SESSION_HELPER_PIDS`, and `dtsession` stops
+  them, and the helpers it starts itself, when the session ends; helpers start
+  with an empty signal mask. `cde-color-sync --daemon` handles SIGTERM, SIGINT
+  and SIGHUP, and a newer daemon takes `org.cde.Appearance1` over while the
+  old one exits, so there is one per session bus. Docs: "Session helper
+  daemons" in `docs/improvements/session-manager.md`. Tests:
+  `dtwm/tests/check-color-sync-lifecycle.py`.
 - ttsession, libDtSvc, dtwm-wayland, dtsession: The native Wayland desktop no
   longer leaks session processes. New `ttsession -W pid` ends a session, and
   removes it from the portmapper, when its owner exits; dtwm-wayland and

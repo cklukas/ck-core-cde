@@ -50,6 +50,7 @@ EXTRA_DIST = tests/check-property-readers.py tests/property-client.c \
              tests/check-dtwm-wayland-session-lifecycle.py \
              tests/check-dtwm-decor-font-clock.py \
              tests/check-color-sync-theme.py \
+             tests/check-color-sync-lifecycle.py \
              wayland/protocols/wlr-layer-shell-unstable-v1.xml \
              wayland/protocols/wlr-output-power-management-unstable-v1.xml \
              wayland/protocols/wlr-foreign-toplevel-management-unstable-v1.xml \
@@ -68,6 +69,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-decor-font-clock.py
 	python3 $(srcdir)/tests/check-dtappintegrate-curated.py
 	python3 $(srcdir)/tests/check-color-sync-theme.py --tool ./cde-color-sync
+	rc=0; python3 $(srcdir)/tests/check-color-sync-lifecycle.py --tool ./cde-color-sync || rc=$$?; test $$rc -eq 0 -o $$rc -eq 77
 if BUILD_DTWM_WAYLAND
 	python3 $(srcdir)/tests/check-dtwm-wayland.py --compositor ./dtwm-wayland
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-wayland-workspaces.py --compositor ./dtwm-wayland

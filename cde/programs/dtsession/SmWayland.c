@@ -45,6 +45,8 @@ typedef struct SmWlOutputNode {
     struct SmWlOutputNode *next;
 } SmWlOutputNode;
 
+#define SM_WL_MAX_HELPERS 8
+
 static struct {
     Boolean wayland_mode;
     Boolean no_xwayland;
@@ -70,7 +72,17 @@ static struct {
     Boolean lock_finished;
 
     struct ext_idle_notification_v1 *idle_notif;
+
+    /* Session helper daemons (cde-color-sync, the XDG watcher) that this
+     * session started, or that Xsession.wayland started before it exec'd
+     * dtsession.  They run in their own process groups, so nothing else
+     * stops them when the session ends. */
+    pid_t helper_pids[SM_WL_MAX_HELPERS];
+    int n_helpers;
 } g_smwl;
+
+static void sm_wl_track_helper(pid_t pid);
+static void sm_wl_child_reset_signals(void);
 
 static int create_anon_shm_fd(size_t size) {
     char name[64];
@@ -686,9 +698,11 @@ static void ensure_appmanager_gathered_wl(void) {
             pid_t wpid = fork();
             if (wpid == 0) {
                 setsid();
+                sm_wl_child_reset_signals();
                 execl(xdg_bin, "dtappintegrate", "--xdg", "--watch", "--pidfile", pidfile, (char *)nullptr);
                 _exit(127);
             }
+            sm_wl_track_helper(wpid);
         }
     }
 
@@ -697,14 +711,114 @@ static void ensure_appmanager_gathered_wl(void) {
         pid_t cpid = fork();
         if (cpid == 0) {
             setsid();
+            sm_wl_child_reset_signals();
             execl(csync_bin, "cde-color-sync", "--daemon", (char *)nullptr);
             _exit(127);
         }
+        sm_wl_track_helper(cpid);
     }
+}
+
+/* Is PID a live child of this process?  Checked before signalling a helper,
+ * so a recycled pid that now belongs to someone else is never touched. */
+static bool sm_wl_is_own_child(pid_t pid) {
+    if (pid <= 1) return false;
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%ld/stat", (long)pid);
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    char buf[512];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    /* pid (comm) state ppid ...; comm may contain spaces and parentheses */
+    char *rp = strrchr(buf, ')');
+    if (!rp) return false;
+    char state = 0;
+    long ppid = 0;
+    if (sscanf(rp + 1, " %c %ld", &state, &ppid) != 2) return false;
+    return state != 'Z' && ppid == (long)getpid();
+}
+
+static void sm_wl_track_helper(pid_t pid) {
+    if (pid <= 1 || g_smwl.n_helpers >= SM_WL_MAX_HELPERS) return;
+    for (int i = 0; i < g_smwl.n_helpers; ++i) {
+        if (g_smwl.helper_pids[i] == pid) return;
+    }
+    g_smwl.helper_pids[g_smwl.n_helpers++] = pid;
+}
+
+/* Xsession.wayland names the helpers it started in CK_SESSION_HELPER_PIDS
+ * and then execs dtsession, so they are already children of this process. */
+static void sm_wl_adopt_script_helpers(void) {
+    const char *list = getenv("CK_SESSION_HELPER_PIDS");
+    if (!list) return;
+    const char *p = list;
+    while (*p) {
+        char *end = nullptr;
+        long v = strtol(p, &end, 10);
+        if (end == p) {
+            ++p;
+            continue;
+        }
+        if (v > 1 && v <= (long)INT32_MAX && sm_wl_is_own_child((pid_t)v)) {
+            sm_wl_track_helper((pid_t)v);
+        }
+        p = end;
+    }
+    unsetenv("CK_SESSION_HELPER_PIDS");
+}
+
+/* Ask the helpers to stop when the session ends, then reap them.  One that
+ * has not exited after a second is killed. */
+static void sm_wl_stop_helpers(void) {
+    int live = 0;
+    for (int i = 0; i < g_smwl.n_helpers; ++i) {
+        pid_t pid = g_smwl.helper_pids[i];
+        if (sm_wl_is_own_child(pid) && kill(pid, SIGTERM) == 0) {
+            ++live;
+        } else {
+            g_smwl.helper_pids[i] = 0;
+        }
+    }
+    struct timespec slp = {.tv_sec = 0, .tv_nsec = 50000000L};
+    for (int round = 0; live > 0 && round < 20; ++round) {
+        live = 0;
+        for (int i = 0; i < g_smwl.n_helpers; ++i) {
+            pid_t pid = g_smwl.helper_pids[i];
+            if (pid <= 0) continue;
+            int st = 0;
+            pid_t r = waitpid(pid, &st, WNOHANG);
+            if (r == pid || (r < 0 && errno == ECHILD)) {
+                g_smwl.helper_pids[i] = 0;
+            } else {
+                ++live;
+            }
+        }
+        if (live > 0) nanosleep(&slp, nullptr);
+    }
+    for (int i = 0; i < g_smwl.n_helpers; ++i) {
+        pid_t pid = g_smwl.helper_pids[i];
+        if (pid > 0 && sm_wl_is_own_child(pid)) {
+            kill(pid, SIGKILL);
+            (void)waitpid(pid, nullptr, 0);
+        }
+        g_smwl.helper_pids[i] = 0;
+    }
+    g_smwl.n_helpers = 0;
+}
+
+/* Children must not inherit dtsession's signal mask: a helper that starts
+ * with SIGTERM blocked could never be asked to stop. */
+static void sm_wl_child_reset_signals(void) {
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, nullptr);
 }
 
 void SmWaylandPreInit(int *argc, char **argv) {
     if (!argc || !argv) return;
+    sm_wl_adopt_script_helpers();
     int out = 1;
     Boolean req_wayland = False;
 
@@ -1121,6 +1235,7 @@ void SmWaylandShutdown(int exit_status) {
             nanosleep(&slp, nullptr);
         }
     }
+    sm_wl_stop_helpers();
     if (quit_external) {
         request_external_compositor_quit(exit_status);
     }

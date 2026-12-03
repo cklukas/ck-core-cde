@@ -51,14 +51,20 @@ fi
 if [ -x /usr/dt/bin/dtappgather ]; then
     /usr/dt/bin/dtappgather >/dev/null 2>&1 || true
 fi
+# Helper daemons started here become children of dtsession once this script
+# execs it; CK_SESSION_HELPER_PIDS names them so dtsession stops them at logout.
+CK_SESSION_HELPER_PIDS=""
 if [ -x /usr/dt/bin/dtappintegrate ]; then
     /usr/dt/bin/dtappintegrate --xdg >/dev/null 2>&1 || true
     /usr/dt/bin/dtappintegrate --xdg --watch \
         --pidfile "${XDG_RUNTIME_DIR:-/tmp}/ck-xdg-watch-wayland.pid" >/dev/null 2>&1 &
+    CK_SESSION_HELPER_PIDS="$CK_SESSION_HELPER_PIDS $!"
 fi
 if [ -x /usr/dt/bin/cde-color-sync ]; then
     /usr/dt/bin/cde-color-sync --daemon >/dev/null 2>&1 &
+    CK_SESSION_HELPER_PIDS="$CK_SESSION_HELPER_PIDS $!"
 fi
+export CK_SESSION_HELPER_PIDS
 if [ -x /usr/dt/bin/dtwm-media-ctl ]; then
     /usr/dt/bin/dtwm-media-ctl bright-restore >/dev/null 2>&1 || true
 fi

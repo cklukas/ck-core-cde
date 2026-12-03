@@ -34,6 +34,32 @@ typedef enum {
 static volatile sig_atomic_t g_quit = 0;
 static void on_sig(int s) { (void)s; g_quit = 1; }
 
+/* A process started from a signal handler or a shutdown path can inherit a
+ * signal mask that blocks SIGTERM (dtsession blocks it while it logs out).
+ * The mask survives exec, so a daemon started that way could never be asked
+ * to stop.  Reset it for children and unblock the stop signals in the daemon. */
+static void reset_signal_mask(void) {
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+}
+
+static void catch_stop_signals(void) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = on_sig;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGHUP, &sa, NULL);
+    sigset_t stop;
+    sigemptyset(&stop);
+    sigaddset(&stop, SIGTERM);
+    sigaddset(&stop, SIGINT);
+    sigaddset(&stop, SIGHUP);
+    sigprocmask(SIG_UNBLOCK, &stop, NULL);
+}
+
 static CdeScheme parse_scheme(const char *s) {
     if (!s || !s[0]) return CDE_SCHEME_LIGHT;
     if (strcasecmp(s, "dark") == 0 || strcasecmp(s, "modern_dark") == 0 ||
@@ -464,6 +490,7 @@ typedef struct {
 typedef int (*DBusHandleMessageFunction)(DBusConnection *, DBusMessage *, void *);
 
 #define DBUS_BUS_SESSION 0
+#define CDE_APPEARANCE_BUS_NAME "org.cde.Appearance1"
 #define DBUS_NAME_FLAG_ALLOW_REPLACEMENT 0x1
 #define DBUS_NAME_FLAG_REPLACE_EXISTING 0x2
 #define DBUS_NAME_FLAG_DO_NOT_QUEUE 0x4
@@ -488,6 +515,7 @@ typedef struct {
     DBusMessage *(*conn_send_with_reply_and_block)(DBusConnection *, DBusMessage *, int, DBusError *);
     void (*conn_flush)(DBusConnection *);
     int (*msg_is_method_call)(DBusMessage *, const char *, const char *);
+    int (*msg_is_signal)(DBusMessage *, const char *, const char *);
     DBusMessage *(*msg_new_method_call)(const char *, const char *, const char *, const char *);
     DBusMessage *(*msg_new_method_return)(DBusMessage *);
     DBusMessage *(*msg_new_error)(DBusMessage *, const char *, const char *);
@@ -517,6 +545,7 @@ static bool load_dbus_api(DbusApi *api) {
     api->conn_send_with_reply_and_block = dlsym(api->handle, "dbus_connection_send_with_reply_and_block");
     api->conn_flush = dlsym(api->handle, "dbus_connection_flush");
     api->msg_is_method_call = dlsym(api->handle, "dbus_message_is_method_call");
+    api->msg_is_signal = dlsym(api->handle, "dbus_message_is_signal");
     api->msg_new_method_call = dlsym(api->handle, "dbus_message_new_method_call");
     api->msg_new_method_return = dlsym(api->handle, "dbus_message_new_method_return");
     api->msg_new_error = dlsym(api->handle, "dbus_message_new_error");
@@ -531,7 +560,7 @@ static bool load_dbus_api(DbusApi *api) {
     return api->error_init && api->bus_get && api->bus_request_name &&
            api->conn_add_filter && api->conn_read_write_dispatch && api->conn_send &&
            api->conn_send_with_reply_and_block && api->conn_flush &&
-           api->msg_is_method_call && api->msg_new_method_call &&
+           api->msg_is_method_call && api->msg_is_signal && api->msg_new_method_call &&
            api->msg_new_method_return && api->msg_new_error &&
            api->msg_new_signal && api->msg_unref && api->msg_get_args &&
            api->iter_init_append && api->iter_append_basic &&
@@ -608,6 +637,19 @@ static int dbus_filter_cb(DBusConnection *conn, DBusMessage *msg, void *user_dat
     DaemonCtx *ctx = (DaemonCtx *)user_data;
     DBusError err;
     ctx->db.error_init(&err);
+
+    /* One daemon per session bus: a daemon started later (the next login,
+     * or one auto-started by --apply) takes org.cde.Appearance1 over, and the
+     * one that loses it stops instead of running on unseen. */
+    if (ctx->db.msg_is_signal(msg, "org.freedesktop.DBus", "NameLost")) {
+        const char *lost = NULL;
+        if (ctx->db.msg_get_args(msg, &err, DBUS_TYPE_STRING, &lost, 0) && lost &&
+            strcmp(lost, CDE_APPEARANCE_BUS_NAME) == 0) {
+            g_quit = 1;
+        }
+        ctx->db.error_free(&err);
+        return DBUS_HANDLER_RESULT_HANDLED;
+    }
 
     if (ctx->db.msg_is_method_call(msg, "org.cde.Appearance1", "SetScheme")) {
         const char *mode = NULL;
@@ -741,8 +783,7 @@ static int dbus_filter_cb(DBusConnection *conn, DBusMessage *msg, void *user_dat
 }
 
 static int run_daemon(CdeScheme initial_scheme) {
-    signal(SIGTERM, on_sig);
-    signal(SIGINT, on_sig);
+    catch_stop_signals();
 
     DaemonCtx ctx;
     memset(&ctx, 0, sizeof(ctx));
@@ -756,8 +797,9 @@ static int run_daemon(CdeScheme initial_scheme) {
         if (ctx.conn) {
             ctx.db.conn_add_filter(ctx.conn, dbus_filter_cb, &ctx, NULL);
             ctx.db.error_init(&err);
-            ctx.db.bus_request_name(ctx.conn, "org.cde.Appearance1",
-                                    DBUS_NAME_FLAG_REPLACE_EXISTING | DBUS_NAME_FLAG_DO_NOT_QUEUE, &err);
+            ctx.db.bus_request_name(ctx.conn, CDE_APPEARANCE_BUS_NAME,
+                                    DBUS_NAME_FLAG_ALLOW_REPLACEMENT | DBUS_NAME_FLAG_REPLACE_EXISTING |
+                                        DBUS_NAME_FLAG_DO_NOT_QUEUE, &err);
             ctx.db.error_free(&err);
 
             ctx.db.error_init(&err);
@@ -828,6 +870,7 @@ static bool send_scheme_to_daemon(const char *self_path, const char *mode_arg) {
             pid_t pid = fork();
             if (pid == 0) {
                 setsid();
+                reset_signal_mask();
                 int dn = open("/dev/null", O_RDWR);
                 if (dn >= 0) {
                     dup2(dn, STDIN_FILENO);
