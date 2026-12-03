@@ -284,7 +284,7 @@ pick_fitted_icon_rt(Widget w, XmString s, const char *font_style,
 	XmRenderTable best_rt = nullptr;
 	Dimension bw = 0, bh = 0;
 	for (int pt = start_pt; pt >= min_pt; pt--) {
-		XmRenderTable rt = create_icon_render_table(w, "Sans", pt, font_style);
+		XmRenderTable rt = create_icon_render_table(w, "Sans:rgba=none", pt, font_style);
 		if (!rt) continue;
 		Dimension tw = 0, th = 0;
 		XmStringExtent(rt, s, &tw, &th);
@@ -356,27 +356,28 @@ paint_icon_date(
 		int ih = (int)c->icon->icon_height;
 		int page_x = (iw >= 44) ? 6 : 4;
 		int page_w = iw - 2 * page_x;
-		int page_top = (ih >= 44) ? 12 : 8;
-		int page_bot = ih - ((ih >= 44) ? 6 : 4);
+		int page_top = (ih >= 44) ? 9 : 6;
+		int page_bot = ih - ((ih >= 44) ? 5 : 3);
 		int page_h = page_bot - page_top;
 		int max_text_w = page_w - 4;
-		int max_mon_h = (page_h * 44) / 100;
-		int max_day_h = (page_h * 48) / 100;
+		int max_mon_h = (page_h * 34) / 100;
+		int max_day_h = (page_h * 58) / 100;
 
 		XmString mon_xs = XmStringCreateLocalized(mon_buf);
 		XmString day_xs = XmStringCreateLocalized(buf);
 		Dimension mw = 0, mh = 0, dw = 0, dh = 0;
 
 		XmRenderTable mon_rt = pick_fitted_icon_rt(
-			c->canvas, mon_xs, "Regular", 11, 5, max_text_w, max_mon_h, &mw, &mh);
+			c->canvas, mon_xs, "Regular", 10, 5, max_text_w, max_mon_h, &mw, &mh);
 		XmRenderTable day_rt = pick_fitted_icon_rt(
-			c->canvas, day_xs, "Regular", 12, 5, max_text_w, max_day_h, &dw, &dh);
+			c->canvas, day_xs, "Bold", 16, 6, max_text_w, max_day_h, &dw, &dh);
 
 		if (mon_rt && day_rt) {
-			int total_h = (int)mh + (int)dh + 1;
-			int start_y = page_top + (page_h - total_h) / 2;
+			int total_h = (int)mh + (int)dh;
+			/* Anchor slightly higher under the rings for balanced page layout */
+			int start_y = page_top + (page_h - total_h) / 4;
 			if (start_y < page_top) start_y = page_top;
-			int day_y = start_y + (int)mh + 1;
+			int day_y = start_y + (int)mh;
 			XRectangle clip;
 			clip.x = (short)page_x;
 			clip.y = (short)page_top;

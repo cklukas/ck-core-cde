@@ -704,6 +704,8 @@ DateTimeout(
 	
       s2[0] = '\0';
       s2++;
+      while (*s2 == ' ')
+	s2++;
     }
   
   /*	Create date string.
@@ -1540,6 +1542,93 @@ Draw(
     {
       if (G_ControlType (g) == XmCONTROL_DATE)
 	{
+	  /* Render month + prominent bold day number with Xft fitted to the
+	   * date icon bounds so Front Panel matches dtcm's desktop icon. */
+	  Boolean drew_xft = False;
+	  if (!bMono && G_String (g) != nullptr && G_AltString (g) != nullptr &&
+	      G_Width (g) >= 24 && G_Height (g) >= 24)
+	    {
+	      int iw = (int)G_Width (g);
+	      int ih = (int)G_Height (g);
+	      int page_x = (iw >= 44) ? 6 : 4;
+	      int page_w = iw - 2 * page_x;
+	      int page_top = (ih >= 44) ? 9 : 6;
+	      int page_bot = ih - ((ih >= 44) ? 5 : 3);
+	      int page_h = page_bot - page_top;
+	      int max_text_w = page_w - 4;
+	      int max_mon_h = (page_h * 34) / 100;
+	      int max_day_h = (page_h * 58) / 100;
+	      Widget ref_w = XtParent ((Widget) g);
+	      XmRenderTable mon_rt = nullptr, day_rt = nullptr;
+	      Dimension mw = 0, mh = 0, dw = 0, dh = 0;
+
+	      for (int pt = 14; pt >= 5; pt--)
+		{
+		  Arg rargs[5];
+		  int rac = 0;
+		  XtSetArg (rargs[rac], XmNfontType, XmFONT_IS_XFT); rac++;
+		  XtSetArg (rargs[rac], XmNfontName, (XtArgVal)"Sans:rgba=none"); rac++;
+		  XtSetArg (rargs[rac], XmNfontSize, pt); rac++;
+		  XtSetArg (rargs[rac], XmNfontStyle, (XtArgVal)"Regular"); rac++;
+		  XmRendition rend = XmRenditionCreate (ref_w, XmFONTLIST_DEFAULT_TAG, rargs, rac);
+		  if (!rend) continue;
+		  XmRenderTable rt = XmRenderTableAddRenditions (nullptr, &rend, 1, XmMERGE_NEW);
+		  XmRenditionFree (rend);
+		  if (!rt) continue;
+		  Dimension tw = 0, th = 0;
+		  XmStringExtent (rt, G_String (g), &tw, &th);
+		  if (mon_rt) XmRenderTableFree (mon_rt);
+		  mon_rt = rt; mw = tw; mh = th;
+		  if ((int)tw <= max_text_w && (int)th <= max_mon_h) break;
+		}
+	      for (int pt = 20; pt >= 6; pt--)
+		{
+		  Arg rargs[5];
+		  int rac = 0;
+		  XtSetArg (rargs[rac], XmNfontType, XmFONT_IS_XFT); rac++;
+		  XtSetArg (rargs[rac], XmNfontName, (XtArgVal)"Sans:rgba=none"); rac++;
+		  XtSetArg (rargs[rac], XmNfontSize, pt); rac++;
+		  XtSetArg (rargs[rac], XmNfontStyle, (XtArgVal)"Bold"); rac++;
+		  XmRendition rend = XmRenditionCreate (ref_w, XmFONTLIST_DEFAULT_TAG, rargs, rac);
+		  if (!rend) continue;
+		  XmRenderTable rt = XmRenderTableAddRenditions (nullptr, &rend, 1, XmMERGE_NEW);
+		  XmRenditionFree (rend);
+		  if (!rt) continue;
+		  Dimension tw = 0, th = 0;
+		  XmStringExtent (rt, G_AltString (g), &tw, &th);
+		  if (day_rt) XmRenderTableFree (day_rt);
+		  day_rt = rt; dw = tw; dh = th;
+		  if ((int)tw <= max_text_w && (int)th <= max_day_h) break;
+		}
+
+	      if (mon_rt && day_rt)
+		{
+		  int total_h = (int)mh + (int)dh;
+		  int start_y = page_top + (page_h - total_h) / 4;
+		  if (start_y < page_top) start_y = page_top;
+		  int day_y = start_y + (int)mh;
+		  XRectangle dclip;
+		  dclip.x = (short)(x + page_x);
+		  dclip.y = (short)(y + page_top);
+		  dclip.width = (unsigned short)page_w;
+		  dclip.height = (unsigned short)page_h;
+
+		  XmStringDraw (d, drawable, mon_rt, G_String (g),
+				G_NormalGC (g), x + page_x, y + start_y,
+				(Dimension)page_w, XmALIGNMENT_CENTER,
+				XmSTRING_DIRECTION_L_TO_R, &dclip);
+		  XmStringDraw (d, drawable, day_rt, G_AltString (g),
+				G_NormalGC (g), x + page_x, y + day_y,
+				(Dimension)page_w, XmALIGNMENT_CENTER,
+				XmSTRING_DIRECTION_L_TO_R, &dclip);
+		  drew_xft = True;
+		}
+	      if (mon_rt) XmRenderTableFree (mon_rt);
+	      if (day_rt) XmRenderTableFree (day_rt);
+	    }
+
+	  if (!drew_xft)
+	    {
 	  if ( (G_StringHeight (g) > 0) && (G_AltStringHeight (g) > 0) )
             {
 	      unsigned pad_factor;
@@ -1608,6 +1697,7 @@ Draw(
 			    G_NormalGC (g), x + s_x, y + s_y,
 			    clip.width, XmALIGNMENT_BEGINNING,
 			    XmSTRING_DIRECTION_L_TO_R, &clip);
+	    }
 	    }
 	}
       else

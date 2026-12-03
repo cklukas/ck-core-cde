@@ -1,4 +1,9 @@
 2026-12-03
+- dtcm, libDtWidget: Unified the dynamic calendar date rendering between
+  `dtcm`'s minimized desktop icon (`icon.c`) and the Front Panel date control
+  (`lib/DtWidget/Control.c`), positioning the compact localized month (`Dec`)
+  higher under the rings with a larger, bold, centered day number (`3`) below
+  it and trimming leading whitespace from `%e` day strings.
 - dtcm: Fixed HiDPI dynamic icon rendering and Month View week-number gutter
   (`icon.c`, `calendarA.c`, `monthglance.c`):
   - Rendered the minimized desktop calendar icon's month and day (`Dec` / `3`)
