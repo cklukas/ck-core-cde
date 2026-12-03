@@ -1316,18 +1316,30 @@ PackComponent(unsigned char component, unsigned long mask, int shift, int bits)
 
 #define CURSOR_PREVIEW_SLOT_SIZE 72
 
-static int
-GetCursorPreviewSlotSize(Widget ref)
+static double
+GetCursorPreviewScale(Widget ref)
 {
     double scale = 1.0;
     Widget w = ref ? ref : style.mouseDialog;
-    if (w && XmGetWidgetScale(w, &scale) && scale > 0.25)
-    {
-	int sz = (int)lround((double)CURSOR_PREVIEW_SLOT_SIZE * scale);
-	if (sz >= CURSOR_PREVIEW_SLOT_SIZE)
-	    return sz;
-    }
-    return CURSOR_PREVIEW_SLOT_SIZE;
+    if (w && XmGetWidgetScale(w, &scale) && scale >= 1.0)
+	return scale;
+    return 1.0;
+}
+
+static int
+GetCursorPreviewSlotSize(Widget ref)
+{
+    return (int)lround((double)CURSOR_PREVIEW_SLOT_SIZE * GetCursorPreviewScale(ref));
+}
+
+/* Nominal size, in pixels, at which the selected cursor size appears at the
+ * dialog's UI scale: a 24 px cursor is shown at 48 px on a 200% display. */
+static int
+GetCursorPreviewImageSize(Widget ref, int cursorSize)
+{
+    if (cursorSize <= 0)
+	cursorSize = 24;
+    return (int)lround((double)cursorSize * GetCursorPreviewScale(ref));
 }
 
 #ifdef HAVE_XCURSOR
@@ -1430,6 +1442,7 @@ CreateCursorPreviewPixmapFromImageCrop(const XcursorImage *image,
                                        int cropX, int cropY,
                                        int cropW, int cropH,
                                        int previewW, int previewH,
+                                       int targetSize,
                                        int *width, int *height)
 {
     XColor bgColor;
@@ -1520,6 +1533,13 @@ CreateCursorPreviewPixmapFromImageCrop(const XcursorImage *image,
     maxFitH = previewH > 4 ? (previewH - 4) : previewH;
     drawW = cropW;
     drawH = cropH;
+    /* A theme without an image as large as the requested size returns its
+     * largest smaller one: enlarge it to the requested size. */
+    if (targetSize > 0 && image->size > 0 && (unsigned int)targetSize > image->size)
+    {
+	drawW = (int)(((long)cropW * targetSize + image->size / 2) / image->size);
+	drawH = (int)(((long)cropH * targetSize + image->size / 2) / image->size);
+    }
     if (drawW > maxFitW || drawH > maxFitH)
     {
 	if (drawW * maxFitH >= drawH * maxFitW)
@@ -1611,7 +1631,7 @@ CreateCursorPreviewPixmapFromImage(const XcursorImage *image,
                                    int *width, int *height)
 {
     return CreateCursorPreviewPixmapFromImageCrop(
-	image, 0, 0, 0, 0, previewW, previewH, width, height);
+	image, 0, 0, 0, 0, previewW, previewH, 0, width, height);
 }
 #endif
 
@@ -1945,7 +1965,9 @@ CursorPreviewAnimTimerCB(XtPointer client_data, XtIntervalId *id)
 	    frameImg,
 	    mouse.cursorPreviewCropX[i], mouse.cursorPreviewCropY[i],
 	    mouse.cursorPreviewCropW[i], mouse.cursorPreviewCropH[i],
-	    previewSz, previewSz, &nw, &nh);
+	    previewSz, previewSz,
+	    GetCursorPreviewImageSize(style.mouseDialog, mouse.cursorSize),
+	    &nw, &nh);
 	if (npix != None)
 	{
 	    if (mouse.cursorPreviewPixmaps[i] != None)
@@ -2040,8 +2062,10 @@ UpdateCursorPreview(void)
 	}
 
 #ifdef HAVE_XCURSOR
+	int imageSz = GetCursorPreviewImageSize(mouse.cursorPreviewArea[i],
+						(int)effectiveSize);
 	mouse.cursorPreviewAnim[i] = XcursorLibraryLoadImages(
-	    cursorPreviewInfo[i].name, effectiveTheme, (int)effectiveSize);
+	    cursorPreviewInfo[i].name, effectiveTheme, imageSz);
 	if (mouse.cursorPreviewAnim[i] && mouse.cursorPreviewAnim[i]->nimage > 0)
 	{
 	    ComputeXcursorImagesVisibleBounds(
@@ -2053,7 +2077,7 @@ UpdateCursorPreview(void)
 		mouse.cursorPreviewAnim[i]->images[0],
 		mouse.cursorPreviewCropX[i], mouse.cursorPreviewCropY[i],
 		mouse.cursorPreviewCropW[i], mouse.cursorPreviewCropH[i],
-		previewSz, previewSz,
+		previewSz, previewSz, imageSz,
 		&mouse.cursorPreviewPixmapW[i],
 		&mouse.cursorPreviewPixmapH[i]);
 	    if (mouse.cursorPreviewAnim[i]->nimage > 1)
@@ -2065,7 +2089,9 @@ UpdateCursorPreview(void)
 	    mouse.cursorPreviewPixmaps[i] =
 		CreateCursorPreviewPixmap(i,
 					  mouse.cursorTheme,
-					  mouse.cursorSize,
+					  GetCursorPreviewImageSize(
+					      mouse.cursorPreviewArea[i],
+					      mouse.cursorSize),
 					  &mouse.cursorPreviewPixmapW[i],
 					  &mouse.cursorPreviewPixmapH[i]);
 	}

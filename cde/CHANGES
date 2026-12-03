@@ -168,6 +168,11 @@
   Manager starts `ck-sound` with `-xrm "*primaryColorSetId: N"`, where N is
   the palette's dialog (secondary) colour set; started on its own,
   `ck-sound` keeps the application colours (`programs/dtstyle/Audio.c`).
+- dtstyle Mouse: the cursor previews show the cursors at the size they
+  appear on screen at the current UI scale. A 24 px cursor is previewed at
+  48 px at 200% instead of the unscaled 24 px image, and a theme without an
+  image that large is enlarged to the requested size
+  (`programs/dtstyle/Mouse.c`).
 - DtWidget Control: the alternate image (the lit Front Panel busy light
   `FpliteY`, and the changed state of monitor and mail controls such as the
   Notifications bell `FpnotifA`) and the push and drop animation frames are
