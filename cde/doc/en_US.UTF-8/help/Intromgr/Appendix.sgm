@@ -18,7 +18,7 @@ online help for another application.
 <Step>
 <ItemizedList Mark="&bull;">
 <ListItem Id="HIMGR.MIT.item.1">
-<Para>Click mouse button 1 on the Help Viewer's Backtrack button.
+<Para>Click the Help Viewer's Backtrack button.
 </Para>
 </ListItem>
 <ListItem Id="HIMGR.MIT.item.2">
@@ -26,7 +26,7 @@ online help for another application.
 </Para>
 <OrderedList>
 <ListItem Id="HIMGR.MIT.item.3">
-<Para>Click mouse button 1 on Navigate in the menu bar.
+<Para>Click Navigate in the menu bar.
 </Para>
 </ListItem>
 <ListItem Id="HIMGR.MIT.item.4">
@@ -53,7 +53,7 @@ online help for another application.
 window's Close button.</Para>
 </ListItem>
 <ListItem Id="HIMGR.MIT.item.7">
-<Para>Press and release (click) mouse button 1.
+<Para>Click it.
 </Para>
 </ListItem>
 </OrderedList>

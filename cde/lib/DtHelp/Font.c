@@ -253,12 +253,48 @@ static  const char    *FontResources[] =
     "*.10.*.*.*.*.IBM-1046: -dt-interface user-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
     "*.12.*.*.*.*.IBM-1046: -dt-interface user-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
     "*.14.*.*.*.*.IBM-1046: -dt-interface user-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
-/* for UTF-8 */
-    "*.6.*.*.*.*.UTF-8:  -dt-interface user-medium-r-normal-xs*-*-*-*-*-*-*-*-*:",
-    "*.8.*.*.*.*.UTF-8:  -dt-interface user-medium-r-normal-s*-*-*-*-*-*-*-*-*:",
-    "*.10.*.*.*.*.UTF-8: -dt-interface user-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
-    "*.12.*.*.*.*.UTF-8: -dt-interface user-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
-    "*.14.*.*.*.*.UTF-8: -dt-interface user-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
+/*
+ * for UTF-8: the desktop's proportional interface (sans) font for topic
+ * text, keeping the monospaced user font only for literal/computer text
+ * (spacing "m").  Italic asks for an exact scalable sans XLFD first so
+ * servers that synthesize faces render real italics, then a wildcard sans
+ * italic, then the upright system font.
+ */
+    "*p.6.roman.medium.*.*.UTF-8:  -dt-interface system-medium-r-normal-xs*-*-*-*-*-*-*-*-*:",
+    "*p.6.roman.bold.*.*.UTF-8:    -dt-interface system-bold-r-normal-xs*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-xs*-*-*-*-*-*-*-*-*:",
+    "*p.6.italic.medium.*.*.UTF-8:  -dt-application-medium-i-normal-sans-10-100-96-96-p-0-*-*,-dt-application-medium-i-normal-sans-*-100-*-*-p-*-*-*,-dt-interface system-medium-r-normal-xs*-*-*-*-*-*-*-*-*:",
+    "*p.6.italic.bold.*.*.UTF-8:    -dt-application-bold-i-normal-sans-10-100-96-96-p-0-*-*,-dt-application-bold-i-normal-sans-*-100-*-*-p-*-*-*,-dt-interface system-bold-r-normal-xs*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-xs*-*-*-*-*-*-*-*-*:",
+    "*m.6.*.medium.*.*.UTF-8:       -dt-interface user-medium-r-normal-xs*-*-*-*-*-*-*-*-*:",
+    "*m.6.*.bold.*.*.UTF-8:         -dt-interface user-bold-r-normal-xs*-*-*-*-*-*-*-*-*,-dt-interface user-medium-r-normal-xs*-*-*-*-*-*-*-*-*:",
+    "*.6.*.*.*.*.UTF-8:             -dt-interface system-medium-r-normal-xs*-*-*-*-*-*-*-*-*:",
+    "*p.8.roman.medium.*.*.UTF-8:  -dt-interface system-medium-r-normal-s*-*-*-*-*-*-*-*-*:",
+    "*p.8.roman.bold.*.*.UTF-8:    -dt-interface system-bold-r-normal-s*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-s*-*-*-*-*-*-*-*-*:",
+    "*p.8.italic.medium.*.*.UTF-8:  -dt-application-medium-i-normal-sans-12-120-96-96-p-0-*-*,-dt-application-medium-i-normal-sans-*-120-*-*-p-*-*-*,-dt-interface system-medium-r-normal-s*-*-*-*-*-*-*-*-*:",
+    "*p.8.italic.bold.*.*.UTF-8:    -dt-application-bold-i-normal-sans-12-120-96-96-p-0-*-*,-dt-application-bold-i-normal-sans-*-120-*-*-p-*-*-*,-dt-interface system-bold-r-normal-s*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-s*-*-*-*-*-*-*-*-*:",
+    "*m.8.*.medium.*.*.UTF-8:       -dt-interface user-medium-r-normal-s*-*-*-*-*-*-*-*-*:",
+    "*m.8.*.bold.*.*.UTF-8:         -dt-interface user-bold-r-normal-s*-*-*-*-*-*-*-*-*,-dt-interface user-medium-r-normal-s*-*-*-*-*-*-*-*-*:",
+    "*.8.*.*.*.*.UTF-8:             -dt-interface system-medium-r-normal-s*-*-*-*-*-*-*-*-*:",
+    "*p.10.roman.medium.*.*.UTF-8: -dt-interface system-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
+    "*p.10.roman.bold.*.*.UTF-8:   -dt-interface system-bold-r-normal-m*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
+    "*p.10.italic.medium.*.*.UTF-8: -dt-application-medium-i-normal-sans-14-140-96-96-p-0-*-*,-dt-application-medium-i-normal-sans-*-140-*-*-p-*-*-*,-dt-interface system-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
+    "*p.10.italic.bold.*.*.UTF-8:   -dt-application-bold-i-normal-sans-14-140-96-96-p-0-*-*,-dt-application-bold-i-normal-sans-*-140-*-*-p-*-*-*,-dt-interface system-bold-r-normal-m*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
+    "*m.10.*.medium.*.*.UTF-8:      -dt-interface user-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
+    "*m.10.*.bold.*.*.UTF-8:        -dt-interface user-bold-r-normal-m*-*-*-*-*-*-*-*-*,-dt-interface user-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
+    "*.10.*.*.*.*.UTF-8:            -dt-interface system-medium-r-normal-m*-*-*-*-*-*-*-*-*:",
+    "*p.12.roman.medium.*.*.UTF-8: -dt-interface system-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
+    "*p.12.roman.bold.*.*.UTF-8:   -dt-interface system-bold-r-normal-l*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
+    "*p.12.italic.medium.*.*.UTF-8: -dt-application-medium-i-normal-sans-16-160-96-96-p-0-*-*,-dt-application-medium-i-normal-sans-*-160-*-*-p-*-*-*,-dt-interface system-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
+    "*p.12.italic.bold.*.*.UTF-8:   -dt-application-bold-i-normal-sans-16-160-96-96-p-0-*-*,-dt-application-bold-i-normal-sans-*-160-*-*-p-*-*-*,-dt-interface system-bold-r-normal-l*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
+    "*m.12.*.medium.*.*.UTF-8:      -dt-interface user-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
+    "*m.12.*.bold.*.*.UTF-8:        -dt-interface user-bold-r-normal-l*-*-*-*-*-*-*-*-*,-dt-interface user-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
+    "*.12.*.*.*.*.UTF-8:            -dt-interface system-medium-r-normal-l*-*-*-*-*-*-*-*-*:",
+    "*p.14.roman.medium.*.*.UTF-8: -dt-interface system-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
+    "*p.14.roman.bold.*.*.UTF-8:   -dt-interface system-bold-r-normal-xl*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
+    "*p.14.italic.medium.*.*.UTF-8: -dt-application-medium-i-normal-sans-18-180-96-96-p-0-*-*,-dt-application-medium-i-normal-sans-*-180-*-*-p-*-*-*,-dt-interface system-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
+    "*p.14.italic.bold.*.*.UTF-8:   -dt-application-bold-i-normal-sans-18-180-96-96-p-0-*-*,-dt-application-bold-i-normal-sans-*-180-*-*-p-*-*-*,-dt-interface system-bold-r-normal-xl*-*-*-*-*-*-*-*-*,-dt-interface system-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
+    "*m.14.*.medium.*.*.UTF-8:      -dt-interface user-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
+    "*m.14.*.bold.*.*.UTF-8:        -dt-interface user-bold-r-normal-xl*-*-*-*-*-*-*-*-*,-dt-interface user-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
+    "*.14.*.*.*.*.UTF-8:            -dt-interface system-medium-r-normal-xl*-*-*-*-*-*-*-*-*:",
     nullptr,
   };
 

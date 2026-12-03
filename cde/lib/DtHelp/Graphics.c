@@ -2394,7 +2394,8 @@ _DtHelpProcessGraphic(
 
     unsigned int    pixWidth  = 0;
     unsigned int    pixHeight = 0; 
-    Dimension       pWidth, pHeight;
+    /* 0x0 asks the converter to size the image for media_resolution */
+    Dimension       pWidth = 0, pHeight = 0;
     Pixmap pix = 0, mask = 0;
     _DtGrStream stream;
     Screen *scrptr = ScreenOfDisplay (dpy, screen);

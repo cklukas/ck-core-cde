@@ -47,13 +47,16 @@
 /*
  * system includes
  */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include <math.h>
 #include <X11/Xlib.h>
 #include <Xm/Xm.h>
 #include <Xm/XmP.h>
 #include <Xm/AtomMgr.h>
+#include <Xm/Display.h>
 #include <Xm/DrawnB.h>
 #include <Xm/Form.h>
 #include <Xm/ScrollBar.h>
@@ -204,12 +207,188 @@ static String	    DrawnBTransTable = "\
 
 static	XtTranslations	DrawnBTrans = nullptr;
 
-static unsigned short
-DetectHelpMediaResolution(Display *display)
+/*********************************************************************
+ * Function: SeedTextSlotColor
+ *
+ *    Help topic and topic-list areas are reading surfaces, like XmText,
+ *    XmList and DtTerm, so they take the session's text color set
+ *    instead of the primary or secondary window color set.  XmColorObj
+ *    publishes the text set only as "*XmText*background/foreground"
+ *    XmRPixel entries; mirror the matching entry onto this display
+ *    area's exact resource path (also as XmRPixel, i.e. a toolkit session
+ *    default that live palette changes keep in sync) unless the user or
+ *    the application already specified this resource as a string.  The
+ *    exact path outranks the palette's generic "*XmDialogShell*background"
+ *    style entries, which would otherwise win for a help dialog.
+ *
+ *    names/classes hold the display area's full widget path, terminated
+ *    by NULLQUARK at index depth, with room for one more quark plus
+ *    terminator.  Returns True when the text-slot color was seeded.
+ *********************************************************************/
+static Boolean
+SeedTextSlotColor(
+    XrmDatabase	*db,
+    XrmNameList	 names,
+    XrmClassList classes,
+    int		 depth,
+    const char	*res_name,
+    const char	*res_class)
 {
-    if (display == nullptr)
+    enum { MAX_BINDINGS = 72 };
+    XrmBinding        bindings[MAX_BINDINGS];
+    XrmRepresentation type;
+    XrmValue          value;
+    char             *strType = nullptr;
+    char              probeName[64];
+    char              probeClass[64];
+    Boolean           explicitString;
+    int               i;
+
+    if (db == nullptr || *db == nullptr || names == nullptr ||
+		classes == nullptr || res_name == nullptr ||
+		res_class == nullptr || depth < 1 ||
+		depth + 1 >= MAX_BINDINGS)
+	return False;
+
+    /*
+     * An explicit string resource for this widget wins.
+     */
+    names[depth]       = XrmStringToQuark(res_name);
+    classes[depth]     = XrmStringToQuark(res_class);
+    names[depth + 1]   = NULLQUARK;
+    classes[depth + 1] = NULLQUARK;
+    value.addr = nullptr;
+    explicitString = (XrmQGetResource(*db, names, classes, &type, &value) &&
+			type != XrmStringToQuark(XmRPixel)) ? True : False;
+    if (explicitString)
+      {
+	names[depth] = classes[depth] = NULLQUARK;
+	return False;
+      }
+
+    /*
+     * Find the session text color set published by XmColorObj.
+     */
+    snprintf(probeName, sizeof(probeName), "dtHelpTextSlot.XmText.%s",
+		res_name);
+    snprintf(probeClass, sizeof(probeClass), "DtHelpTextSlot.XmText.%s",
+		res_class);
+    value.addr = nullptr;
+    if (!XrmGetResource(*db, probeName, probeClass, &strType, &value) ||
+		strType == nullptr || strcmp(strType, XmRPixel) != 0 ||
+		value.addr == nullptr || value.size != sizeof(Pixel))
+      {
+	names[depth] = classes[depth] = NULLQUARK;
+	return False;
+      }
+
+    for (i = 0; i <= depth; i++)
+	bindings[i] = XrmBindTightly;
+    XrmQPutResource(db, bindings, names, XrmStringToQuark(XmRPixel), &value);
+    names[depth] = classes[depth] = NULLQUARK;
+    return True;
+}
+
+/*********************************************************************
+ * Function: SeedDisplayAreaColors
+ *
+ *    Build the display area's resource path below 'form' and seed the
+ *    text color set for it before the XmDrawnButton is created.
+ *********************************************************************/
+static void
+SeedDisplayAreaColors(
+    Widget	 form,
+    const char	*area_name)
+{
+    enum { MAX_DEPTH = 64 };
+    Widget       chain[MAX_DEPTH];
+    XrmName      names[MAX_DEPTH + 3];
+    XrmClass     classes[MAX_DEPTH + 3];
+    XrmDatabase  db;
+    Widget       w;
+    int          count = 0;
+    int          i;
+
+    if (form == nullptr || area_name == nullptr)
+	return;
+
+    db = XrmGetDatabase(XtDisplay(form));
+    if (db == nullptr)
+	return;
+
+    for (w = form; w != nullptr && count < MAX_DEPTH; w = XtParent(w))
+	chain[count++] = w;
+    if (w != nullptr)
+	return;
+
+    for (i = 0; i < count; i++)
+      {
+	Widget item = chain[count - i - 1];
+	names[i] = XrmStringToQuark(XtName(item));
+	if (XtParent(item) == nullptr)
+	  {
+	    String appName = nullptr;
+	    String appClass = nullptr;
+	    XtGetApplicationNameAndClass(XtDisplay(item), &appName, &appClass);
+	    classes[i] = XrmStringToQuark(appClass != nullptr ? appClass : "");
+	  }
+	else
+	    classes[i] = XrmStringToQuark(XtClass(item)->core_class.class_name);
+      }
+    names[count]   = XrmStringToQuark(area_name);
+    classes[count] = XrmStringToQuark("XmDrawnButton");
+    count++;
+    names[count] = classes[count] = NULLQUARK;
+
+    (void) SeedTextSlotColor(&db, names, classes, count,
+				XmNbackground, XmCBackground);
+    (void) SeedTextSlotColor(&db, names, classes, count,
+				XmNforeground, XmCForeground);
+}
+
+/*********************************************************************
+ * Function: HelpMediaResolutionForScale
+ *
+ *    Help graphics are authored for 100 dpi media.  On HiDPI displays
+ *    render them at an integer multiple (from 1.5x the display scale
+ *    rounds to the nearest whole factor, so 192 dpi shows them at 2x):
+ *    whole-pixel replication keeps the classic pixel art crisp, where a
+ *    fractional ratio would smear it.  Below 1.5x they stay 1:1.
+ *********************************************************************/
+static unsigned short
+HelpMediaResolutionForScale(double scale)
+{
+    int factor;
+
+    if (!(scale >= 1.5) || !isfinite(scale))
+	return 100;
+
+    factor = (int) (scale + 0.5);
+    if (factor < 2)
+	factor = 2;
+    if (factor > 8)
+	factor = 8;
+    return (unsigned short) (100 * factor);
+}
+
+static unsigned short
+DetectHelpMediaResolution(Widget widget)
+{
+    double scale = 1.0;
+    Display *display;
+
+    if (widget == nullptr)
         return 100;
 
+    /*
+     * Prefer the toolkit's DPI scale: it is what sizes fonts, icons and
+     * widget metrics, including on Wayland where the X screen's
+     * millimetre size does not describe the output.
+     */
+    if (XmGetWidgetScale(widget, &scale) && scale > 1.0)
+	return HelpMediaResolutionForScale(scale);
+
+    display = XtDisplay(widget);
     int screen = DefaultScreen(display);
     int widthPx = DisplayWidth(display, screen);
     int heightPx = DisplayHeight(display, screen);
@@ -234,16 +413,7 @@ DetectHelpMediaResolution(Display *display)
     if (dpi <= 0.0)
         return 100;
 
-    double scale = dpi / 100.0;
-    if (scale <= 1.2)
-        return 100;
-
-    unsigned int result = (unsigned int)(dpi + 0.5);
-    if (result < 100)
-        result = 100;
-    if (result > USHRT_MAX)
-        result = USHRT_MAX;
-    return (unsigned short) result;
+    return HelpMediaResolutionForScale(dpi / 96.0);
 }
 
 /*********************************************************************
@@ -504,7 +674,7 @@ HelpCreateDA(
 
     Widget form;
     Display *dpy = XtDisplay(parent);
-    unsigned short displayResolution = DetectHelpMediaResolution(dpy);
+    unsigned short displayResolution = DetectHelpMediaResolution(parent);
     Screen      *retScr = XtScreen(parent);
     int          screen = XScreenNumberOfScreen(retScr);
 
@@ -845,6 +1015,7 @@ HelpCreateDA(
     XtSetArg(args[n], XmNshadowType        , XmSHADOW_IN);		++n;
     XtSetArg(args[n], XmNmultiClick	   , XmMULTICLICK_DISCARD);	++n;
     XtSetArg(args[n], XmNuserData  	   , pDAS);			++n;
+    SeedDisplayAreaColors(form, name);
     pDAS->dispWid = XmCreateDrawnButton(form, name, args, n);
     XtManageChild(pDAS->dispWid);
   
@@ -1132,7 +1303,7 @@ _DtHelpCreateDisplayArea(
     XtPointer	 client_data,
     XmFontList	 default_list )
 {
-    unsigned short media_resolution = DetectHelpMediaResolution(XtDisplay(parent));
+    unsigned short media_resolution = DetectHelpMediaResolution(parent);
     return HelpCreateDA(parent, name,
 			vert_flag, horz_flag,
 			traversal_flag,
@@ -1171,7 +1342,7 @@ _DtHelpCreateOutputArea(
 
     unsigned short actual_resolution = media_resolution;
     if (actual_resolution == 0)
-        actual_resolution = DetectHelpMediaResolution(XtDisplay(parent));
+        actual_resolution = DetectHelpMediaResolution(parent);
 
     pDAS = HelpCreateDA(parent, name,
 			vert_flag, horz_flag,

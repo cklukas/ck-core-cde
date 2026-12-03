@@ -99,7 +99,7 @@ of the window stack.</Para>
 <Para>With your mouse:</Para>
 <ItemizedList Mark="&bull;">
 <ListItem Id="HIMGR.BSK.item.12">
-<Para>Point to the window's frame and click mouse button 1.</Para>
+<Para>Click anywhere in the window or on its frame.</Para>
 <Para><Graphic Entityref="clckSM" Id="HIMGR.BSK.grph.1"></Graphic></Para>
 </ListItem>
 </ItemizedList>
@@ -130,8 +130,8 @@ Repeat until the window you want is selected.</Para>
 <Para>Place the pointer over the window's title bar (the top of the window).</Para>
 </ListItem>
 <ListItem Id="HIMGR.BSK.item.15">
-<Para>Hold down mouse button 1 and drag the window to its new location by moving
-the mouse, then release the mouse button.</Para>
+<Para>Press and hold the left mouse button, drag the window to its new location,
+then release the button.</Para>
 <Para><Graphic Entityref="drgSM" Id="HIMGR.BSK.grph.2"></Graphic></Para>
 </ListItem>
 </OrderedList>
@@ -180,7 +180,7 @@ Choose them to display related information.</Para>
 </Para>
 <ItemizedList Mark="&bull;">
 <ListItem Id="HIMGR.BSK.item.19">
-<Para>Move the pointer over the underlined phrase, then click mouse button 1.
+<Para>Point to the underlined phrase and click it.
 </Para>
 </ListItem>
 </ItemizedList>
@@ -220,7 +220,7 @@ hyperlink.</Para>
 <Step>
 <ItemizedList Mark="&bull;">
 <ListItem Id="HIMGR.BSK.item.23">
-<Para>Click mouse button 1 on the Help Viewer's Backtrack button.</Para>
+<Para>Click the Help Viewer's Backtrack button.</Para>
 </ListItem>
 <ListItem Id="HIMGR.BSK.item.24">
 <Para><Emphasis>Or,</Emphasis> press Control+B.
@@ -288,9 +288,14 @@ hyperlink.</Para>
 <Step>
 <ItemizedList Mark="&bull;">
 <ListItem Id="HIMGR.BSK.item.32">
-<Para><InlineGraphic Remap="graphic" Role="right" Entityref="MouseClck"></InlineGraphic>Press and release mouse button 1 without moving the
-mouse.&newline;
-&newline;By default, mouse button 1 is the left button.
+<Para><InlineGraphic Remap="graphic" Role="right" Entityref="MouseClck"></InlineGraphic>Press and release the left mouse button without moving the
+mouse. On a touchpad, press the pad (or tap it, if Tap to Click is on
+in Style Manager).&newline;
+&newline;If you swapped the buttons for left-handed use in Style Manager's
+Mouse settings, use the right button instead. In this help, <Emphasis>click</Emphasis>
+always means the primary (normally left) button,
+<Emphasis>right-click</Emphasis> the secondary button, and
+<Emphasis>middle-click</Emphasis> pressing the scroll wheel.
 </Para>
 </ListItem>
 </ItemizedList>
@@ -320,7 +325,7 @@ mouse.&newline;
 <Step>
 <ItemizedList Mark="&bull;">
 <ListItem Id="HIMGR.BSK.item.37">
-<Para>Press and release mouse button 1 twice in rapid succession.
+<Para>Click twice in rapid succession.
 </Para>
 </ListItem>
 </ItemizedList>
@@ -350,7 +355,7 @@ motion.</Para>
 <ItemizedList Mark="&bull;">
 <ListItem Id="HIMGR.BSK.item.41">
 <Para><InlineGraphic Remap="graphic" Role="right" Entityref="MouseDrg"></InlineGraphic>Point to the window's title bar or anywhere on the icon, press
-<Emphasis>and hold</Emphasis> mouse button 1, drag the mouse, then release the
+<Emphasis>and hold</Emphasis> the left mouse button, drag the mouse, then release the
 button.&newline;
 </Para>
 </ListItem>
@@ -381,7 +386,35 @@ Panel
 </Para>
 </ListItem>
 </ItemizedList>
-<Para>Many applications also let you drag with mouse button 2.</Para>
+<Para>Many applications also let you drag with the middle button.</Para>
+</Step>
+</Procedure>
+<Procedure>
+<Title>To Right-click, Middle-click, and Scroll</Title>
+<Step>
+<ItemizedList Mark="&bull;">
+<ListItem Id="HIMGR.BSK.item.250">
+<Para><Emphasis>Right-click</Emphasis> (press and release the right button, or
+click with two fingers on a touchpad, if enabled in Style Manager) to display a pop-up menu for the
+window, icon, or Front Panel control under the pointer. Right-click the
+workspace backdrop to display the Workspace menu. From the keyboard,
+press Shift+F10 instead.
+</Para>
+</ListItem>
+<ListItem Id="HIMGR.BSK.item.251">
+<Para><Emphasis>Middle-click</Emphasis> (press the scroll wheel) to paste the most
+recently selected text at the pointer, or to open a folder in a new
+File Manager tab.
+</Para>
+</ListItem>
+<ListItem Id="HIMGR.BSK.item.252">
+<Para>Turn the scroll wheel, or slide two fingers on a touchpad, to scroll
+lists, text, and help topics. In many windows, hold Shift to scroll
+sideways. Style
+Manager's Mouse settings choose the scroll direction and speed.
+</Para>
+</ListItem>
+</ItemizedList>
 </Step>
 </Procedure>
 <Procedure>
@@ -1084,7 +1117,8 @@ mouse button, leaving the text highlighted.
 </Para>
 </ListItem>
 <ListItem Id="HIMGR.BSK.item.128">
-<Para>Click mouse button 2 to paste the text.
+<Para>Middle-click (press the scroll wheel) to paste the text. You can also
+use Copy and Paste in the application's Edit menu.
 </Para>
 </ListItem>
 </OrderedList>
@@ -2075,15 +2109,16 @@ windows and window icons.&newline;&newline;This menu is displayed when you: clic
 the upper left corner of a window, click on a window icon, press Alt+Spacebar
 with the keyboard focus on a window or window icon.</Para>
 <Para><InlineGraphic Remap="graphic" Role="left" Entityref="WorkspaceMenu"></InlineGraphic>&newline;&newline;The Workspace menu lists items for managing the
-workspace.&newline;&newline;To display the Workspace menu, click mouse button 3 on the
-workspace backdrop. Note that you cannot access this menu through your keyboard.</Para>
+workspace.&newline;&newline;To display the Workspace menu, right-click the workspace
+backdrop. Use the Up and Down arrow keys and Return to choose an item, or
+Esc to close the menu.</Para>
 <Para><InlineGraphic Remap="graphic" Role="left" Entityref="AppFileMenu"></InlineGraphic>Menus that you "pull down" from an application's menu bar by
 clicking the menu's name or typing Alt and its <Symbol Role="Variable">mnemonic</Symbol>. A mnemonic
 is an underlined character in a menu or item name.&newline;&newline;An application's File menu is shown here.&newline;
 &newline; The sequence of keys listed to the right of some items is called
 an <GlossTerm>accelerator</GlossTerm>. Mnemonics and accelerators provide quick
 keyboard access to menu items.</Para>
-<Para><InlineGraphic Remap="graphic" Role="left" Entityref="WorkspaceObjMenu"></InlineGraphic>&newline;&newline; Menus that "pop up" when you click mouse button 3 (or press
+<Para><InlineGraphic Remap="graphic" Role="left" Entityref="WorkspaceObjMenu"></InlineGraphic>&newline;&newline; Menus that "pop up" when you right-click (or press
 Shift+F10) in an application window or on a workspace object.</Para>
 <Sect2 Id="WindowMenuTA">
 <Title>To Choose a Window Menu Item</Title>
@@ -2112,7 +2147,7 @@ Shift+F10) in an application window or on a workspace object.</Para>
 </Para>
 </ListItem>
 </OrderedList>
-<Para><Emphasis>Or</Emphasis>, press mouse button 1 over the Window menu button or icon, drag
+<Para><Emphasis>Or</Emphasis>, press the left mouse button over the Window menu button or icon, drag
 to the item, then release the mouse button.</Para>
 <Para>To close the menu without choosing an item, click anywhere off the
 menu.</Para>
@@ -2195,30 +2230,40 @@ workspace
 <Para>Move the pointer over the workspace backdrop.</Para>
 </ListItem>
 <ListItem Id="HIMGR.BSK.item.222">
-<Para>Press mouse button 3, drag to the item, then release the
-mouse button.
+<Para>Right-click, then click the item. <Emphasis>Or</Emphasis>, press the right
+button, drag to the item, then release the button.
 </Para>
 </ListItem>
 </OrderedList>
-<Para>To close the menu without choosing an item, move the pointer away from the
-menu and click.</Para>
-<Para>You cannot choose a Workspace menu item through your keyboard.</Para>
+<Para>To close the menu without choosing an item, click anywhere off the
+menu or press Esc. While the menu is open, the Up and Down arrow keys and
+Return choose an item.</Para>
 <Procedure>
 <Title>The Workspace Menu</Title>
 <Step>
 <Para><Anchor Id="WorkspaceMenu">
 Use Workspace menu items to manage the workspace.</Para>
-<Para><InlineGraphic Remap="graphic" Role="left" Entityref="WorkspaceMenu"></InlineGraphic><GlossTerm Role="nogloss">Shuffle Up</GlossTerm> Brings the bottom window (in a stack of
+<Para><InlineGraphic Remap="graphic" Role="left" Entityref="WorkspaceMenu"></InlineGraphic><GlossTerm Role="nogloss">Open Terminal</GlossTerm> Starts a Terminal window
+&newline;<GlossTerm Role="nogloss">Open File Manager</GlossTerm> Opens a File Manager view of your
+home folder
+&newline;<GlossTerm Role="nogloss">Application Manager</GlossTerm> Opens Application Manager
+&newline;<GlossTerm Role="nogloss">Change Backdrop</GlossTerm> Chooses the backdrop of the current
+workspace in Style Manager
+&newline;<GlossTerm Role="nogloss">Display Settings</GlossTerm> Arranges your monitors and sets
+their resolution and scale
+&newline;<GlossTerm Role="nogloss">Style Manager</GlossTerm> Customizes colors, fonts, the mouse,
+the keyboard, and window behavior
+&newline;<GlossTerm Role="nogloss">Clean Up Icons</GlossTerm> Lines up the icons on the workspace
+&newline;<GlossTerm Role="nogloss">Shuffle Up</GlossTerm> Brings the bottom window (in a stack of
 windows) forward
 &newline;<GlossTerm Role="nogloss">Shuffle Down</GlossTerm> Puts the top window (in a stack of
 windows) in the background
-&newline;<GlossTerm Role="nogloss">Refresh</GlossTerm> Repaints the display
 &newline;<GlossTerm Role="nogloss">Minimize/Restore Front Panel</GlossTerm> Turns the Front Panel into an
 icon or restores the Front Panel from its icon
-&newline;<GlossTerm Role="nogloss">Restart Workspace Manager</GlossTerm> Stops then restarts the
-<GlossTerm>Workspace Manager</GlossTerm> (typically used after you have customized
-configuration files)
-&newline;<GlossTerm Role="nogloss">Log out</GlossTerm> Begins the logout process (equivalent to the
+&newline;<GlossTerm Role="nogloss">Refresh</GlossTerm> Repaints the display
+&newline;<GlossTerm Role="nogloss">Lock Screen</GlossTerm> Locks the display until you type your
+password (equivalent to the Front Panel Lock control)
+&newline;<GlossTerm Role="nogloss">Log Out</GlossTerm> Begins the logout process (equivalent to the
 Front Panel Exit control)</Para>
 </Step>
 </Procedure>
@@ -2260,11 +2305,11 @@ Front Panel Exit control)</Para>
 </Para>
 </ListItem>
 <ListItem Id="HIMGR.BSK.item.226">
-<Para>Pop-up menu: Click mouse button 3 inside the application
+<Para>Pop-up menu: Right-click inside the application
 </Para>
 </ListItem>
 <ListItem Id="HIMGR.BSK.item.227">
-<Para>Object's pop-up menu: Click the object with mouse button 3
+<Para>Object's pop-up menu: Right-click the object
 </Para>
 </ListItem>
 </ItemizedList>
@@ -2410,11 +2455,11 @@ of your system when you are away from it and have not logged out.
 </Para>
 </ListItem>
 <ListItem Id="HIMGR.BSK.item.243">
-<Para>Press mouse button 3 to display the Workspace menu.
+<Para>Right-click to display the Workspace menu.
 </Para>
 </ListItem>
 <ListItem Id="HIMGR.BSK.item.244">
-<Para>Drag to choose Log out, then release the mouse button.
+<Para>Click Log Out.
 </Para>
 </ListItem>
 </OrderedList>

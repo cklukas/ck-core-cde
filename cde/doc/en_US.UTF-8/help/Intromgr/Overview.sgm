@@ -27,7 +27,10 @@
 <Primary>desktop</Primary>
 </IndexTerm>
 <Para>&newline;To help you organize and manage your work, the desktop provides windows,
-workspaces, controls, menus, and the Front Panel.</Para>
+workspaces, controls, menus, and the Front Panel. The desktop runs as a
+Wayland session: the Workspace Manager draws the window frames, the
+workspace backdrops, and the Front Panel, and it scales them, together with
+text and icons, to the resolution of your display.</Para>
 <ItemizedList Mark="&bull;" Role="tight">
 <ListItem Id="HIMGR.QST.item.1">
 <Para><GlossTerm Role="nogloss">Windows</GlossTerm> contain software applications and are
@@ -52,9 +55,16 @@ windows and operate applications.
 </ListItem>
 <ListItem Id="HIMGR.QST.item.5">
 <Para>The <GlossTerm Role="nogloss">Front Panel</GlossTerm> is a collection of frequently used
-controls, available in every workspace.
+controls, available in every workspace. Click the small arrow above a
+control to open its subpanel; right-click a control for more choices.
 <!-- See <link hyperlink="FPanel _hometopic" JumpNewView>the Front Panel help 
 volume<\link>. --></Para>
+</ListItem>
+<ListItem Id="HIMGR.QST.item.21">
+<Para><GlossTerm Role="nogloss">Mailer</GlossTerm> reads and sends your electronic mail.
+Choose Accounts &#38; Servers from its Mailbox menu to add a Gmail, iCloud,
+Fastmail, Microsoft 365, or other IMAP/SMTP account. Passwords and sign-in
+tokens are kept in the desktop keyring, not in files.</Para>
 </ListItem>
 </ItemizedList>
 <Para>Here are some of the windows, icons and objects you'll encounter as
@@ -63,8 +73,8 @@ you use the desktop:</Para>
 workspace. Shown here are the window icons for File Manager, Style Manager,
 and Text Editor.&newline;&newline;To minimize a window, click the minimize button near the upper right
 corner of the window frame.&newline;&empty;<InlineGraphic Entityref="VI-ZoomedViewOfMinimizeButton" Id="HIMGR.QST.grph.1"></InlineGraphic>&sigspace; Minimize button
-&newline;To restore the window, <GlossTerm>double-click</GlossTerm> mouse button 1 on
-the icon.&newline;&newline;&empty;
+&newline;To restore the window, <GlossTerm>double-click</GlossTerm> the
+icon.&newline;&newline;&empty;
 <GlossTerm Role="nogloss">Style Manager</GlossTerm>
 </Para>
 <Para><InlineGraphic Remap="graphic" Role="left" Entityref="q-mini-stylemanager"></InlineGraphic>&newline;&empty;</Para>
@@ -114,7 +124,10 @@ click its Front Panel control.&newline;&empty;&newline;&newline;<GlossTerm Role=
 <Para><InlineGraphic Remap="graphic" Role="left" Entityref="q-mini-frontpanel"></InlineGraphic>&newline;&empty;</Para>
 <Para>The Front Panel provides controls, applications, and indicators you use in
 your everyday work. The Front Panel also provides the <Emphasis>workspace
-switch</Emphasis> for selecting a workspace.&newline;&empty;&newline;</Para>
+switch</Emphasis> for selecting a workspace: click a workspace button, or press
+Control+Alt+1 through Control+Alt+8 (Control+Alt+Left and Control+Alt+Right
+step to the neighboring workspace).&newline;&newline;To open the
+Workspace menu, right-click the workspace backdrop.&newline;&empty;&newline;</Para>
 <Procedure>
 <Title>More about the desktop ...</Title>
 <Step>

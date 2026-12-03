@@ -134,6 +134,9 @@ be done without a mouse. See
 <Title>Customizing Your Mail</Title>
 <Step>
 <ItemizedList Mark="&bull;" Role="tight">
+<ListItem Id="HMLR.TSKS.acct.1">
+<Para><XRef Linkend="MailAccountsTA"></Para>
+</ListItem>
 <ListItem Id="HMLR.TSKS.item.26">
 <Para><XRef Linkend="SettingPropertiesTA"></Para>
 </ListItem>
@@ -1401,6 +1404,70 @@ a single occurrence, or Change All to correct all occurrences.
 </ItemizedList>
 </Step>
 </Procedure>
+</Sect1>
+<Sect1 Id="MailAccountsTA">
+<Title>To Add a Mail Account (Gmail, iCloud, Fastmail, Microsoft 365, IMAP)</Title>
+<IndexTerm>
+<Primary>accounts, mail</Primary>
+</IndexTerm>
+<IndexTerm>
+<Primary>IMAP account</Primary>
+</IndexTerm>
+<IndexTerm>
+<Primary>Gmail</Primary>
+</IndexTerm>
+<IndexTerm>
+<Primary>Microsoft 365</Primary>
+</IndexTerm>
+<IndexTerm>
+<Primary>OAuth2 sign-in</Primary>
+</IndexTerm>
+<Para>Mailer reads mail from IMAP and JMAP servers and sends it over SMTP.
+Each account keeps its own folders, which appear in the Accounts &#38;
+Folders sidebar on the left of the Mailer window. Without an account,
+Mailer opens your local Inbox.</Para>
+<OrderedList>
+<ListItem Id="HMLR.TSKS.acct.2">
+<Para>Choose Accounts &#38; Servers from the Mailbox menu. When no account
+is set up yet, you can also click Add Account in the welcome banner.</Para>
+</ListItem>
+<ListItem Id="HMLR.TSKS.acct.3">
+<Para>Click the preset for your provider: Gmail, iCloud, Fastmail, JMAP
+(Fastmail over JMAP), M365 (Microsoft 365 and Outlook.com), Custom (any
+other IMAP/SMTP server), or Local (the system mail spool). The preset fills
+in the IMAP and SMTP server names and ports.</Para>
+</ListItem>
+<ListItem Id="HMLR.TSKS.acct.4">
+<Para>Type your email address and, if it differs, your user name.</Para>
+</ListItem>
+<ListItem Id="HMLR.TSKS.acct.5">
+<Para>Choose how to sign in:</Para>
+<ItemizedList Mark="&bull;" Role="tight">
+<ListItem Id="HMLR.TSKS.acct.6">
+<Para>Password / App Password: type the password. Gmail and iCloud
+require an app-specific password that you create in your provider's
+account settings.</Para>
+</ListItem>
+<ListItem Id="HMLR.TSKS.acct.7">
+<Para>OAuth2 (XOAUTH2): click Sign In (OAuth2). Your web browser opens the
+provider's sign-in page; after you sign in there, Mailer receives the
+sign-in token automatically.</Para>
+</ListItem>
+</ItemizedList>
+</ListItem>
+<ListItem Id="HMLR.TSKS.acct.8">
+<Para>Click Test Connection to check the settings, then click Save Account.</Para>
+</ListItem>
+<ListItem Id="HMLR.TSKS.acct.9">
+<Para>Click Sync Now, or Sync in the Mailer window, to fetch your mail.
+Mailer also checks enabled accounts for new mail at regular intervals.</Para>
+</ListItem>
+</OrderedList>
+<Para>Mailer stores the account settings in your home folder. Passwords and
+sign-in tokens are kept in the desktop keyring, never in a file. To delete
+an account, select it in Accounts &#38; Servers and click Remove.</Para>
+<Para>When you compose a message, choose the sending account in the From
+field.</Para>
 </Sect1>
 <Sect1 Id="SettingPropertiesTA">
 <Title>To Set Mailer Properties</Title>

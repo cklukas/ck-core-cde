@@ -1,4 +1,17 @@
 2026-12-03
+- Help Viewer (libDtHelp, dthelpview) and desktop help: In UTF-8 locales help
+  topic text uses the desktop's proportional interface font with bold
+  headings; monospace is kept for literal and computer text. The topic area
+  and topic tree use the palette's text colours, like Text Editor, and follow
+  live palette changes; explicit DisplayArea/TocArea colour resources still
+  win. Help graphics scale by a whole factor on HiDPI displays (2x at 192
+  dpi). "Introducing the Desktop", "Basic Desktop Skills" and "The Desktop at
+  a Glance" use click, right-click, middle-click and scroll-wheel wording
+  instead of "mouse button 1/2/3" and describe the Wayland session, the
+  Workspace menu, workspace shortcuts and Mailer accounts; Mailer help has a
+  new "To Add a Mail Account" task. New page
+  `docs/improvements/help-viewer.md`. Tests:
+  `lib/DtHelp/tests/check-help-reading-surface.py`.
 - dtfile: A new Go menu has Back (Alt+Left), Forward (Alt+Right), Up (Alt+Up
   or BackSpace), Home (Alt+Home) and Location... (Ctrl+L), and Back, Forward
   and Up buttons sit next to the iconic path; Go Home, Go Up and Go To moved

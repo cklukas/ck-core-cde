@@ -42,13 +42,14 @@
 <ListItem Id="HIMGR.HTOP.item.4">
 <Para>With your mouse:</Para>
 <Para><Link Type="Definition" Linkend="survival-skills-mouse"><InlineGraphic Remap="graphic" Entityref="ThreeButtonMouse" Id="HIMGR.HTOP.grph.2"></InlineGraphic></Link>
-Move your mouse to place the pointer over the underlined topic you want
-to view, then press and release mouse button 1.</Para>
+Point to the underlined topic you want to view and click it.
+Turn the scroll wheel to scroll through a long topic.</Para>
 </ListItem>
 <ListItem Id="HIMGR.HTOP.item.5">
 <Para>With your keyboard:</Para>
 <Para><Link Type="Definition" Linkend="survival-skills-keyboard"><InlineGraphic Remap="graphic" Entityref="KBIcon" Id="HIMGR.HTOP.grph.3"></InlineGraphic></Link> Press Tab and the arrow keys (up, down, left, and right) to move the
 highlight to the underlined topic you want to view, then press Return.
+Press Control+B to go back to the previous topic.
 </Para>
 </ListItem>
 </ItemizedList>
