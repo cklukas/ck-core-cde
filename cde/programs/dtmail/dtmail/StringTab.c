@@ -50,7 +50,7 @@ String ApplicationFallbacks[] = {
 "Dtmail*From*label:	From:",
 "Dtmail*Text*label:	Text:",
 "Dtmail*Start*default:	True",
-"Dtmail*Message_List*scrollBarDisplayPolicy:	STATIC",
+"Dtmail*Message_List*scrollBarDisplayPolicy:	AS_NEEDED",
 "Dtmail*Message_List*visibleItemCount:	15",
 "Dtmail*Message_List*width:	600",
 "Dtmail*Message_List*listSizePolicy:	VARIABLE",

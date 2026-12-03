@@ -9,6 +9,8 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <langinfo.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -457,6 +459,197 @@ dtmail_resolve_startup_inbox(const char *spool_path,
         return 0;
     }
     return -1;
+}
+
+/* --- Mailbox presentation text --- */
+
+int
+dtmail_locale_is_utf8(void)
+{
+    const char *cs = nl_langinfo(CODESET);
+    if (!cs)
+        return 0;
+    return strcasecmp(cs, "UTF-8") == 0 || strcasecmp(cs, "UTF8") == 0;
+}
+
+static const char *
+path_basename(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+static int
+is_spool_path(const char *path)
+{
+    static const char *spool_dirs[] = { "/var/mail/", "/var/spool/mail/", NULL };
+    const char *mail = getenv("MAIL");
+    if (mail && mail[0] && strcmp(mail, path) == 0)
+        return 1;
+    for (int i = 0; spool_dirs[i]; i++) {
+        size_t n = strlen(spool_dirs[i]);
+        if (strncmp(path, spool_dirs[i], n) == 0 && path[n] &&
+            strchr(path + n, '/') == NULL)
+            return 1;
+    }
+    return 0;
+}
+
+void
+dtmail_mailbox_display_name(const char *mbox_path, char *out, size_t out_len)
+{
+    if (!out || out_len == 0)
+        return;
+    out[0] = '\0';
+    if (!mbox_path || !mbox_path[0]) {
+        snprintf(out, out_len, "Untitled");
+        return;
+    }
+
+    if (is_spool_path(mbox_path)) {
+        snprintf(out, out_len, "Inbox");
+        return;
+    }
+
+    const char *home = getenv("HOME");
+    if (home && home[0]) {
+        char root[1024];
+        snprintf(root, sizeof(root), "%s/.dt/mail/", home);
+        size_t rn = strlen(root);
+        if (strncmp(mbox_path, root, rn) == 0 && mbox_path[rn]) {
+            const char *rel = mbox_path + rn;
+            const char *slash = strchr(rel, '/');
+            if (!slash) {
+                snprintf(out, out_len, "%s", rel);
+                return;
+            }
+            /* <account id>/<folder> as laid out by dtmail_account_folder_path() */
+            char id[64];
+            size_t idn = (size_t)(slash - rel);
+            if (idn >= sizeof(id)) idn = sizeof(id) - 1;
+            memcpy(id, rel, idn);
+            id[idn] = '\0';
+            const char *folder = path_basename(slash + 1);
+            if (!folder[0])
+                folder = "INBOX";
+            const char *acct_label = id;
+            for (int i = 0; i < g_account_count; i++) {
+                char safe_id[64];
+                dtmail_sanitize_path_component(g_accounts[i].id, safe_id, sizeof(safe_id));
+                if (strcmp(safe_id, id) == 0) {
+                    if (g_accounts[i].name[0])
+                        acct_label = g_accounts[i].name;
+                    else if (g_accounts[i].email[0])
+                        acct_label = g_accounts[i].email;
+                    break;
+                }
+            }
+            snprintf(out, out_len, "%s (%s)",
+                     strcasecmp(folder, "INBOX") == 0 ? "Inbox" : folder,
+                     acct_label);
+            return;
+        }
+    }
+
+    const char *base = path_basename(mbox_path);
+    snprintf(out, out_len, "%s", base[0] ? base : mbox_path);
+}
+
+void
+dtmail_format_window_title(const char *mailbox, const char *suffix,
+                           const char *app, int utf8,
+                           char *out, size_t out_len)
+{
+    if (!out || out_len == 0)
+        return;
+    const char *dash = utf8 ? "\xe2\x80\x93" : "-"; /* U+2013 EN DASH */
+    const char *mb = (mailbox && mailbox[0]) ? mailbox : "Untitled";
+    const char *ap = (app && app[0]) ? app : "Mailer";
+    if (suffix && suffix[0])
+        snprintf(out, out_len, "%s [%s] %s %s", mb, suffix, dash, ap);
+    else
+        snprintf(out, out_len, "%s %s %s", mb, dash, ap);
+}
+
+const char *
+dtmail_sort_indicator(int utf8)
+{
+    /* U+25B2 BLACK UP-POINTING TRIANGLE: the list is sorted ascending. */
+    return utf8 ? "\xe2\x96\xb2" : "^";
+}
+
+/* --- List selection colours --- */
+
+static double
+srgb_channel_linear(unsigned short v)
+{
+    double c = v / 65535.0;
+    return (c <= 0.04045) ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+
+static double
+rgb_luminance(const unsigned short c[3])
+{
+    return 0.2126 * srgb_channel_linear(c[0]) +
+           0.7152 * srgb_channel_linear(c[1]) +
+           0.0722 * srgb_channel_linear(c[2]);
+}
+
+double
+dtmail_contrast_ratio(const unsigned short a[3], const unsigned short b[3])
+{
+    double la = rgb_luminance(a), lb = rgb_luminance(b);
+    if (la < lb) { double t = la; la = lb; lb = t; }
+    return (la + 0.05) / (lb + 0.05);
+}
+
+/* Visible difference between two colours, 0..~441 in 8-bit RGB units. */
+static double
+rgb_distance8(const unsigned short a[3], const unsigned short b[3])
+{
+    double s = 0;
+    for (int i = 0; i < 3; i++) {
+        double d = (a[i] - b[i]) / 257.0;
+        s += d * d;
+    }
+    return sqrt(s);
+}
+
+void
+dtmail_pick_select_rgb(const unsigned short fg[3], const unsigned short bg[3],
+                       unsigned short out[3])
+{
+    /* Light text (dark palettes) gets a deep blue bar, dark text a pale
+     * blue one: the bar moves away from the text colour, so the text only
+     * gains contrast. */
+    int light_text = rgb_luminance(fg) >= rgb_luminance(bg);
+    const unsigned short deep[3] = { 0x1a1a, 0x4747, 0xa6a6 };
+    const unsigned short pale[3] = { 0x9c9c, 0xbebe, 0xf0f0 };
+    const unsigned short *accent = light_text ? deep : pale;
+    const double kMinText = 4.5, kMinDistance = 90.0;
+
+    unsigned short best[3] = { accent[0], accent[1], accent[2] };
+    double best_cr = -1;
+    for (int step = 0; step <= 12; step++) {
+        double t = 0.40 + step * 0.05;          /* 0.40 .. 1.00 */
+        unsigned short cand[3];
+        for (int i = 0; i < 3; i++)
+            cand[i] = (unsigned short)(bg[i] * (1.0 - t) + accent[i] * t + 0.5);
+        double cr = dtmail_contrast_ratio(fg, cand);
+        if (cr >= kMinText && rgb_distance8(cand, bg) >= kMinDistance) {
+            memcpy(out, cand, sizeof(cand));
+            return;
+        }
+        if (cr > best_cr) { best_cr = cr; memcpy(best, cand, sizeof(cand)); }
+    }
+    /* The full accent still falls short (text colour close to the accent):
+     * push it further from the text until 4.5:1 or black/white. */
+    for (int k = 1; k <= 20 && dtmail_contrast_ratio(fg, best) < kMinText; k++) {
+        for (int i = 0; i < 3; i++)
+            best[i] = light_text ? (unsigned short)(best[i] * 0.9)
+                                 : (unsigned short)(best[i] + (65535 - best[i]) * 0.1);
+    }
+    memcpy(out, best, sizeof(best));
 }
 
 /* --- Desktop Keyring (secret-tool via fork/exec, zero shell interpolation) --- */

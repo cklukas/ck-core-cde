@@ -132,6 +132,13 @@ extern "C" void dtmail_html_register_change_cb(void (*cb)(int, void *), void *ud
 
 extern int force( Widget );
 
+static void dtmail_set_card_label(Widget w, const char *text);
+static Widget dtmail_create_empty_state(Widget parent, const char *name,
+					Widget colors_from, Widget top_widget,
+					int top_offset, Widget *label_out);
+static void dtmail_set_empty_state_text(Widget label, const char *title,
+					const char *hint);
+
  static const char * NormalIcon = "DtMail";
  static const char * EmptyIcon = "DtMnone";
  static const char * NewMailIcon = "DtMnew";
@@ -423,6 +430,9 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
     _hdr_from_lbl = NULL;
     _hdr_to_lbl = NULL;
     _hdr_date_lbl = NULL;
+    _list_empty_w = NULL;
+    _list_empty_label = NULL;
+    _preview_empty_w = NULL;
     _html_open_btn = NULL;
     _onboarding_bar = NULL;
     _onboarding_dismissed = FALSE;
@@ -843,20 +853,6 @@ RoamMenuWindow::createWorkArea(Widget parent)
             RoamMenuWindow *r = (RoamMenuWindow *)ud;
             if (r) r->openFolderFromSidebar(mbox_path);
         },
-        [](void *ud) {
-            RoamMenuWindow *r = (RoamMenuWindow *)ud;
-            if (r) r->invokeSync();
-        },
-        [](void *ud) {
-            RoamMenuWindow *r = (RoamMenuWindow *)ud;
-            if (r) {
-                dtmail_show_accounts_dialog(r->baseWidget(),
-                    [](int, const char *, void *u) {
-                        RoamMenuWindow *rw = (RoamMenuWindow *)u;
-                        if (rw) rw->refreshFolderSidebar();
-                    }, r);
-            }
-        },
         this);
     dtmail_folder_sidebar_set_top_widget(_folder_sidebar, _rowOfButtons);
 
@@ -1024,7 +1020,12 @@ RoamMenuWindow::createWorkArea(Widget parent)
     XtVaSetValues(_list->get_scrolling_list(),
                   XmNuserData, this,
                   XmNwidth, 820,
+                  // Scrollbars only when the list overflows.
+                  XmNscrollBarDisplayPolicy, XmAS_NEEDED,
                   NULL);
+    // Selected rows: a distinct bar with readable list text, like the
+    // folder list.
+    dtmail_list_apply_select_color(_list->get_scrolling_list());
 
     /* Default keyboard focus goes to Message List, not Quick Filter */
     Widget list_sw = XtParent(_list->get_scrolling_list());
@@ -1042,6 +1043,12 @@ RoamMenuWindow::createWorkArea(Widget parent)
 		XmNbottomAttachment, XmATTACH_FORM,
 		XmNbottomOffset, 2,
 		NULL );
+
+    // "No messages" empty state, shown in place of the list while it has
+    // no rows.
+    _list_empty_w = dtmail_create_empty_state(
+		form2, "MessageListEmpty", _list->get_scrolling_list(),
+		_rowOfLabels, 3, &_list_empty_label);
 
     form3 = XtCreateManagedWidget("form3", xmFormWidgetClass, panedW, NULL, 0);
     XtVaSetValues(form3, XmNallowResize, True, XmNpaneMinimum, 240, NULL);
@@ -1137,6 +1144,14 @@ RoamMenuWindow::createWorkArea(Widget parent)
         }
     }
 
+    // The reading pane wraps long lines, so a horizontal scrollbar would
+    // only ever sit there empty.  XmText decides this at creation time.
+    {
+	XrmDatabase rdb = XtDatabase(XtDisplay(form3));
+	XrmPutStringResource(&rdb, "*form3.DtMailEditor.Text.wordWrap", "True");
+	XrmPutStringResource(&rdb, "*form3.DtMailEditor.Text.scrollHorizontal",
+			     "False");
+    }
     _my_editor = new DtMailEditor(form3, this);
     _my_editor->initialize();
     _my_editor->attachArea()->setOwnerShell(this);
@@ -1158,6 +1173,17 @@ RoamMenuWindow::createWorkArea(Widget parent)
 	XmNtopOffset, 2,
 	XmNbottomAttachment, XmATTACH_FORM,
 	NULL );
+
+    // Quiet "No message selected" state shown in place of the header card
+    // and the reading pane while nothing is displayed.
+    {
+	Widget lbl = NULL;
+	_preview_empty_w = dtmail_create_empty_state(
+		form3, "PreviewEmpty", _list->get_scrolling_list(),
+		_rowOfMessageStatus, 3, &lbl);
+	dtmail_set_empty_state_text(lbl, "No message selected", NULL);
+	setPreviewEmpty(TRUE);
+    }
 
     /* Inline clickable Motif RSVP banner for text/calendar invitations */
     _itip_banner = dtmail_itip_banner_create(form3, _header_card, wid);
@@ -1185,16 +1211,7 @@ RoamMenuWindow::createWorkArea(Widget parent)
     else
       setTitle(NULL);
 
-    // Set the icon name to the folder name.  Extract foldername from full path.
-    char *fname = strrchr(_mailbox_fullpath, '/');
-    if (fname == NULL)
-      setIconTitle(_mailbox_fullpath);
-    else
-    {
-	// Extract the filename from it.
-	fname++;
-	setIconTitle(fname);
-    }
+    // setTitle() also set the icon name to the short mailbox name.
 
     XtManageChild(_list->baseWidget());
     XtManageChild(form1);
@@ -2503,7 +2520,9 @@ RoamMenuWindow::last_sorted_by(SortBy type)
     }
     if (buffer) XtFree(buffer);
 
-    //_list->layoutLabels();
+    // The sort indicator changed the label widths; keep the columns apart.
+    if (_list)
+	_list->layoutLabels(_sender_lbl, _subject_lbl, _date_lbl, _size_lbl);
     mailrc->update(error);
 }
 
@@ -2588,6 +2607,7 @@ RoamMenuWindow::message_summary(
     labelStr = XmStringCreateLocalized(buf);
     
     XtVaSetValues(_message_summary, XmNlabelString, labelStr, NULL);
+    updateListEmptyState();
     XmUpdateDisplay(this->baseWidget());
 
     XmStringFree(labelStr);
@@ -2617,6 +2637,7 @@ RoamMenuWindow::message_selected(
     labelStr = XmStringCreateLocalized(buf);
 
     XtVaSetValues(_message_summary, XmNlabelString, labelStr, NULL);
+    updateListEmptyState();
     XmUpdateDisplay(this->baseWidget());
 
     XmStringFree(labelStr);
@@ -3296,183 +3317,140 @@ RoamMenuWindow::addToRowOfButtons()
     ci->manage();
 }
 
+// Can the label's own font draw U+25B2 from a UTF-8 string?  Only Xft is
+// trusted: it draws UTF-8 directly.  A font set is not, even in a UTF-8
+// locale with an ISO 10646 member: CK Core Motif's Wayland core-font engine
+// draws characters outside Latin-1 from such a set as two 8-bit glyphs
+// (U+25B2 showed as "\"%" in the live session), so the ASCII caret is the safe
+// choice there.  A core font qualifies only when it is ISO 10646 encoded.
+static Boolean
+dtmail_label_font_draws_utf8(Widget label, Boolean utf8_locale)
+{
+    XmRenderTable rt = NULL;
+    XtVaGetValues(label, XmNrenderTable, &rt, NULL);
+    if (!rt) return False;
+
+    XmStringTag *tags = NULL;
+    int ntags = XmRenderTableGetTags(rt, &tags);
+    Boolean ok = False;
+    if (ntags > 0) {
+	XmRendition rend = XmRenderTableGetRendition(rt, tags[0]);
+	if (rend) {
+	    XmFontType type = XmFONT_IS_FONT;
+	    XtPointer font = NULL;
+	    Arg args[2];
+	    XtSetArg(args[0], XmNfontType, &type);
+	    XtSetArg(args[1], XmNfont, &font);
+	    XmRenditionRetrieve(rend, args, 2);
+#ifdef XmFONT_IS_XFT
+	    if (type == XmFONT_IS_XFT)
+		ok = True;
+	    else
+#endif
+	    if (type == XmFONT_IS_FONTSET)
+		ok = False;
+	    else if (type == XmFONT_IS_FONT && font && utf8_locale &&
+		     font != (XtPointer)XmAS_IS) {
+		Display *dpy = XtDisplayOfObject(label);
+		Atom reg_atom = XInternAtom(dpy, "CHARSET_REGISTRY", True);
+		unsigned long reg = 0;
+		if (reg_atom != None &&
+		    XGetFontProperty((XFontStruct *)font, reg_atom, &reg)) {
+		    char *name = XGetAtomName(dpy, (Atom)reg);
+		    ok = name && strcasecmp(name, "ISO10646") == 0;
+		    if (name) XFree(name);
+		}
+	    }
+	    XmRenditionFree(rend);
+	}
+    }
+    for (int i = 0; i < ntags; i++) XtFree(tags[i]);
+    XtFree((char *)tags);
+    return ok;
+}
+
 void
 RoamMenuWindow::addToRowOfLabels(MsgScrollingList *msglist)
 {
-
     XmString		 arrow, basexms, spaces, spaces_arrow;
-    char		 arrow_symbol[2];
-    char		*glyph_font;
 
-    glyph_font = theRoamApp.glyphName();
-
-#if 0
-    XFontStruct		*xfs;
-    XmFontListEntry	xmfle;
-    XmFontList		xmfl, xmfl_old;
-    Widget		 lbl;
-    
-    xfs = XLoadQueryFont(XtDisplay(_rowOfLabels), glyph_font);
-    xmfle = XmFontListEntryCreate("arrow", XmFONT_IS_FONT, (XtPointer) xfs);
-
-    lbl = XtVaCreateManagedWidget("t", xmLabelGadgetClass, _rowOfLabels, NULL);
-    XtVaGetValues(lbl, XmNfontList, &xmfl_old, NULL);
-    xmfl = XmFontListAppendEntry(xmfl_old, xmfle);
-#else
-//  Pixel		foreground, background;
-    XmRenderTable	rt, rt_old;
-    XmRendition		rend;
-    Arg			args[25];
-    int			nargs = 0;
-
-//  lbl = XtVaCreateManagedWidget("t", xmLabelGadgetClass, _rowOfLabels, NULL);
-//  XtVaGetValues(
-//	lbl,
-//	XmNrenderTable, &rt_old,
-//	XmNforeground, &foreground,
-//	XmNbackground, &background,
-//	NULL);
-
-//  XtSetArg(args[nargs], XmNrenditionBackground, background); nargs++;
-//  XtSetArg(args[nargs], XmNrenditionForeground, foreground); nargs++;
-//  XtSetArg(args[nargs], XmNloadModel, XmLOAD_IMMEDIATE); nargs++;
-
-    XtSetArg(args[nargs], XmNfontName, glyph_font); nargs++;
-    XtSetArg(args[nargs], XmNfontType, XmFONT_IS_FONT); nargs++;
-    rend = XmRenditionCreate(_rowOfLabels, "arrow", args, nargs);
-#endif
-
-    arrow_symbol[0] = (char) 209;
-    arrow_symbol[1] = '\0';
-
-    spaces = XmStringCreateLocalized("  ");
-    arrow = XmStringCreate((char*) arrow_symbol, "arrow");
-    spaces_arrow = XmStringConcat(spaces, arrow);
-
-    XmStringFree(spaces);
-    spaces = XmStringCreateLocalized("    ");
+    spaces = XmStringCreateLocalized((char *)"  ");
 
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 14, "Sender"));
     _sender_xms = XmStringConcat(basexms, spaces);
-    _sender_key_xms = XmStringConcat(basexms, spaces_arrow);
     XmStringFree(basexms);
-
     _sender_lbl = XtVaCreateManagedWidget(
-				"Sender", xmLabelGadgetClass, 
+				"Sender", xmLabelGadgetClass,
 				_rowOfLabels,
-#if 0
-				XmNfontList, xmfl,
-				XmNrenderTable, rt,
-#endif
 				XmNlabelString, _sender_xms,
 				XmNalignment, XmALIGNMENT_BEGINNING,
 				NULL);
 
-    XtSetArg(args[nargs], XmNfontName, glyph_font); nargs++;
-    XtSetArg(args[nargs], XmNfontType, XmFONT_IS_FONT); nargs++;
-    rend = XmRenditionCreate(_rowOfLabels, "arrow", args, nargs);
-
-    XtVaGetValues(_sender_lbl, XmNrenderTable, &rt_old, NULL);
-    rt = XmRenderTableCopy(rt_old, NULL, 0);
-    rt = XmRenderTableAddRenditions(rt, &rend, 1, XmMERGE_REPLACE);
-    XtVaSetValues(_sender_lbl, XmNrenderTable, rt, NULL);
-
-    // Add help callback
-    // printHelpId("Sender", _sender_lbl);
-    // XtAddCallback(_sender_lbl, XmNhelpCallback, HelpCB, helpId);
-
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 15, "Subject"));
     _subject_xms = XmStringConcat(basexms, spaces);
-    _subject_key_xms = XmStringConcat(basexms, spaces_arrow);
     XmStringFree(basexms);
-
     _subject_lbl = XtVaCreateManagedWidget(
-				"Subject", xmLabelGadgetClass, 
+				"Subject", xmLabelGadgetClass,
 				_rowOfLabels,
-#if 0
-				XmNfontList, xmfl,
-				XmNrenderTable, rt,
-#endif
 				XmNlabelString, _subject_xms,
 				XmNalignment, XmALIGNMENT_BEGINNING,
 				NULL);
 
-    XtSetArg(args[nargs], XmNfontName, glyph_font); nargs++;
-    XtSetArg(args[nargs], XmNfontType, XmFONT_IS_FONT); nargs++;
-    rend = XmRenditionCreate(_rowOfLabels, "arrow", args, nargs);
-
-    XtVaGetValues(_subject_lbl, XmNrenderTable, &rt_old, NULL);
-    rt = XmRenderTableCopy(rt_old, NULL, 0);
-    rt = XmRenderTableAddRenditions(rt, &rend, 1, XmMERGE_REPLACE);
-    XtVaSetValues(_subject_lbl, XmNrenderTable, rt, NULL);
-
-    // Add help callback
-    // printHelpId("Subject", _subject_lbl);
-    // XtAddCallback(_subject_lbl, XmNhelpCallback, HelpCB, helpId);
-
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 16,"Date and Time"));
     _date_xms = XmStringConcat(basexms, spaces);
-    _date_key_xms = XmStringConcat(basexms, spaces_arrow);
     XmStringFree(basexms);
-
     _date_lbl = XtVaCreateManagedWidget(
-				"DateTime", xmLabelGadgetClass, 
+				"DateTime", xmLabelGadgetClass,
 				_rowOfLabels,
-#if 0
-				XmNfontList, xmfl,
-				XmNrenderTable, rt,
-#endif
 				XmNlabelString, _date_xms,
 				XmNalignment, XmALIGNMENT_BEGINNING,
 				NULL);
 
-    XtSetArg(args[nargs], XmNfontName, glyph_font); nargs++;
-    XtSetArg(args[nargs], XmNfontType, XmFONT_IS_FONT); nargs++;
-    rend = XmRenditionCreate(_rowOfLabels, "arrow", args, nargs);
-
-    XtVaGetValues(_date_lbl, XmNrenderTable, &rt_old, NULL);
-    rt = XmRenderTableCopy(rt_old, NULL, 0);
-    rt = XmRenderTableAddRenditions(rt, &rend, 1, XmMERGE_REPLACE);
-    XtVaSetValues(_date_lbl, XmNrenderTable, rt, NULL);
-
-    // Add help callback
-    // printHelpId("DateTime", _subject_lbl);
-    // XtAddCallback(_date_lbl, XmNhelpCallback, HelpCB, helpId);
-
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 17, "Size"));
     _size_xms = XmStringConcat(basexms, spaces);
-    _size_key_xms = XmStringConcat(basexms, spaces_arrow);
     XmStringFree(basexms);
-
     _size_lbl = XtVaCreateManagedWidget(
-				"Size", xmLabelGadgetClass, 
+				"Size", xmLabelGadgetClass,
 				_rowOfLabels,
-#if 0
-				XmNfontList, xmfl,
-				XmNrenderTable, rt,
-#endif
 				XmNlabelString, _size_xms,
 				XmNalignment, XmALIGNMENT_BEGINNING,
 				NULL);
+    XmStringFree(spaces);
 
-    XtSetArg(args[nargs], XmNfontName, glyph_font); nargs++;
-    XtSetArg(args[nargs], XmNfontType, XmFONT_IS_FONT); nargs++;
-    rend = XmRenditionCreate(_rowOfLabels, "arrow", args, nargs);
+    // The sort-column indicator is text in the header labels' own font.
+    // It used to be byte 209 drawn through a separate rendition naming the
+    // core X "dtsymbol" font; where that font is absent (Xft, Wayland) the
+    // byte fell back to the label font and showed as a Latin-1 "N with
+    // tilde".  The list is always sorted ascending: U+25B2 where the font
+    // can draw it, an ASCII caret otherwise.
+    Boolean utf8_ok = dtmail_label_font_draws_utf8(
+				_sender_lbl, dtmail_locale_is_utf8());
+    spaces = XmStringCreateLocalized((char *)" ");
+    if (utf8_ok)
+	arrow = XmStringCreate((char *)dtmail_sort_indicator(1),
+			       XmFONTLIST_DEFAULT_TAG);
+    else
+	arrow = XmStringCreateLocalized((char *)dtmail_sort_indicator(0));
+    spaces_arrow = XmStringConcat(spaces, arrow);
+    XmStringFree(spaces);
 
-    XtVaGetValues(_size_lbl, XmNrenderTable, &rt_old, NULL);
-    rt = XmRenderTableCopy(rt_old, NULL, 0);
-    rt = XmRenderTableAddRenditions(rt, &rend, 1, XmMERGE_REPLACE);
-    XtVaSetValues(_size_lbl, XmNrenderTable, rt, NULL);
-
-    // Add help callback
-    // printHelpId("Size", _size_lbl);
-    // XtAddCallback(_size_lbl, XmNhelpCallback, HelpCB, helpId);
+    basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 14, "Sender"));
+    _sender_key_xms = XmStringConcat(basexms, spaces_arrow);
+    XmStringFree(basexms);
+    basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 15, "Subject"));
+    _subject_key_xms = XmStringConcat(basexms, spaces_arrow);
+    XmStringFree(basexms);
+    basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 16,"Date and Time"));
+    _date_key_xms = XmStringConcat(basexms, spaces_arrow);
+    XmStringFree(basexms);
+    basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 17, "Size"));
+    _size_key_xms = XmStringConcat(basexms, spaces_arrow);
+    XmStringFree(basexms);
 
     // Adjust labels so the align on the columns
     msglist->layoutLabels(_sender_lbl, _subject_lbl, _date_lbl, _size_lbl);
 
     XmStringFree(arrow);
-    XmStringFree(spaces);
     XmStringFree(spaces_arrow);
     return;
 }
@@ -5936,39 +5914,33 @@ RoamMenuWindow::map_menu(
 void
 RoamMenuWindow::setTitle(char *suffix)
 {
-    DtMailEnv		mail_error;
-    MailSession		*ses = theRoamApp.session();
-    DtMail::Session	*d_session = ses->session();
+    // User-facing title "<Mailbox> – Mailer" (e.g. "Inbox – Mailer",
+    // "Inbox (Work Gmail) – Mailer"); never the mailbox file path.  The
+    // icon name is the short mailbox name.
     char *prefix = CATGETS(DT_catd, 1, 6, "Mailer");
-    char *path = NULL;
-    char *new_title;
-    char *format;
-    int   len;
+    const char *path = mailbox_fullpath() ? mailbox_fullpath() : mailboxName();
+    char name[512];
+    char new_title[1024];
+    int utf8 = dtmail_locale_is_utf8();
 
-    if (mailbox_fullpath())
-      path = d_session->getRelativePath(mail_error, mailbox_fullpath());
-    else if (mailboxName())
-      path = d_session->getRelativePath(mail_error, mailboxName());
-    else path = strdup("UNTITLED");
+    dtmail_mailbox_display_name(path, name, sizeof(name));
+    dtmail_format_window_title(name, suffix, prefix, utf8,
+			       new_title, sizeof(new_title));
 
-    if (suffix)
-    {
-	format = "%s - %s [%s]";
-	len = strlen(format) + strlen(prefix) + strlen(path) + strlen(suffix);
-	new_title = new char[len];
-    	sprintf(new_title, format, prefix, path, suffix);
-    }
-    else
-    {
-	format = "%s - %s";
-	len = strlen(format) + strlen(prefix) + strlen(path);
-	new_title = new char[len];
-    	sprintf(new_title, format, prefix, path);
+    // Hand UTF-8 titles over as UTF8_STRING so the en dash and non-Latin-1
+    // account names survive; the default encoding would turn them into
+    // COMPOUND_TEXT, which a Wayland compositor shows as raw bytes.
+    if (utf8 && _w) {
+	Atom utf8_atom = XInternAtom(XtDisplay(_w), "UTF8_STRING", False);
+	if (utf8_atom != None)
+	    XtVaSetValues(_w,
+			  XmNtitleEncoding, utf8_atom,
+			  XmNiconNameEncoding, utf8_atom,
+			  NULL);
     }
 
     title(new_title);
-    delete [] new_title; 
-    free(path);
+    setIconTitle(name);
 }
 
 void
@@ -6704,10 +6676,11 @@ dtmail_set_card_label(Widget w, const char *text)
 void
 RoamMenuWindow::clearMessageHeaderCard()
 {
-    dtmail_set_card_label(_hdr_subject_lbl, "No message selected");
+    dtmail_set_card_label(_hdr_subject_lbl, "");
     dtmail_set_card_label(_hdr_date_lbl, "");
     dtmail_set_card_label(_hdr_from_lbl, "");
     dtmail_set_card_label(_hdr_to_lbl, "");
+    setPreviewEmpty(TRUE);
 }
 
 void
@@ -6768,6 +6741,168 @@ RoamMenuWindow::updateMessageHeaderCard(DtMail::Message *msg)
     dtmail_set_card_label(_hdr_date_lbl, date_buf);
     dtmail_set_card_label(_hdr_from_lbl, from_buf);
     dtmail_set_card_label(_hdr_to_lbl, to_buf);
+    setPreviewEmpty(FALSE);
+}
+
+// Centered, quiet placeholder that takes the place of an empty pane.  It
+// shares the pane's form attachments and colours, and is managed instead
+// of the pane (never stacked over it, so no window-stacking assumptions).
+//
+// The title and the hint are two single-line labels that meet at the
+// vertical middle of the form: the title sits on top of the 50% line, the
+// hint hangs below it.  Each label keeps its natural height, so a text
+// change resizes it and the form re-lays it out; there is no multi-line
+// label whose old layout could linger on screen.  The labels are gadgets:
+// they draw in the placeholder's own window at their current geometry,
+// so no child window has to follow a re-layout (with label widgets the
+// Wayland session showed the hint above the title at start-up).
+static Widget
+dtmail_create_empty_state(Widget parent, const char *name, Widget colors_from,
+			  Widget top_widget, int top_offset, Widget *label_out)
+{
+    Pixel bg = 0, fg = 0;
+    XtVaGetValues(colors_from, XmNbackground, &bg, XmNforeground, &fg, NULL);
+
+    Widget form = XtVaCreateWidget(name, xmFormWidgetClass, parent,
+	XmNtopAttachment, XmATTACH_WIDGET,
+	XmNtopWidget, top_widget,
+	XmNtopOffset, top_offset,
+	XmNbottomAttachment, XmATTACH_FORM,
+	XmNbottomOffset, 2,
+	XmNleftAttachment, XmATTACH_FORM,
+	XmNrightAttachment, XmATTACH_FORM,
+	XmNshadowThickness, 2,
+	XmNshadowType, XmSHADOW_IN,
+	XmNbackground, bg,
+	XmNforeground, fg,
+	XmNtraversalOn, False,
+	XmNfractionBase, 100,
+	NULL);
+    // Derive the shadow colours from the pane background like the pane does.
+    XmChangeColor(form, bg);
+
+    XmString empty = XmStringCreateLocalized((char *)" ");
+    Widget title = XtVaCreateManagedWidget("EmptyTitle", xmLabelGadgetClass, form,
+	XmNlabelString, empty,
+	XmNalignment, XmALIGNMENT_CENTER,
+	XmNbottomAttachment, XmATTACH_POSITION,
+	XmNbottomPosition, 50,
+	XmNleftAttachment, XmATTACH_FORM,
+	XmNleftOffset, 8,
+	XmNrightAttachment, XmATTACH_FORM,
+	XmNrightOffset, 8,
+	XmNbackground, bg,
+	XmNforeground, fg,
+	XmNtraversalOn, False,
+	NULL);
+    XtVaCreateWidget("EmptyHint", xmLabelGadgetClass, form,
+	XmNlabelString, empty,
+	XmNalignment, XmALIGNMENT_CENTER,
+	XmNtopAttachment, XmATTACH_POSITION,
+	XmNtopPosition, 50,
+	XmNleftAttachment, XmATTACH_FORM,
+	XmNleftOffset, 8,
+	XmNrightAttachment, XmATTACH_FORM,
+	XmNrightOffset, 8,
+	XmNbackground, bg,
+	XmNforeground, fg,
+	XmNtraversalOn, False,
+	NULL);
+    XmStringFree(empty);
+    if (label_out) *label_out = title;
+    return form;
+}
+
+// Title above the middle line, the hint (if any) below it.
+static void
+dtmail_set_empty_state_text(Widget title_label, const char *title,
+			    const char *hint)
+{
+    if (!title_label) return;
+    Widget form = XtParent(title_label);
+    Widget hint_label = XtNameToWidget(form, "EmptyHint");
+
+    XmString xs = XmStringCreateLocalized((char *)(title && title[0] ? title : " "));
+    XtVaSetValues(title_label, XmNlabelString, xs, NULL);
+    XmStringFree(xs);
+
+    if (hint_label) {
+	if (hint && hint[0]) {
+	    Dimension th = 0;
+	    XtVaGetValues(title_label, XmNheight, &th, NULL);
+	    XmString hs = XmStringCreateLocalized((char *)hint);
+	    // One blank line's worth of space between title and hint.
+	    XtVaSetValues(hint_label, XmNlabelString, hs,
+			  XmNtopOffset, (int)(th / 2), NULL);
+	    XmStringFree(hs);
+	    XtManageChild(hint_label);
+	} else {
+	    XtUnmanageChild(hint_label);
+	}
+    }
+    // Repaint the whole placeholder: the labels may have moved.
+    if (XtIsRealized(form))
+	XClearArea(XtDisplay(form), XtWindow(form), 0, 0, 0, 0, True);
+}
+
+void
+RoamMenuWindow::updateListEmptyState()
+{
+    if (!_list_empty_w || !_list) return;
+    Widget lw = _list->get_scrolling_list();
+    if (!lw) return;
+
+    int count = 0;
+    XtVaGetValues(lw, XmNitemCount, &count, NULL);
+    if (count > 0) {
+	if (XtIsManaged(_list_empty_w)) {
+	    XtUnmanageChild(_list_empty_w);
+	    XtManageChild(XtParent(lw));
+	}
+	return;
+    }
+
+    const char *title, *hint;
+    if (_filter_active) {
+	title = "No matching messages";
+	hint = "Change the filter, or press Clear to show all messages.";
+    } else if (dtmail_accounts_count() == 0) {
+	title = "No messages";
+	hint = "To read mail from Gmail, iCloud or an IMAP server, "
+	       "choose Mailbox > Accounts & Servers...";
+    } else {
+	title = "No messages";
+	hint = "This folder is empty. Press Sync to check for new mail.";
+    }
+    // Manage the placeholder first so the text is laid out in its final
+    // geometry.
+    if (!XtIsManaged(_list_empty_w)) {
+	XtUnmanageChild(XtParent(lw));
+	XtManageChild(_list_empty_w);
+    }
+    dtmail_set_empty_state_text(_list_empty_label, title, hint);
+}
+
+void
+RoamMenuWindow::setPreviewEmpty(Boolean empty)
+{
+    if (!_preview_empty_w || !_my_editor) return;
+    Widget pane = _my_editor->container();
+    // The header card stays managed so it keeps tracking its labels' size;
+    // it is only unmapped while the placeholder takes its place.
+    if (empty) {
+	if (!XtIsManaged(_preview_empty_w)) {
+	    XtSetMappedWhenManaged(_header_card, False);
+	    if (pane) XtUnmanageChild(pane);
+	    XtManageChild(_preview_empty_w);
+	}
+    } else {
+	if (XtIsManaged(_preview_empty_w)) {
+	    XtUnmanageChild(_preview_empty_w);
+	    if (pane) XtManageChild(pane);
+	    XtSetMappedWhenManaged(_header_card, True);
+	}
+    }
 }
 
 void
@@ -6841,8 +6976,6 @@ RoamMenuWindow::switch_mailbox_in_place(const char *mbox_path, DtMailBoolean cre
     mailboxFullpath(expanded);
     mailboxName(expanded);
 
-    char *fname = strrchr(_mailbox_fullpath, '/');
-    setIconTitle(fname ? fname + 1 : _mailbox_fullpath);
     setTitle(NULL);
 
     /* Open and load in place */
@@ -6909,6 +7042,7 @@ RoamMenuWindow::applyQuickFilter(const char *query, int mode)
             clearFilterSnapshot();
         }
         dtmail_quick_filter_set_status(_quick_filter, "");
+        updateListEmptyState();
         return;
     }
 
@@ -6962,4 +7096,5 @@ RoamMenuWindow::applyQuickFilter(const char *query, int mode)
     char buf[64];
     snprintf(buf, sizeof(buf), "%d / %d", matches, total);
     dtmail_quick_filter_set_status(_quick_filter, buf);
+    updateListEmptyState();
 }

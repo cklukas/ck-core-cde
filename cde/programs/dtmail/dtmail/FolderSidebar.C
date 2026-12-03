@@ -12,7 +12,6 @@
 #include <Xm/Form.h>
 #include <Xm/Label.h>
 #include <Xm/List.h>
-#include <Xm/PushB.h>
 #include <Xm/Separator.h>
 
 #include <stdio.h>
@@ -33,11 +32,7 @@ struct DtMailFolderSidebar {
     Widget sash;
     Widget right_pane;
     Widget list_w;
-    Widget sync_btn;
-    Widget accts_btn;
     DtMailFolderSelectCB  on_select;
-    DtMailSidebarActionCB on_sync;
-    DtMailSidebarActionCB on_accounts;
     void *userdata;
     int visible;
     int suppress_select;
@@ -196,26 +191,6 @@ static void on_list_select(Widget w, XtPointer client_data, XtPointer call_data)
     }
 }
 
-static void on_sync_click(Widget w, XtPointer client_data, XtPointer call_data)
-{
-    (void)w;
-    (void)call_data;
-    DtMailFolderSidebar *sb = (DtMailFolderSidebar *)client_data;
-    if (sb && sb->on_sync) {
-        sb->on_sync(sb->userdata);
-    }
-}
-
-static void on_accounts_click(Widget w, XtPointer client_data, XtPointer call_data)
-{
-    (void)w;
-    (void)call_data;
-    DtMailFolderSidebar *sb = (DtMailFolderSidebar *)client_data;
-    if (sb && sb->on_accounts) {
-        sb->on_accounts(sb->userdata);
-    }
-}
-
 void dtmail_folder_sidebar_refresh(DtMailFolderSidebar *sb)
 {
     if (!sb || !sb->list_w) return;
@@ -370,8 +345,6 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
     Widget parent_form,
     Widget right_pane,
     DtMailFolderSelectCB on_select,
-    DtMailSidebarActionCB on_sync,
-    DtMailSidebarActionCB on_accounts,
     void *userdata)
 {
     if (!parent_form) return NULL;
@@ -380,8 +353,6 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
 
     sb->right_pane = right_pane;
     sb->on_select = on_select;
-    sb->on_sync = on_sync;
-    sb->on_accounts = on_accounts;
     sb->userdata = userdata;
     sb->visible = 1;
 
@@ -428,62 +399,32 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
         XmNrightOffset, 6,
         NULL);
 
-    /* Compute DPI/font-aware sidebar width so header & buttons never clip */
+    /* Compute DPI/font-aware sidebar width so the header never clips.
+     * Sync and account management live in the toolbar and the Mailbox
+     * menu (Sync Remote Mail, Accounts & Servers...); the sidebar only
+     * lists folders. */
     {
         XmFontList fl = NULL;
         XtVaGetValues(hdr_lbl, XmNfontList, &fl, NULL);
         if (fl) {
-            XmString s_btns = XmStringCreateLocalized((char *)"Sync   Accounts...");
             Dimension hw = XmStringWidth(fl, hdr_s);
-            Dimension bw = XmStringWidth(fl, s_btns);
-            XmStringFree(s_btns);
             Dimension sw = 220;
             if (hw + 32 > sw) sw = (Dimension)(hw + 32);
-            if (bw + 64 > sw) sw = (Dimension)(bw + 64);
             if (sw > 440) sw = 440;
             XtVaSetValues(sb->form, XmNwidth, sw, NULL);
         }
     }
     XmStringFree(hdr_s);
 
-    Widget btn_form = XtVaCreateManagedWidget("FolderSidebarBtns", xmFormWidgetClass, sb->form,
-        XmNbottomAttachment, XmATTACH_FORM,
-        XmNbottomOffset, 4,
-        XmNleftAttachment, XmATTACH_FORM,
-        XmNleftOffset, 4,
-        XmNrightAttachment, XmATTACH_FORM,
-        XmNrightOffset, 4,
-        NULL);
-
-    XmString sync_s = XmStringCreateLocalized((char *)"Sync");
-    sb->sync_btn = XtVaCreateManagedWidget("SidebarSyncBtn", xmPushButtonWidgetClass, btn_form,
-        XmNlabelString, sync_s,
-        XmNtopAttachment, XmATTACH_FORM,
-        XmNbottomAttachment, XmATTACH_FORM,
-        XmNleftAttachment, XmATTACH_FORM,
-        XmNrightAttachment, XmATTACH_POSITION,
-        XmNrightPosition, 40,
-        NULL);
-    XmStringFree(sync_s);
-    XtAddCallback(sb->sync_btn, XmNactivateCallback, on_sync_click, sb);
-
-    XmString accts_s = XmStringCreateLocalized((char *)"Accounts...");
-    sb->accts_btn = XtVaCreateManagedWidget("SidebarAcctsBtn", xmPushButtonWidgetClass, btn_form,
-        XmNlabelString, accts_s,
-        XmNtopAttachment, XmATTACH_FORM,
-        XmNbottomAttachment, XmATTACH_FORM,
-        XmNleftAttachment, XmATTACH_POSITION,
-        XmNleftPosition, 44,
-        XmNrightAttachment, XmATTACH_FORM,
-        NULL);
-    XmStringFree(accts_s);
-    XtAddCallback(sb->accts_btn, XmNactivateCallback, on_accounts_click, sb);
-
     Arg args[8];
     int n = 0;
     XtSetArg(args[n], XmNselectionPolicy, XmBROWSE_SELECT); n++;
     XtSetArg(args[n], XmNlistSizePolicy, XmCONSTANT); n++;
     sb->list_w = XmCreateScrolledList(sb->form, (char *)"FolderSidebarList", args, n);
+    /* The default reversed ground colours put the list background as text
+     * on a foreground-coloured bar, which is hard to read in several
+     * palettes; use a distinct selection bar with the list foreground. */
+    dtmail_list_apply_select_color(sb->list_w);
     XtManageChild(sb->list_w);
     XtAddCallback(sb->list_w, XmNbrowseSelectionCallback, on_list_select, sb);
     XtAddCallback(sb->list_w, XmNdefaultActionCallback, on_list_select, sb);
@@ -492,8 +433,7 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
         XmNtopAttachment, XmATTACH_WIDGET,
         XmNtopWidget, hdr_lbl,
         XmNtopOffset, 4,
-        XmNbottomAttachment, XmATTACH_WIDGET,
-        XmNbottomWidget, btn_form,
+        XmNbottomAttachment, XmATTACH_FORM,
         XmNbottomOffset, 4,
         XmNleftAttachment, XmATTACH_FORM,
         XmNleftOffset, 4,
@@ -504,6 +444,36 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
     dtmail_folder_sidebar_refresh(sb);
     dtmail_folder_sidebar_set_visible(sb, 1);
     return sb;
+}
+
+void
+dtmail_list_apply_select_color(Widget list_w)
+{
+    if (!list_w) return;
+    Display *dpy = XtDisplay(list_w);
+    Colormap cmap = 0;
+    Pixel fg = 0, bg = 0;
+    XtVaGetValues(list_w, XmNforeground, &fg, XmNbackground, &bg,
+                  XmNcolormap, &cmap, NULL);
+    if (!cmap) cmap = DefaultColormapOfScreen(XtScreen(list_w));
+    XColor xc[2];
+    memset(xc, 0, sizeof(xc));
+    xc[0].pixel = fg;
+    xc[1].pixel = bg;
+    XQueryColors(dpy, cmap, xc, 2);
+    unsigned short f[3] = { xc[0].red, xc[0].green, xc[0].blue };
+    unsigned short b[3] = { xc[1].red, xc[1].green, xc[1].blue };
+    unsigned short s[3];
+    dtmail_pick_select_rgb(f, b, s);
+    XColor sel;
+    memset(&sel, 0, sizeof(sel));
+    sel.red = s[0];
+    sel.green = s[1];
+    sel.blue = s[2];
+    sel.flags = DoRed | DoGreen | DoBlue;
+    /* Without a colour cell the Motif default (reversed colours) stays. */
+    if (XAllocColor(dpy, cmap, &sel))
+        XtVaSetValues(list_w, XmNselectColor, sel.pixel, NULL);
 }
 
 void dtmail_folder_sidebar_destroy(DtMailFolderSidebar *sb)

@@ -257,7 +257,7 @@ Dtmail*interval:       5
 Dtmail*Next:           True
 Dtmail*Next*default:   True
 Dtmail*Start*default:  True
-Dtmail*Message_List*scrollBarDisplayPolicy:    STATIC
+Dtmail*Message_List*scrollBarDisplayPolicy:    AS_NEEDED
 Dtmail*Message_List*visibleItemCount:  15
 Dtmail*Message_List*width:     820
 Dtmail*Message_List*listSizePolicy:    VARIABLE

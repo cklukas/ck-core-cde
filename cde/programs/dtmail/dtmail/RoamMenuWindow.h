@@ -563,6 +563,8 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     void	switch_mailbox_in_place(const char *mbox_path, DtMailBoolean create = DTM_TRUE);
     void	updateMessageHeaderCard(DtMail::Message *msg);
     void	clearMessageHeaderCard();
+    void	updateListEmptyState();
+    void	setPreviewEmpty(Boolean empty);
     void	focusMessageList();
     void	clearFocusTimerId() { _focus_timer_id = 0; }
     void	invokeSync();
@@ -596,6 +598,9 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     Widget		_hdr_date_lbl;
     Widget		_html_open_btn;
     Widget		_onboarding_bar;
+    Widget		_list_empty_w;
+    Widget		_list_empty_label;
+    Widget		_preview_empty_w;
     Boolean		_onboarding_dismissed;
     XtIntervalId	_auto_sync_timer;
     Boolean		_thread_mode;

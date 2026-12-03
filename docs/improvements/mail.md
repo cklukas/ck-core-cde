@@ -516,7 +516,14 @@ local `/usr/sbin/sendmail` MTA to be usable on a modern desktop:
 - **Accounts & Folders Sidebar**: `FolderSidebar.C` embeds a collapsible 205px
   left sidebar (open by default, toggleable via **View → Folders Sidebar** or
   `Ctrl+B`) showing Local Inbox, Drafts, and each configured account's folders
-  with live message counts, plus quick `Sync` and `Accounts...` controls.
+  with live message counts. The sidebar only lists folders: syncing and
+  account management live in the toolbar (**Sync**) and the **Mailbox** menu
+  (**Sync Remote Mail**, **Accounts & Servers...**), and the first-run banner
+  offers **Add Account...**. The selected folder and the selected message
+  row are drawn on a blue selection bar derived from the list colours: deep
+  blue under light text, pale blue under dark text. The bar is clearly
+  distinct from the list background and keeps the list text at WCAG AA
+  contrast (4.5:1 or better) in light and dark palettes.
 - **Inline Quick Filter & Mail Rules**: `MailQuickFilter.C` adds an inline
   filter bar (`Ctrl+/` or `/`) with live search and `All`/`Unread`/`Starred`/
   `Attach` filter chips, alongside **Mailbox → Mail Rules...** managing local
@@ -601,3 +608,32 @@ local `/usr/sbin/sendmail` MTA to be usable on a modern desktop:
   onboarding banner, iTip invitation banner, Header Card, **Compose** button,
   and unread message rows.
 - Verified under ASan/UBSan by `tests/check-oauth2-pkce.py`.
+
+## Window title, sort indicator and empty states
+
+- **User-facing window title**: the main window is titled
+  `<mailbox> – Mailer`, for example `Inbox – Mailer` for the local fallback
+  inbox or the system spool, `Inbox (Work Gmail) – Mailer` for an account
+  folder, and the file name for any other mailbox; a read-only mailbox adds
+  `[Read Only]`. The file path is never shown. The icon name is the short
+  mailbox name. In a UTF-8 locale the title is handed to the window manager
+  as `UTF8_STRING`, so the en dash and non-Latin account names survive on
+  Wayland and X11; other locales use a plain hyphen.
+- **Sort indicator**: the sorted column header carries an ascending
+  indicator drawn in the header's own font: `▲` (U+25B2) where that font can
+  draw UTF-8 text (Xft, a font set in a UTF-8 locale, or an ISO 10646 core
+  font), `^` otherwise. It no longer depends on the core X `dtsymbol` font,
+  whose absence used to show the indicator as `Ñ`. Header labels never
+  overlap their right-hand neighbour.
+- **Empty states**: while the message list has no rows it is replaced by a
+  centred **No messages** title with a hint line below it (add an account through
+  **Mailbox → Accounts & Servers...**, or press **Sync** when accounts
+  exist); an empty quick-filter result says **No matching messages**. While
+  no message is displayed the header card and reading pane give way to a
+  quiet **No message selected**.
+- **Scrollbars only when needed**: the message list shows its scrollbars
+  only when it overflows, and the reading pane wraps long lines instead of
+  offering an always-empty horizontal scrollbar.
+- Verified under ASan/UBSan by `tests/check-mail-accounts.py` (display names,
+  title format, sort indicator, UTF-8 locale detection and the selection-bar
+  colour across several palettes).

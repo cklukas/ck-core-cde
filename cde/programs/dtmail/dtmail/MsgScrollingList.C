@@ -1573,6 +1573,7 @@ MsgScrollingList::display_no_message()
     parent()->get_editor()->textEditor()->clear_contents();
     parent()->get_editor()->showMessageSignature(NULL);
     parent()->get_editor()->attachArea()->removeCurrentAttachments();
+    parent()->clearMessageHeaderCard();
 }
 
 // In need of a simple but useful optimization here.
@@ -2978,6 +2979,22 @@ MsgScrollingList::layoutLabels(
 
 }
 //
+// X position for the header label that follows `left`: the column
+// position, or just past left's preferred width when that is wider.
+//
+static int
+label_x_after(Widget left, int column_x, int gap)
+{
+    Position lx = 0;
+    XtWidgetGeometry pref;
+    memset(&pref, 0, sizeof(pref));
+    XtVaGetValues(left, XmNx, &lx, NULL);
+    XtQueryGeometry(left, NULL, &pref);
+    int min_x = (int)lx + ((pref.request_mode & CWWidth) ? (int)pref.width : 0) + gap;
+    return column_x > min_x ? column_x : min_x;
+}
+
+//
 // Layout out the row of labels above the scrolling list
 //
 void
@@ -3051,9 +3068,14 @@ MsgScrollingList::layoutLabels()
 
     XtVaSetValues(_subject_lbl, XmNx, n * char_width, NULL);
     n += subject_width;
-    XtVaSetValues(_date_lbl, XmNx, n * char_width, NULL);
+    // The header labels may use a wider font than the list, and the sort
+    // column carries an indicator; never let a label run into its right
+    // neighbour, which would paint over the indicator.
+    int x = label_x_after(_subject_lbl, n * char_width, char_width);
+    XtVaSetValues(_date_lbl, XmNx, x, NULL);
     n += date_width;
-    XtVaSetValues(_size_lbl, XmNx, n * char_width, NULL);
+    x = label_x_after(_date_lbl, n * char_width, char_width);
+    XtVaSetValues(_size_lbl, XmNx, x, NULL);
 
     XmStringFree(xmstr);
 

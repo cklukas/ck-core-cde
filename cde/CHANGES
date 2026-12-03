@@ -1,4 +1,18 @@
 2026-12-03
+- dtmail: The main window is titled "<mailbox> – Mailer" (for example "Inbox –
+  Mailer" or "Inbox (Work Gmail) – Mailer") instead of the mailbox file path,
+  and its icon name is the short mailbox name. The sort-column indicator is
+  drawn in the header font (▲ with Xft fonts, otherwise ^) instead of showing
+  as "Ñ" without the dtsymbol font. An empty message list shows a centred "No
+  messages" (or "No matching messages") title with a hint below it, and the
+  reading pane shows "No message selected". The message list shows scroll bars
+  only when needed, and the reading pane wraps long lines without a horizontal
+  scroll bar. The folder pane no longer duplicates Sync and Accounts... (they
+  stay on the toolbar and in the Mailbox menu). The selected folder and
+  message are drawn on a clearly visible selection bar derived from the list
+  colours, with the text at 4.5:1 contrast or better in light and dark
+  palettes. Tests: new list-select-colour group in
+  `tests/check-mail-accounts.py`.
 - libDtWidget, dtcm: The calendar date on the Front Panel Date control and on
   dtcm's minimized desktop icon now sits evenly on the tear-off sheet at every
   display scale. Both share one layout (`_DtDateSheetLayoutCreate` in

@@ -77,6 +77,30 @@ int  dtmail_resolve_startup_inbox(const char *spool_path,
                                   char *out, size_t out_len,
                                   int *out_used_fallback);
 
+/* Mailbox presentation text (window titles, icon names, column headers).
+ * dtmail_mailbox_display_name() maps a mailbox path to the short name a user
+ * knows it by: "Inbox" for the local fallback inbox and the system spool,
+ * "Inbox (Work Gmail)" for an account folder, the file name otherwise.
+ * It never creates files or directories. */
+int  dtmail_locale_is_utf8(void);
+void dtmail_mailbox_display_name(const char *mbox_path, char *out, size_t out_len);
+/* "<mailbox>[ [<suffix>]] – <app>" (en dash when utf8, "-" otherwise). */
+void dtmail_format_window_title(const char *mailbox, const char *suffix,
+                                const char *app, int utf8,
+                                char *out, size_t out_len);
+/* Ascending sort-column indicator drawn in the label's own font. */
+const char *dtmail_sort_indicator(int utf8);
+
+/* List selection colours.  Colours are 16-bit-per-channel RGB triples.
+ * dtmail_contrast_ratio() is the WCAG contrast ratio (1..21).
+ * dtmail_pick_select_rgb() chooses a selection-bar colour for a list whose
+ * selected rows keep the list foreground as text: a blue accent blended
+ * into the list background, clearly distinct from the background and,
+ * wherever the palette allows it, at least 4.5:1 against the foreground. */
+double dtmail_contrast_ratio(const unsigned short a[3], const unsigned short b[3]);
+void   dtmail_pick_select_rgb(const unsigned short fg[3], const unsigned short bg[3],
+                              unsigned short out[3]);
+
 /* Keyring integration via secret-tool (fork/exec, no shell interpolation) */
 int  dtmail_keyring_store(const char *acct_id, const char *kind, const char *secret);
 int  dtmail_keyring_lookup(const char *acct_id, const char *kind, char *out, size_t out_len);

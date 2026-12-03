@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""ASan/UBSan unit tests for dtmail MailAccountStore (presets, 0600 TSV, fallback inbox, keyring)."""
+"""ASan/UBSan unit tests for dtmail MailAccountStore (presets, 0600 TSV, fallback inbox, keyring,
+mailbox display names, window titles and the sort indicator)."""
 
 import os
 import stat
@@ -37,6 +38,8 @@ _CK_SANITIZE_LIST = _ck_sanitize_list()
 
 C_TEST = r"""
 #include <assert.h>
+#include <locale.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,6 +126,108 @@ int main(int argc, char **argv) {
     assert(dtmail_keyring_store("work-gmail", "closed", large_secret) == -1);
     free(large_secret);
     printf("ok    closed-keyring-helper-is-an-error\n");
+
+    /* 5. Mailbox presentation text: titles never show a raw file path. */
+    char name[256];
+    char path[1200];
+    dtmail_accounts_shutdown();
+    assert(dtmail_accounts_upsert(&gm) == 0);
+    setenv("HOME", "/home/alice", 1);
+    unsetenv("MAIL");
+    dtmail_mailbox_display_name("/home/alice/.dt/mail/Inbox", name, sizeof(name));
+    assert(strcmp(name, "Inbox") == 0);
+    dtmail_mailbox_display_name("/home/alice/.dt/mail/Drafts", name, sizeof(name));
+    assert(strcmp(name, "Drafts") == 0);
+    dtmail_mailbox_display_name("/home/alice/.dt/mail/work-gmail/INBOX", name, sizeof(name));
+    assert(strcmp(name, "Inbox (Work Gmail)") == 0);
+    dtmail_mailbox_display_name("/home/alice/.dt/mail/work-gmail/Sent", name, sizeof(name));
+    assert(strcmp(name, "Sent (Work Gmail)") == 0);
+    dtmail_mailbox_display_name("/home/alice/.dt/mail/gone-acct/INBOX", name, sizeof(name));
+    assert(strcmp(name, "Inbox (gone-acct)") == 0);
+    dtmail_mailbox_display_name("/var/mail/alice", name, sizeof(name));
+    assert(strcmp(name, "Inbox") == 0);
+    dtmail_mailbox_display_name("/var/spool/mail/alice", name, sizeof(name));
+    assert(strcmp(name, "Inbox") == 0);
+    setenv("MAIL", "/srv/mbox/alice.spool", 1);
+    dtmail_mailbox_display_name("/srv/mbox/alice.spool", name, sizeof(name));
+    assert(strcmp(name, "Inbox") == 0);
+    unsetenv("MAIL");
+    dtmail_mailbox_display_name("/home/alice/Mail/projects", name, sizeof(name));
+    assert(strcmp(name, "projects") == 0);
+    dtmail_mailbox_display_name("", name, sizeof(name));
+    assert(strcmp(name, "Untitled") == 0);
+    dtmail_mailbox_display_name(NULL, name, sizeof(name));
+    assert(strcmp(name, "Untitled") == 0);
+    /* Display names never create the account directory. */
+    snprintf(path, sizeof(path), "%s/.dt/mail/never-made/INBOX", dir);
+    setenv("HOME", dir, 1);
+    dtmail_mailbox_display_name(path, name, sizeof(name));
+    assert(strcmp(name, "Inbox (never-made)") == 0);
+    snprintf(path, sizeof(path), "%s/.dt/mail/never-made", dir);
+    assert(stat(path, &st) != 0);
+    /* Truncation stays NUL-terminated. */
+    char tiny[6];
+    dtmail_mailbox_display_name("/home/x/Mail/averylongfoldername", tiny, sizeof(tiny));
+    assert(strlen(tiny) == 5);
+    printf("ok    mailbox-display-name\n");
+
+    char title[256];
+    dtmail_format_window_title("Inbox", NULL, "Mailer", 1, title, sizeof(title));
+    assert(strcmp(title, "Inbox \xe2\x80\x93 Mailer") == 0);
+    dtmail_format_window_title("Inbox", "Read Only", "Mailer", 1, title, sizeof(title));
+    assert(strcmp(title, "Inbox [Read Only] \xe2\x80\x93 Mailer") == 0);
+    dtmail_format_window_title("Inbox", "", "Mailer", 0, title, sizeof(title));
+    assert(strcmp(title, "Inbox - Mailer") == 0);
+    dtmail_format_window_title(NULL, NULL, NULL, 0, title, sizeof(title));
+    assert(strcmp(title, "Untitled - Mailer") == 0);
+    assert(strchr(title, '/') == NULL);
+    printf("ok    window-title-format\n");
+
+    /* Sort indicator: U+25B2 in UTF-8 locales, never a Latin-1 symbol byte. */
+    assert(strcmp(dtmail_sort_indicator(1), "\xe2\x96\xb2") == 0);
+    assert(strcmp(dtmail_sort_indicator(0), "^") == 0);
+    for (const unsigned char *q = (const unsigned char *)dtmail_sort_indicator(0); *q; q++)
+        assert(*q < 0x80);
+    assert(setlocale(LC_CTYPE, "C.UTF-8") != NULL || setlocale(LC_CTYPE, "en_US.UTF-8") != NULL);
+    assert(dtmail_locale_is_utf8() == 1);
+    setlocale(LC_CTYPE, "C");
+    assert(dtmail_locale_is_utf8() == 0);
+    printf("ok    sort-indicator-and-utf8-locale\n");
+
+    /* Selection bar: distinct from the list background, list text readable
+     * on it (>= 4.5:1), for dark, light and mid-tone CDE palettes. */
+    {
+        static const unsigned short pal[][2][3] = {
+            /* fg, bg */
+            {{0xffff,0xffff,0xffff},{0x6767,0x6d6d,0x8080}}, /* slate list, white text */
+            {{0xe0e0,0xe0e0,0xe0e0},{0x3c3c,0x4646,0x5050}}, /* dark slate, light grey */
+            {{0x0000,0x0000,0x0000},{0xffff,0xffff,0xffff}}, /* white list, black text */
+            {{0x0000,0x0000,0x0000},{0xc6c6,0xb2b2,0xa8a8}}, /* sand */
+            {{0x0000,0x0000,0x0000},{0x9999,0x9999,0x9999}}, /* mid grey */
+            {{0xffff,0xffff,0xffff},{0x0000,0x0000,0x0000}}, /* black list */
+            {{0xffff,0xffff,0xffff},{0xbdbd,0xbdbd,0xbdbd}}, /* white text on light grey (was a white bar with grey text) */
+        };
+        for (size_t i = 0; i < sizeof(pal) / sizeof(pal[0]); i++) {
+            unsigned short sel[3];
+            dtmail_pick_select_rgb(pal[i][0], pal[i][1], sel);
+            double text = dtmail_contrast_ratio(pal[i][0], sel);
+            double d = 0;
+            for (int k = 0; k < 3; k++) {
+                double c = (sel[k] - pal[i][1][k]) / 257.0;
+                d += c * c;
+            }
+            d = sqrt(d);
+            printf("      palette %zu: select #%02x%02x%02x text %.2f:1 distance %.0f\n",
+                   i, sel[0] >> 8, sel[1] >> 8, sel[2] >> 8, text, d);
+            assert(d >= 80.0);
+            /* Selected text reaches 4.5:1 (WCAG AA). */
+            assert(text >= 4.5);
+        }
+        unsigned short w[3] = {0xffff,0xffff,0xffff}, k[3] = {0,0,0};
+        assert(fabs(dtmail_contrast_ratio(w, k) - 21.0) < 0.01);
+        assert(fabs(dtmail_contrast_ratio(w, w) - 1.0) < 0.001);
+    }
+    printf("ok    list-select-colour\n");
 
     return 0;
 }
