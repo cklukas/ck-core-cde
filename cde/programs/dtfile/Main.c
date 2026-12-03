@@ -111,6 +111,7 @@
  ************************************<+>*************************************/
 
 #include <Dt/DtSigP.h>
+#include "InitialSize.h"
 #include <sys/types.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -3935,6 +3936,43 @@ GetNewView(
       file_mgr_data->height = application_args.dir_height;
    }
 
+
+   {
+      DtfileInitialSizeInput size_in;
+      double widget_scale = 1.0;
+      int computed_w = file_mgr_data->width;
+      int computed_h = file_mgr_data->height;
+      int screen_w = 0;
+      int screen_h = 0;
+
+      if (toplevel) {
+         if (!XmGetWidgetScale(toplevel, &widget_scale) || widget_scale < 0.25)
+            widget_scale = 1.0;
+         if (XtScreen(toplevel)) {
+            screen_w = WidthOfScreen(XtScreen(toplevel));
+            screen_h = HeightOfScreen(XtScreen(toplevel));
+         }
+      }
+
+      size_in.item_count = DtfileCountVisibleItemsCapped(
+          real_directory_name,
+          file_mgr_data->show_hid_enabled ? 1 : 0,
+          DTFILE_INITIAL_ITEM_CAP);
+      size_in.is_toolbox = file_mgr_data->toolbox ? 1 : 0;
+      size_in.show_shelf = file_mgr_data->show_shelf ? 1 : 0;
+      size_in.show_iconic_path = file_mgr_data->show_iconic_path ? 1 : 0;
+      size_in.show_current_dir = file_mgr_data->show_current_dir ? 1 : 0;
+      size_in.show_status_line = file_mgr_data->show_status_line ? 1 : 0;
+      size_in.scale = widget_scale;
+      size_in.screen_w = screen_w;
+      size_in.screen_h = screen_h;
+      size_in.default_w = file_mgr_data->width;
+      size_in.default_h = file_mgr_data->height;
+
+      DtfileComputeInitialWindowSize(&size_in, &computed_w, &computed_h);
+      file_mgr_data->width = (Dimension)computed_w;
+      file_mgr_data->height = (Dimension)computed_h;
+   }
 
    if(file_mgr_data->find != nullptr && file_mgr_data->current_directory != nullptr)
    {

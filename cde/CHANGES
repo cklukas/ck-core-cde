@@ -1,4 +1,13 @@
 2026-12-03
+- dtfile: compute HiDPI- and content-aware initial window sizes for File
+  Manager and Application Manager (`InitialSize.h`, `Main.c`) instead of
+  applying unscaled 96-DPI pixel defaults (`555x400` / `700x250`), which
+  starved the file viewport at 2x DPI. A bounded `opendir`/`readdir` probe
+  (capped at 64 visible items) sizes the window to a comfortable icon grid
+  plus scaled chrome height while clamping strictly below full screen (at most
+  58% screen width and 62% screen height) and preserving explicit user
+  `dirWidth`/`dirHeight`/`toolWidth`/`toolHeight` resources. Added
+  `programs/dtfile/tests/check-initial-size.py` to `make check`.
 - dtstyle Beep: the dialog is laid out as a grid that holds at scale 1, at
   high DPI and with large fonts. The beep icon and the **Sound & MIDI...**,
   **Test** and **Default** buttons share the top row without overlapping;
