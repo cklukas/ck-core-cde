@@ -156,6 +156,12 @@ Boolean DtfileDecodeFileUri(const char *uri, char *path_out, size_t path_sz) {
     return path_out[0] == '/' ? True : False;
 }
 
+static void raise_and_activate_shell(Widget shell);
+
+void DtfileRaiseAndActivateShell(Widget shell) {
+    raise_and_activate_shell(shell);
+}
+
 static void raise_and_activate_shell(Widget shell) {
     if (!shell || !XtIsRealized(shell))
         return;

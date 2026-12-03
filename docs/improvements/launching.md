@@ -27,6 +27,53 @@ program through an unnecessary terminal window.
 
 *The executable Run... action makes its Terminal choice explicit.*
 
+## Front Panel launchers reuse open windows
+
+A click on a Front Panel or subpanel launcher whose application already has a
+window restores that window if it is minimized, raises it and gives it focus,
+instead of doing nothing or starting a second copy. This works the same in the
+X11 `dtwm` Front Panel and the Wayland `dtwm-panel`, with or without Xwayland.
+
+The Front Panel decides this for every launcher control:
+
+- An explicit `PUSH_RECALL True` (with `CLIENT_NAME`) recalls the named client;
+  an explicit `PUSH_RECALL False` always runs the push action, which is how a
+  launcher asks for a new instance on every click.
+- Without a `PUSH_RECALL` setting, an icon control recalls the program its push
+  action starts when that action, followed through `MAP` actions, is a
+  `COMMAND` action whose `EXEC_STRING` is a program without arguments (for
+  example `Dtstyle`, `Dticon`, `CkMixer`). This also covers controls installed
+  from the Application Manager or added in `~/.dt/types`.
+- ToolTalk actions and commands with arguments are left to the application,
+  which shows its existing window itself: Mail (`dtmail`) for an open mailbox,
+  Home and Applications (`dtfile`) for a view already open on that folder,
+  Trash, the System Status tabs (`ck-status`) and Monitors (`dtstyle`).
+
+| Launcher | Second click while its window is open |
+| --- | --- |
+| Mail, Calendar, Home, Text Editor, Printer, Style Manager, Applications, Information Manager, Trash, Notifications | Restores and raises the open window |
+| Text Editor subpanel: Icon Editor | Restores and raises the open window |
+| Printer subpanel: Print Manager | Restores and raises the open window |
+| Style subpanel: Desktop Style, System Status, Power, Network, Bluetooth, Audio Mixer, Sound & MIDI | Restores and raises the open window (System Status switches to the clicked tab) |
+| Text Editor subpanel: Terminal | Opens a new terminal window (by design) |
+| Applications subpanel: Software & Updates | Opens a new update terminal or package tool (by design) |
+| Quick Launch, Reload XDG Apps, Lock, Exit, On Item Help | Toggle, command or mode without an application window |
+
+Known limitations on Wayland:
+
+- Help Manager, Desktop Introduction and Front Panel Help open another help
+  window. Help viewer windows report their dialog shell name
+  (`helpWidget_popup`) as Wayland app ID instead of `dthelpview`, so the
+  Front Panel cannot find them; on X11, Help Manager restores its window.
+- Monitors (`dtstyle -display_dialog`) starts a second Style Manager, because
+  each native Wayland client has its own X server and the Style Manager
+  single-instance lock does not span processes.
+
+To make a launcher open a new window on every click, add `PUSH_RECALL False`
+to its control definition; to recall a client the Front Panel cannot infer,
+add `PUSH_RECALL True` and `CLIENT_NAME` with the client's `WM_CLASS` name
+(the Wayland app ID).
+
 ## XDG application indexing and `Super` Quick Launch (`WP-12`)
 
 - **Automatic XDG `.desktop` discovery (`dtappintegrate --xdg`):** Both

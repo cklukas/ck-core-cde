@@ -2058,7 +2058,7 @@ F_Push_Recall (String args, ClientData *pCD, XEvent *event)
     pPRP = (WmPushRecallArg *) args;
     pSD = (pCD) ? PSD_FOR_CLIENT(pCD) : ACTIVE_PSD;
 
-    if (pPRP->ixReg  < pSD->numPushRecallClients)
+    if (pPRP->ixReg >= 0 && pPRP->ixReg < pSD->numPushRecallClients)
     {
 	/* get slot for this client */
 	pPRCD = &(pSD->pPRCD[pPRP->ixReg]);
@@ -2162,6 +2162,11 @@ F_Push_Recall (String args, ClientData *pCD, XEvent *event)
 		pPRCD->tvTimeout.tv_usec %= 1000000;
 	    }
 	}
+    }
+    else if (pPRP->wmFunc)
+    {
+	/* Not a registered push recall client: just start it. */
+	pPRP->wmFunc (pPRP->pArgs, pCD, event);
     }
 
     return (True);

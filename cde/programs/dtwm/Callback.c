@@ -91,6 +91,8 @@ extern void SubpanelControlCreate (SubpanelData *, ControlData *, ControlData *,
                                    Widget, Boolean, Boolean);
 extern void WmSubpanelPosted (Display *, Window);
 extern int PushRecallGetData (char *);
+extern void PushRecallRegister (ControlData *, Boolean);
+extern Boolean FpControlPushRecall (ControlData *, char **);
 extern void SwitchButtonCreate (SwitchData *, Boolean);
 extern void AddControlActionList (ControlData *);
 
@@ -1461,6 +1463,7 @@ PushCB (Widget    w,
 
    PanelActionData * push_action;
    Boolean           push_recall;
+   char            * recall_client = nullptr;
    Boolean           unpost_subpanel = True;
 
    BoxData      * box_data;
@@ -1670,7 +1673,17 @@ PushCB (Widget    w,
    {
       control_type = (intptr_t) (control_data->element_values[CONTROL_TYPE].parsed_value);
       push_action = (PanelActionData *) (control_data->element_values[CONTROL_PUSH_ACTION].parsed_value);
-      push_recall = (Boolean) (intptr_t) (control_data->element_values[CONTROL_PUSH_RECALL].parsed_value);
+      push_recall = FpControlPushRecall (control_data, &recall_client);
+
+      /*  The action database may have been loaded after the control was  */
+      /*  created: register an inferred client on its first push.         */
+
+      if (push_recall && PushRecallGetData (recall_client) < 0)
+      {
+         PushRecallRegister (control_data, True);
+         if (PushRecallGetData (recall_client) < 0)
+            push_recall = False;
+      }
 
       switch (control_type)
       {
@@ -1768,12 +1781,7 @@ PushCB (Widget    w,
 		  XtFree (s1save);
 
 
-                  client_name = 
-		     (char *) control_data->element_values[CONTROL_CLIENT_NAME].parsed_value;
-
-                  if (client_name == nullptr)
-                     client_name = 
-		        (char *) control_data->element_values[CONTROL_LABEL].parsed_value;
+                  client_name = recall_client;
 
                   client_title = 
 		     (char *) control_data->element_values[CONTROL_LABEL].parsed_value;

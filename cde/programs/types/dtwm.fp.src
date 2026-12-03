@@ -87,6 +87,8 @@ CONTROL TextEditor
   ICON			Fppenpd
   LABEL			%|nls-18004-#Text Editor#|
   PUSH_ACTION		TextEditor
+  PUSH_RECALL		True
+  CLIENT_NAME		dtpad
   DROP_ACTION		TextEditor
   HELP_TOPIC		FPOnItemTextEditor
   HELP_VOLUME		FPanel
@@ -319,6 +321,7 @@ CONTROL Term
   ICON			Fpterm
   LABEL			%|nls-18014-#Terminal#|
   PUSH_ACTION		Terminal
+  PUSH_RECALL		False
   HELP_TOPIC		FPOnItemTerm
   HELP_VOLUME		FPanel
 }

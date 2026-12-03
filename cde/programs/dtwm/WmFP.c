@@ -48,6 +48,9 @@
 #include <Dt/Icon.h>
 #include <Dt/Wsm.h>
 #include <Dt/MacrosP.h>
+#include <Dt/DtsDb.h>
+#include <Dt/DtsMM.h>
+#include <Dt/ActionDb.h>
 
 #include <Xm/Form.h>
 #include <Xm/ToggleBG.h>
@@ -69,6 +72,7 @@
 #include "WmManage.h"
 #include "WmWinInfo.h"
 
+#include <ctype.h>
 #include <pwd.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -428,6 +432,229 @@ EmbeddedClientSetGeometry (WmFpEmbeddedClientData * embedded_client_data)
 
 
 
+
+/************************************************************************
+ *
+ *  Push recall inference
+ *	A launcher control without a PUSH_RECALL setting recalls the window
+ *	of the program it starts, instead of starting another copy, when that
+ *	program can be named: the control's push action, followed through
+ *	MAP actions, is a COMMAND action whose EXEC_STRING is a program
+ *	without arguments.  An explicit PUSH_RECALL (True or False) always
+ *	wins, so a control can still ask for a new instance on every click.
+ *	Actions with arguments or ToolTalk actions are left to the
+ *	application, which must show an existing window itself.
+ *
+ ************************************************************************/
+
+#define FP_INFER_CACHE_SIZE 64
+
+static struct
+{
+   char * action_name;
+   char * client_name;		/* nullptr: no inferred client */
+} fp_infer_cache[FP_INFER_CACHE_SIZE];
+
+static int fp_infer_cache_count = 0;
+
+
+/*  The record a no-argument invocation of action_name resolves to.  */
+
+static DtDtsMMRecord *
+FpFindZeroArgActionRecord (DtDtsMMDatabase * db,
+                           const char      * action_name)
+{
+   DtDtsMMRecord * records;
+   DtDtsMMRecord * any_count = nullptr;
+   DtShmBoson name_boson;
+   int i;
+
+   if (db == nullptr || db->recordCount <= 0 || action_name == nullptr)
+      return nullptr;
+
+   name_boson = _DtDtsMMStringToBoson (action_name);
+   if (name_boson == 0)
+      return nullptr;
+
+   records = (DtDtsMMRecord *) _DtDtsMMGetPtr (db->recordList);
+
+   for (i = 0; i < db->recordCount; i++)
+   {
+      DtDtsMMRecord * rec = &records[i];
+      const char * count;
+
+      if (rec->recordName != name_boson)
+         continue;
+
+      count = _DtDtsMMGetFieldByName (rec, _DtACTION_ARG_COUNT);
+
+      if (count != nullptr && strcmp (count, "0") == 0)
+         return rec;
+
+      if (any_count == nullptr &&
+          (count == nullptr || strcmp (count, "*") == 0 || strcmp (count, "<1") == 0))
+         any_count = rec;
+   }
+
+   return any_count;
+}
+
+
+/*  The program name of a bare EXEC_STRING ("/usr/dt/bin/dtcm" -> "dtcm"),  */
+/*  or nullptr when the string carries arguments or is empty.               */
+
+char *
+FpProgramOfExecString (const char * exec_string)
+{
+   const char * p = exec_string;
+   const char * start;
+   const char * end;
+   const char * base;
+   char * result;
+
+   if (p == nullptr)
+      return nullptr;
+
+   while (*p && isspace ((unsigned char) *p))
+      p++;
+
+   start = p;
+
+   while (*p && !isspace ((unsigned char) *p))
+      p++;
+
+   end = p;
+
+   while (*p && isspace ((unsigned char) *p))
+      p++;
+
+   if (start == end || *p != '\0')
+      return nullptr;
+
+   for (p = start; p < end; p++)
+      if (*p == '%' || *p == '\'' || *p == '"' || *p == '$' || *p == '`' || *p == ';')
+         return nullptr;
+
+   base = start;
+   for (p = start; p < end; p++)
+      if (*p == '/')
+         base = p + 1;
+
+   if (base == end)
+      return nullptr;
+
+   result = XtMalloc ((Cardinal) (end - base + 1));
+   memcpy (result, base, (size_t) (end - base));
+   result[end - base] = '\0';
+   return result;
+}
+
+
+static char *
+FpInferActionClient (const char * action_name)
+{
+   DtDtsMMDatabase * db = _DtDtsMMGet (_DtACTION_NAME);
+   const char * name = action_name;
+   int depth;
+
+   for (depth = 0; depth < 8 && name != nullptr; depth++)
+   {
+      DtDtsMMRecord * rec = FpFindZeroArgActionRecord (db, name);
+      const char * type;
+
+      if (rec == nullptr)
+         return nullptr;
+
+      type = _DtDtsMMGetFieldByName (rec, _DtACTION_TYPE);
+
+      if (type != nullptr && strcmp (type, _DtACTION_MAP) == 0)
+      {
+         name = _DtDtsMMGetFieldByName (rec, _DtACTION_MAP_ACTION);
+         continue;
+      }
+
+      if (type != nullptr && strcmp (type, _DtACTION_COMMAND) != 0)
+         return nullptr;
+
+      return FpProgramOfExecString (_DtDtsMMGetFieldByName (rec, _DtACTION_EXEC_STRING));
+   }
+
+   return nullptr;
+}
+
+
+/*  Returns True when a push of control_data should recall a running    */
+/*  client; *client_name then names it (owned by the control or by the */
+/*  inference cache, not to be freed).                                  */
+
+Boolean
+FpControlPushRecall (ControlData * control_data,
+                     char       ** client_name)
+{
+   ElementValue * ev;
+   PanelActionData * push_action;
+   char * name = nullptr;
+   int i;
+
+   if (client_name)
+      *client_name = nullptr;
+
+   if (control_data == nullptr || control_data->element_values == nullptr)
+      return False;
+
+   ev = control_data->element_values;
+
+   if (ev[CONTROL_PUSH_RECALL].use_default == False)
+   {
+      if (!(intptr_t) ev[CONTROL_PUSH_RECALL].parsed_value)
+         return False;
+
+      name = (char *) ev[CONTROL_CLIENT_NAME].parsed_value;
+      if (name == nullptr)
+         name = (char *) ev[CONTROL_LABEL].parsed_value;
+
+      if (client_name)
+         *client_name = name;
+      return name != nullptr;
+   }
+
+   if ((intptr_t) ev[CONTROL_TYPE].parsed_value != CONTROL_ICON)
+      return False;
+
+   push_action = (PanelActionData *) ev[CONTROL_PUSH_ACTION].parsed_value;
+   if (push_action == nullptr || push_action->action_name == nullptr)
+      return False;
+
+   for (i = 0; i < fp_infer_cache_count; i++)
+      if (strcmp (fp_infer_cache[i].action_name, push_action->action_name) == 0)
+         break;
+
+   if (i < fp_infer_cache_count)
+      name = fp_infer_cache[i].client_name;
+   else
+   {
+      DtDtsMMDatabase * db = _DtDtsMMGet (_DtACTION_NAME);
+
+      name = FpInferActionClient (push_action->action_name);
+
+      /*  Remember the answer only once the action database is loaded.  */
+
+      if (db != nullptr && db->recordCount > 0 &&
+          fp_infer_cache_count < FP_INFER_CACHE_SIZE)
+      {
+         fp_infer_cache[fp_infer_cache_count].action_name =
+            XtNewString (push_action->action_name);
+         fp_infer_cache[fp_infer_cache_count].client_name = name;
+         fp_infer_cache_count++;
+      }
+   }
+
+   if (client_name)
+      *client_name = name;
+   return name != nullptr;
+}
+
+
 /************************************************************************
  *
  *  PushRecallRegister
@@ -466,10 +693,8 @@ PushRecallRegister (ControlData * control_data,
 
    if (install)
    {
-      client_name = (char *) control_data->element_values[CONTROL_CLIENT_NAME].parsed_value;
-
-      if (client_name == nullptr)
-        client_name = (char *) control_data->element_values[CONTROL_LABEL].parsed_value;
+      if (!FpControlPushRecall (control_data, &client_name) || client_name == nullptr)
+         return;
 
 
       /*  First see if this is an update to an already installed     */
@@ -609,8 +834,8 @@ PushRecallGetData (char * client_name)
       if (strcmp (client_name, push_recall_list[i].pchResName) == 0)
          return (i);
 
-   /* Should never get here */
-   return 0;
+   /* Not registered: the caller starts the client instead of recalling it */
+   return -1;
 }
    
  

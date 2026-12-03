@@ -4618,6 +4618,53 @@ ViewDirectoryProc(
  ************************************************************************/
 
 
+/*
+ * A Front Panel Home or Applications request shows the view that is already
+ * open on that folder, restoring it if it is minimized, instead of opening
+ * another one.  Home reuses a normal File Manager view on the home folder;
+ * Applications reuses an Application Manager view on the requested folder.
+ * Views with a title, help volume or restricted tree of their own are only
+ * reused by the request type that created them.
+ */
+static Boolean
+ShowExistingView(const char *dir, Boolean toolbox)
+{
+   char want_real[MAX_PATH + 1];
+   int i;
+
+   if (dir == nullptr || realpath(dir, want_real) == nullptr)
+      return False;
+
+   for (i = 0; i < view_count; i++)
+   {
+      DialogData *dd;
+      FileMgrData *fmd;
+      FileMgrRec *fmr;
+      char dir_real[MAX_PATH + 1];
+
+      if (view_set[i] == nullptr || view_set[i]->dialog_data == nullptr)
+         continue;
+      dd = (DialogData *) view_set[i]->dialog_data;
+      fmd = (FileMgrData *) dd->data;
+      if (fmd == nullptr || fmd->IsTrashCan || fmd->current_directory == nullptr)
+         continue;
+      if (toolbox ? !fmd->toolbox
+                  : (fmd->toolbox || fmd->restricted_directory != nullptr))
+         continue;
+      if (realpath(fmd->current_directory, dir_real) == nullptr ||
+          strcmp(dir_real, want_real) != 0)
+         continue;
+      fmr = (FileMgrRec *) fmd->file_mgr_rec;
+      if (fmr == nullptr || fmr->shell == nullptr || !XtIsRealized(fmr->shell))
+         continue;
+
+      XtMapWidget(fmr->shell);
+      DtfileRaiseAndActivateShell(fmr->shell);
+      return True;
+   }
+   return False;
+}
+
 static void
 ViewHomeDirectoryHandler(
    Tt_message msg)
@@ -4645,6 +4692,15 @@ ViewHomeDirectoryHandler(
    numArgs = 0;
    if (msg) numArgs = tt_message_args_count(msg);
    if (tt_is_err(tt_int_error(numArgs))) numArgs = 0;
+
+   if (msg && numArgs == 0 && ShowExistingView(homeDir, False))
+   {
+      XtFree(tmp_path);
+      tt_message_reply(msg);
+      tttk_message_destroy(msg);
+      return;
+   }
+
    if (numArgs > 0)
    {
       special_view = True;
@@ -4817,6 +4873,15 @@ ViewToolsDirectoryHandler(
 
    if (msg) numArgs = tt_message_args_count(msg);
    if (tt_is_err(tt_int_error( numArgs ))) numArgs = 0;
+
+   if (msg && msgFile != nullptr && ShowExistingView(msgFile, True))
+   {
+      tt_free(msgFile);
+      XtFree(tmp_path);
+      tt_message_reply(msg);
+      tttk_message_destroy(msg);
+      return;
+   }
 
    if(msgFile != nullptr)
    {

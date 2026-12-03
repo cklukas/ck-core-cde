@@ -19,6 +19,10 @@ Boolean DtfileDecodeFileUri(const char *uri, char *path_out, size_t path_sz);
 /* Register org.freedesktop.FileManager1 on the session D-Bus and attach to Xt. */
 void DtfileFileManagerServiceInit(Widget toplevel_widget);
 
+/* Map, raise and activate a File Manager shell in the current workspace,
+ * restoring it if it is minimized (X11 and Wayland). */
+void DtfileRaiseAndActivateShell(Widget shell);
+
 /* Release D-Bus resources cleanly on exit. */
 void DtfileFileManagerServiceShutdown(void);
 

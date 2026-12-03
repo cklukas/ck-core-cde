@@ -13,6 +13,26 @@
   `lib/DtWidget` runs `tests/check-date-sheet-layout.py`, which draws every
   date of the year at scale 1 and 2 under Xvfb and checks the drawn ink, and
   checks the paper area against the stock images.
+- dtwm, dtwm-panel, dtfile: Every Front Panel and subpanel launcher now
+  restores and raises its application's open window instead of starting
+  another copy or doing nothing:
+  - Front Panel (X11 `dtwm` and Wayland `dtwm-panel`, shared `WmFP.c`): a
+    control without a `PUSH_RECALL` setting recalls the program its push
+    action starts when the action (followed through `MAP` actions) is a
+    `COMMAND` with a bare `EXEC_STRING`, such as Icon Editor, Printer, Audio
+    Mixer and Sound & MIDI, and controls installed from the Application
+    Manager. An explicit `PUSH_RECALL` always wins.
+  - `dtwm.fp`: Text Editor recalls `dtpad`; Terminal declares
+    `PUSH_RECALL False` and keeps opening a new window on every click.
+  - dtfile: the Home and Applications requests show a view already open on
+    that folder (restoring it when minimized) instead of opening another one.
+  - Docs: `docs/improvements/launching.md` lists every default launcher,
+    the ones that open a new window by design, and two Wayland limitations
+    (help viewer windows and Monitors).
+  - X11 dtwm `F_Push_Recall` starts a client whose name is not registered
+    instead of acting on the first push recall slot.
+  - Tests: `dtwm/tests/check-panel-recall-inference.py` (with a
+    `--source-revision` negative control).
 - dtmail, dtwm-panel: A Front Panel click now restores a minimized Mailer or
   Calendar window instead of doing nothing or starting a second copy:
   - dtmail: when the Mail control (or Open Mailbox) asks for a mailbox that is

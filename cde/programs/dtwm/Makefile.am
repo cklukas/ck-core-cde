@@ -46,6 +46,7 @@ EXTRA_DIST = tests/check-property-readers.py tests/property-client.c \
              tests/check-dtwm-icon-order.py \
              tests/check-dtwm-push-recall.py \
              tests/check-panel-recall-registry.py \
+             tests/check-panel-recall-inference.py \
              tests/check-color-sync-theme.py \
              wayland/protocols/wlr-layer-shell-unstable-v1.xml \
              wayland/protocols/wlr-output-power-management-unstable-v1.xml \
@@ -61,6 +62,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-quit-signal.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-dtwm-hardening.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-panel-recall-registry.py
+	CC="$(CC)" python3 $(srcdir)/tests/check-panel-recall-inference.py
 	python3 $(srcdir)/tests/check-dtappintegrate-curated.py
 	python3 $(srcdir)/tests/check-color-sync-theme.py --tool ./cde-color-sync
 if BUILD_DTWM_WAYLAND

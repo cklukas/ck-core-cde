@@ -2097,8 +2097,7 @@ ControlCreateAndRegister (Widget        parent,
    
    if (!main_copy)
    {
-      if ((intptr_t) control_data->element_values[CONTROL_PUSH_RECALL].parsed_value)
-         PushRecallRegister (control_data, True);
+      PushRecallRegister (control_data, True);
 
       if ((intptr_t) control_data->element_values[CONTROL_TYPE].parsed_value == CONTROL_CLIENT)
          EmbeddedClientRegister (control_data, True);
@@ -4072,8 +4071,7 @@ ToggleDefaultControl (ControlData  * main_control_data,
       control_icon = main_control_data->icon;
       main_control_data->icon = subpanel_data->main_panel_icon_copy;
 
-      if ((intptr_t) main_control_data->element_values[CONTROL_PUSH_RECALL].parsed_value)
-         PushRecallRegister (main_control_data, True);
+      PushRecallRegister (main_control_data, True);
 
       if ((intptr_t) main_control_data->element_values[CONTROL_TYPE].parsed_value == CONTROL_CLIENT)
          EmbeddedClientRegister (main_control_data, True);
@@ -4090,8 +4088,7 @@ ToggleDefaultControl (ControlData  * main_control_data,
    }
    else
    {
-      if ((intptr_t) subpanel_data->default_control->element_values[CONTROL_PUSH_RECALL].parsed_value)
-         PushRecallRegister (subpanel_data->default_control, True);
+      PushRecallRegister (subpanel_data->default_control, True);
 
       if ((intptr_t) subpanel_data->default_control->element_values[CONTROL_TYPE].parsed_value == CONTROL_CLIENT)
          EmbeddedClientRegister (subpanel_data->default_control, True);

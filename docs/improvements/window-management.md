@@ -41,7 +41,9 @@ selection visible and supports pointer hover and pinning. It is enabled by the
 - clicking a Front Panel or subpanel item whose application is already open
   moves or switches to the window as needed, restores it if minimized, raises
   it to the foreground, and grants active keyboard focus on both X11 `dtwm` and
-  Wayland (`dtwm-wayland`); and
+  Wayland (`dtwm-wayland`); see
+  [Front Panel launchers reuse open windows](launching.md#front-panel-launchers-reuse-open-windows)
+  for which launchers do this and which open a new window by design; and
 - **Style Manager → Window** configures **Minimize / Restore Animation**
   (`Dtwm*minimizeAnimation`), **Maximize / Restore Animation**
   (`Dtwm*maximizeAnimation`), and **Animation Speed** (`Dtwm*animationSpeed`:
