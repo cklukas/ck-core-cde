@@ -241,5 +241,40 @@ typedef struct _DtControlRec
 #define G_UseLabelAdjustment(g)	(g -> control.use_label_adj)
 
 
+/*	Calendar sheet date layout.
+ *
+ *	Shared by the Front Panel date control and dtcm's minimized icon:
+ *	both draw a month line and a day number on the tear-off sheet images
+ *	FpCM / IcCM (48x48 .l and 32x32 .m, possibly DPI-scaled).  The layout
+ *	is computed from the glyphs' ink, so the two lines sit inside the
+ *	paper area below the rings with equal top and bottom margins and clear
+ *	of the curled corner.  All rectangles and origins are relative to the
+ *	image's top-left corner; month_x/month_y and day_x/day_y are the
+ *	XmStringDraw origins (XmALIGNMENT_BEGINNING).
+ */
+typedef struct __DtDateSheetLayout
+{
+	XmRenderTable	month_rt;
+	XmRenderTable	day_rt;
+	Position	month_x, month_y;
+	Position	day_x, day_y;
+	XRectangle	box;		/* paper text area */
+	XRectangle	curl;		/* curled corner, keep clear */
+	XRectangle	month_ink;
+	XRectangle	day_ink;
+} _DtDateSheetLayout;
+
+extern Boolean _DtDateSheetLayoutCreate(Widget ref, int image_width,
+					int image_height, XmString month,
+					XmString day,
+					_DtDateSheetLayout *layout);
+extern void _DtDateSheetLayoutDraw(Display *display, Drawable drawable,
+				   GC gc, Position image_x, Position image_y,
+				   XmString month, XmString day,
+				   const _DtDateSheetLayout *layout,
+				   XRectangle *clip);
+extern void _DtDateSheetLayoutFree(_DtDateSheetLayout *layout);
+
+
 #endif /* _DtControlP_h */
 /* DON'T ADD ANYTHING AFTER THIS #endif */

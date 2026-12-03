@@ -62,6 +62,9 @@
 #include <Xm/ManagerP.h>
 #include <Dt/MacrosP.h>
 #include <langinfo.h>
+#include <string.h>
+#include <strings.h>
+#include <X11/Xft/Xft.h>
 #include "DtWidgetI.h"
 #include "DtSvcInternal.h"
 
@@ -1356,6 +1359,423 @@ GetPositions(
 }
 
 
+
+/*-------------------------------------------------------------
+**	Calendar sheet date layout
+**
+**	The stock sheet images (FpCM, IcCM) share one geometry per size:
+**	the paper below the ring hooks and above the bottom edge, and the
+**	curled corner at the lower right.  Values are source pixels; the
+**	image may be scaled by an integer DPI factor.
+*/
+typedef struct
+{
+  int base;		/* source image width and height */
+  int x0, y0, x1, y1;	/* paper text area, half-open */
+  int curl_x, curl_y;	/* curled corner from here to x1, y1 */
+} DateSheetGeometry;
+
+static const DateSheetGeometry date_sheet_geometry[] =
+{
+  { 48, 10, 9, 39, 42, 33, 36 },
+  { 32, 4, 7, 27, 29, 22, 24 },
+};
+
+typedef struct
+{
+  XmRenderTable rt;
+  int ascent;		/* line ascent XmStringDraw uses for the baseline */
+  int ink_x, ink_y;	/* ink offset from the origin / baseline */
+  int ink_w, ink_h;
+  int ref_w;		/* ink width of the sizing reference text */
+  int line_top;		/* extent the line reserves around the baseline: */
+  int line_bot;		/* its ink united with the font's reference glyphs */
+} DateSheetText;
+
+static char *
+DateSheetUnparse (XmString xs)
+{
+  if (xs == nullptr)
+    return nullptr;
+  return (char *) XmStringUnparse (xs, nullptr, XmCHARSET_TEXT,
+				   XmCHARSET_TEXT, nullptr, 0, XmOUTPUT_ALL);
+}
+
+static void
+DateSheetExtents (Display *d, XftFont *font, const char *s,
+		  Boolean utf8, XGlyphInfo *gi)
+{
+  memset (gi, 0, sizeof (*gi));
+  if (s == nullptr || *s == '\0')
+    return;
+  if (utf8)
+    XftTextExtentsUtf8 (d, font, (const FcChar8 *) s, (int) strlen (s), gi);
+  else
+    XftTextExtents8 (d, font, (const FcChar8 *) s, (int) strlen (s), gi);
+}
+
+/*	Open "Sans" at pt points in the given style and measure text (and,
+ *	optionally, a reference string for the width check).  Returns False
+ *	when Xft is not available for this rendition.
+ */
+static Boolean
+DateSheetMeasure (Widget ref, const char *style, int pt, XmString xs,
+		  const char *text, const char *ref_text,
+		  const char *line_ref, Boolean utf8, DateSheetText *out)
+{
+  Arg args[5];
+  int ac = 0;
+  XtPointer xft = nullptr;
+  XmRendition rend;
+  XGlyphInfo gi;
+  Display *d = XtDisplayOfObject (ref);
+
+  memset (out, 0, sizeof (*out));
+  XtSetArg (args[ac], XmNfontType, XmFONT_IS_XFT); ac++;
+  XtSetArg (args[ac], XmNfontName, (XtArgVal) "Sans"); ac++;
+  XtSetArg (args[ac], XmNfontSize, pt); ac++;
+  XtSetArg (args[ac], XmNfontStyle, (XtArgVal) style); ac++;
+  rend = XmRenditionCreate (ref, XmFONTLIST_DEFAULT_TAG, args, ac);
+  if (rend == nullptr)
+    return False;
+
+  ac = 0;
+  XtSetArg (args[ac], XmNxftFont, &xft); ac++;
+  XmRenditionRetrieve (rend, args, ac);
+  if (xft == nullptr || xft == (XtPointer) XmAS_IS)
+    {
+      XmRenditionFree (rend);
+      return False;
+    }
+
+  XftFont *font = (XftFont *) xft;
+  DateSheetExtents (d, font, text, utf8, &gi);
+  out->ink_x = -gi.x;
+  out->ink_y = -gi.y;
+  out->ink_w = gi.width;
+  out->ink_h = gi.height;
+  out->ref_w = gi.width;
+  out->line_top = out->ink_y;
+  out->line_bot = out->ink_y + out->ink_h;
+  DateSheetExtents (d, font, line_ref, utf8, &gi);
+  if (gi.height > 0)
+    {
+      out->line_top = Min (out->line_top, -gi.y);
+      out->line_bot = Max (out->line_bot, -gi.y + (int) gi.height);
+    }
+  if (ref_text != nullptr)
+    {
+      DateSheetExtents (d, font, ref_text, utf8, &gi);
+      if ((int) gi.width > out->ref_w)
+	out->ref_w = gi.width;
+    }
+
+  out->rt = XmRenderTableAddRenditions (nullptr, &rend, 1, XmMERGE_NEW);
+  XmRenditionFree (rend);
+  if (out->rt == nullptr)
+    return False;
+  /* Where XmStringDraw puts the baseline below the origin. */
+  out->ascent = XmStringBaseline (out->rt, xs);
+  return True;
+}
+
+/*	Ink height above the baseline: months like "Sep" or "Aug" are sized
+ *	by their capitals, not by the descender.
+ */
+static int
+DateSheetCapHeight (const DateSheetText *t)
+{
+  int above = -t->ink_y;
+  return (above > 0 && above < t->ink_h) ? above : t->ink_h;
+}
+
+/*	Largest point size whose text fits max_w and whose cap height fits
+ *	max_h, but at least a legible size.  Binary search: ink grows with the
+ *	point size.
+ */
+static Boolean
+DateSheetFit (Widget ref, const char *style, XmString xs, const char *text,
+	      const char *ref_text, const char *line_ref, Boolean utf8, int max_w, int max_h,
+	      DateSheetText *out)
+{
+  int lo = 3, hi = 96, best = 0;
+  DateSheetText t;
+
+  while (lo <= hi)
+    {
+      int pt = (lo + hi) / 2;
+      if (!DateSheetMeasure (ref, style, pt, xs, text, ref_text, line_ref,
+			     utf8, &t))
+	return False;
+      XmRenderTableFree (t.rt);
+      /* Below an ascent of about 8 pixels the glyphs blur into an
+       * unreadable smudge; never fit smaller than that. */
+      if (t.ascent < 9 ||
+	  (t.ref_w <= max_w && DateSheetCapHeight (&t) <= max_h))
+	{
+	  best = pt;
+	  lo = pt + 1;
+	}
+      else
+	hi = pt - 1;
+    }
+  return DateSheetMeasure (ref, style, best > 0 ? best : 3, xs, text,
+			   ref_text, line_ref, utf8, out);
+}
+
+static Boolean
+DateSheetRectsOverlap (const XRectangle *a, const XRectangle *b)
+{
+  return a->width > 0 && a->height > 0 && b->width > 0 && b->height > 0 &&
+	 a->x < b->x + (int) b->width && b->x < a->x + (int) a->width &&
+	 a->y < b->y + (int) b->height && b->y < a->y + (int) a->height;
+}
+
+/*	Place both lines from their ink: centred horizontally on the paper,
+ *	the pair centred vertically between the rings and the bottom edge.
+ */
+static void
+DateSheetPlace (_DtDateSheetLayout *lay, const DateSheetText *mon,
+		const DateSheetText *day, int gap)
+{
+  int mon_h = mon->line_bot - mon->line_top;
+  int day_h = day->line_bot - day->line_top;
+  int block = mon_h + gap + day_h;
+  int top = lay->box.y + ((int) lay->box.height - block + 1) / 2;
+  int cx2 = 2 * lay->box.x + (int) lay->box.width;	/* twice the centre */
+  int mon_base = top - mon->line_top;
+  int day_base = top + mon_h + gap - day->line_top;
+
+  lay->month_ink.x = (short) ((cx2 - mon->ink_w) / 2);
+  lay->month_ink.y = (short) (mon_base + mon->ink_y);
+  lay->month_ink.width = (unsigned short) mon->ink_w;
+  lay->month_ink.height = (unsigned short) mon->ink_h;
+  lay->month_x = (Position) (lay->month_ink.x - mon->ink_x);
+  lay->month_y = (Position) (mon_base - mon->ascent);
+
+  lay->day_ink.x = (short) ((cx2 - day->ink_w) / 2);
+  lay->day_ink.y = (short) (day_base + day->ink_y);
+  lay->day_ink.width = (unsigned short) day->ink_w;
+  lay->day_ink.height = (unsigned short) day->ink_h;
+  lay->day_x = (Position) (lay->day_ink.x - day->ink_x);
+  lay->day_y = (Position) (day_base - day->ascent);
+}
+
+/*	Does the day line, at the width of the widest date, reach the curl?
+ *	Using the reference width keeps one day size for the whole month.
+ */
+static Boolean
+DateSheetDayReach (const _DtDateSheetLayout *lay, const DateSheetText *day,
+		   const XRectangle *curl)
+{
+  XRectangle r;
+  int w = Max (day->ink_w, day->ref_w);
+
+  r.y = (short) (lay->day_ink.y - day->ink_y + day->line_top);
+  r.height = (unsigned short) (day->line_bot - day->line_top);
+  r.x = (short) ((2 * lay->box.x + (int) lay->box.width - w) / 2);
+  r.width = (unsigned short) w;
+  return DateSheetRectsOverlap (&r, curl);
+}
+
+Boolean
+_DtDateSheetLayoutCreate (Widget ref, int image_width, int image_height,
+			  XmString month, XmString day,
+			  _DtDateSheetLayout *lay)
+{
+  const DateSheetGeometry *geo = &date_sheet_geometry[0];
+  double sx, sy;
+  char *mon_text = nullptr, *day_text = nullptr;
+  Boolean utf8, ok = False;
+  DateSheetText mt, dt;
+  XRectangle curl_pad;
+
+  memset (lay, 0, sizeof (*lay));
+  if (ref == nullptr || month == nullptr || day == nullptr ||
+      image_width < 24 || image_height < 24)
+    return False;
+
+  /*	Prefer an exact integer scale of the 48 or 32 pixel image.
+   */
+  for (size_t i = 0; i < XtNumber (date_sheet_geometry); i++)
+    if (image_width % date_sheet_geometry[i].base == 0 &&
+	image_height % date_sheet_geometry[i].base == 0)
+      {
+	geo = &date_sheet_geometry[i];
+	break;
+      }
+  sx = (double) image_width / geo->base;
+  sy = (double) image_height / geo->base;
+
+  lay->box.x = (short) (geo->x0 * sx + 0.5);
+  lay->box.y = (short) (geo->y0 * sy + 0.5);
+  lay->box.width = (unsigned short) ((geo->x1 - geo->x0) * sx + 0.5);
+  lay->box.height = (unsigned short) ((geo->y1 - geo->y0) * sy + 0.5);
+  lay->curl.x = (short) (geo->curl_x * sx + 0.5);
+  lay->curl.y = (short) (geo->curl_y * sy + 0.5);
+  lay->curl.width = (unsigned short) ((geo->x1 - geo->curl_x) * sx + 0.5);
+  lay->curl.height = (unsigned short) ((geo->y1 - geo->curl_y) * sy + 0.5);
+
+  int bw = lay->box.width, bh = lay->box.height;
+  int pad_x = Max (1, (bw * 8 + 50) / 100);
+  int gap = Max (1, (bh * 4 + 50) / 100);
+  int max_w = bw - 2 * pad_x;
+  int mon_max_h = Max (4, (bh * 18 + 50) / 100);
+  int day_max_h = Max (5, (bh * 38 + 50) / 100);
+
+  mon_text = DateSheetUnparse (month);
+  day_text = DateSheetUnparse (day);
+  if (mon_text == nullptr || day_text == nullptr)
+    goto done;
+  {
+    const char *cs = nl_langinfo (CODESET);
+    utf8 = cs != nullptr && (strcasecmp (cs, "UTF-8") == 0 ||
+			     strcasecmp (cs, "utf8") == 0);
+  }
+
+  if (!DateSheetFit (ref, "Regular", month, mon_text, nullptr, "Hg", utf8,
+		     max_w, mon_max_h, &mt))
+    goto done;
+
+  /*	The day uses the widest two-digit date as its width reference, so
+   *	its size does not change between the 9th and the 10th.  Medium where
+   *	the font has it; fontconfig falls back to the regular face.
+   */
+  if (!DateSheetFit (ref, "Medium", day, day_text, "28", "0123456789",
+		     utf8, max_w, day_max_h, &dt))
+    {
+      XmRenderTableFree (mt.rt);
+      goto done;
+    }
+
+  /*	Keep one pixel clear of the curled corner; shrink the day if the
+   *	centred pair would reach it.
+   */
+  curl_pad.x = (short) (lay->curl.x - 1);
+  curl_pad.y = (short) (lay->curl.y - 1);
+  curl_pad.width = (unsigned short) (lay->curl.width + 1);
+  curl_pad.height = (unsigned short) (lay->curl.height + 1);
+  DateSheetPlace (lay, &mt, &dt, gap);
+  while (DateSheetDayReach (lay, &dt, &curl_pad))
+    {
+      DateSheetText smaller;
+      int cap = DateSheetCapHeight (&dt);
+      if (cap <= 4 ||
+	  !DateSheetFit (ref, "Medium", day, day_text, "28", "0123456789",
+			 utf8, max_w, cap - 1, &smaller))
+	break;
+      if (DateSheetCapHeight (&smaller) >= cap)
+	{
+	  /* At the legibility floor already. */
+	  XmRenderTableFree (smaller.rt);
+	  break;
+	}
+      XmRenderTableFree (dt.rt);
+      dt = smaller;
+      DateSheetPlace (lay, &mt, &dt, gap);
+    }
+
+  lay->month_rt = mt.rt;
+  lay->day_rt = dt.rt;
+  ok = True;
+
+done:
+  XtFree (mon_text);
+  XtFree (day_text);
+  return ok;
+}
+
+void
+_DtDateSheetLayoutDraw (Display *d, Drawable drawable, GC gc,
+			Position image_x, Position image_y,
+			XmString month, XmString day,
+			const _DtDateSheetLayout *lay, XRectangle *clip)
+{
+  XRectangle box = lay->box;
+
+  box.x += image_x;
+  box.y += image_y;
+  if (clip == nullptr)
+    clip = &box;
+  if (lay->month_rt != nullptr)
+    XmStringDraw (d, drawable, lay->month_rt, month, gc,
+		  image_x + lay->month_x, image_y + lay->month_y,
+		  lay->box.width + lay->box.x, XmALIGNMENT_BEGINNING,
+		  XmSTRING_DIRECTION_L_TO_R, clip);
+  if (lay->day_rt != nullptr)
+    XmStringDraw (d, drawable, lay->day_rt, day, gc,
+		  image_x + lay->day_x, image_y + lay->day_y,
+		  lay->box.width + lay->box.x, XmALIGNMENT_BEGINNING,
+		  XmSTRING_DIRECTION_L_TO_R, clip);
+}
+
+void
+_DtDateSheetLayoutFree (_DtDateSheetLayout *lay)
+{
+  if (lay == nullptr)
+    return;
+  if (lay->month_rt != nullptr)
+    XmRenderTableFree (lay->month_rt);
+  if (lay->day_rt != nullptr)
+    XmRenderTableFree (lay->day_rt);
+  lay->month_rt = lay->day_rt = nullptr;
+}
+
+/*	The Front Panel redraws its date control on every expose; keep the
+ *	last layout so the fonts are fitted only when the date or the image
+ *	size changes.
+ */
+static struct
+{
+  Display *display;
+  int width, height;
+  char *month, *day;
+  _DtDateSheetLayout layout;
+  Boolean valid;
+} date_sheet_cache;
+
+static const _DtDateSheetLayout *
+DateSheetCachedLayout (Widget ref, int w, int h, XmString month, XmString day)
+{
+  char *mon_text = DateSheetUnparse (month);
+  char *day_text = DateSheetUnparse (day);
+  const _DtDateSheetLayout *result = nullptr;
+
+  if (mon_text == nullptr || day_text == nullptr)
+    {
+      XtFree (mon_text);
+      XtFree (day_text);
+      return nullptr;
+    }
+
+  if (date_sheet_cache.valid &&
+      date_sheet_cache.display == XtDisplayOfObject (ref) &&
+      date_sheet_cache.width == w && date_sheet_cache.height == h &&
+      strcmp (date_sheet_cache.month, mon_text) == 0 &&
+      strcmp (date_sheet_cache.day, day_text) == 0)
+    {
+      XtFree (mon_text);
+      XtFree (day_text);
+      return &date_sheet_cache.layout;
+    }
+
+  if (date_sheet_cache.valid)
+    _DtDateSheetLayoutFree (&date_sheet_cache.layout);
+  XtFree (date_sheet_cache.month);
+  XtFree (date_sheet_cache.day);
+  date_sheet_cache.month = mon_text;
+  date_sheet_cache.day = day_text;
+  date_sheet_cache.display = XtDisplayOfObject (ref);
+  date_sheet_cache.width = w;
+  date_sheet_cache.height = h;
+  date_sheet_cache.valid =
+    _DtDateSheetLayoutCreate (ref, w, h, month, day, &date_sheet_cache.layout);
+  if (date_sheet_cache.valid)
+    result = &date_sheet_cache.layout;
+  return result;
+}
+
+
 
 /*-------------------------------------------------------------
 **	Draw
@@ -1542,89 +1962,30 @@ Draw(
     {
       if (G_ControlType (g) == XmCONTROL_DATE)
 	{
-	  /* Render month + prominent bold day number with Xft fitted to the
-	   * date icon bounds so Front Panel matches dtcm's desktop icon. */
+	  /* Month and day on the calendar sheet, laid out from their ink so
+	   * the pair sits evenly inside the paper of the drawn image. */
 	  Boolean drew_xft = False;
-	  if (!bMono && G_String (g) != nullptr && G_AltString (g) != nullptr &&
-	      G_Width (g) >= 24 && G_Height (g) >= 24)
+	  if (!bMono && G_Pixmap (g) && G_String (g) != nullptr &&
+	      G_AltString (g) != nullptr)
 	    {
-	      int iw = (int)G_Width (g);
-	      int ih = (int)G_Height (g);
-	      int page_x = (iw >= 44) ? 6 : 4;
-	      int page_w = iw - 2 * page_x;
-	      int page_top = (ih >= 44) ? 9 : 6;
-	      int page_bot = ih - ((ih >= 44) ? 5 : 3);
-	      int page_h = page_bot - page_top;
-	      int max_text_w = page_w - 4;
-	      int max_mon_h = (page_h * 34) / 100;
-	      int max_day_h = (page_h * 58) / 100;
-	      Widget ref_w = XtParent ((Widget) g);
-	      XmRenderTable mon_rt = nullptr, day_rt = nullptr;
-	      Dimension mw = 0, mh = 0, dw = 0, dh = 0;
+	      const _DtDateSheetLayout *lay;
+	      XRectangle dclip;
 
-	      for (int pt = 14; pt >= 5; pt--)
+	      _DtProcessLock ();
+	      lay = DateSheetCachedLayout ((Widget) g, (int) G_PixmapWidth (g),
+					  (int) G_PixmapHeight (g),
+					  G_String (g), G_AltString (g));
+	      if (lay != nullptr)
 		{
-		  Arg rargs[5];
-		  int rac = 0;
-		  XtSetArg (rargs[rac], XmNfontType, XmFONT_IS_XFT); rac++;
-		  XtSetArg (rargs[rac], XmNfontName, (XtArgVal)"Sans:rgba=none"); rac++;
-		  XtSetArg (rargs[rac], XmNfontSize, pt); rac++;
-		  XtSetArg (rargs[rac], XmNfontStyle, (XtArgVal)"Regular"); rac++;
-		  XmRendition rend = XmRenditionCreate (ref_w, XmFONTLIST_DEFAULT_TAG, rargs, rac);
-		  if (!rend) continue;
-		  XmRenderTable rt = XmRenderTableAddRenditions (nullptr, &rend, 1, XmMERGE_NEW);
-		  XmRenditionFree (rend);
-		  if (!rt) continue;
-		  Dimension tw = 0, th = 0;
-		  XmStringExtent (rt, G_String (g), &tw, &th);
-		  if (mon_rt) XmRenderTableFree (mon_rt);
-		  mon_rt = rt; mw = tw; mh = th;
-		  if ((int)tw <= max_text_w && (int)th <= max_mon_h) break;
-		}
-	      for (int pt = 20; pt >= 6; pt--)
-		{
-		  Arg rargs[5];
-		  int rac = 0;
-		  XtSetArg (rargs[rac], XmNfontType, XmFONT_IS_XFT); rac++;
-		  XtSetArg (rargs[rac], XmNfontName, (XtArgVal)"Sans:rgba=none"); rac++;
-		  XtSetArg (rargs[rac], XmNfontSize, pt); rac++;
-		  XtSetArg (rargs[rac], XmNfontStyle, (XtArgVal)"Bold"); rac++;
-		  XmRendition rend = XmRenditionCreate (ref_w, XmFONTLIST_DEFAULT_TAG, rargs, rac);
-		  if (!rend) continue;
-		  XmRenderTable rt = XmRenderTableAddRenditions (nullptr, &rend, 1, XmMERGE_NEW);
-		  XmRenditionFree (rend);
-		  if (!rt) continue;
-		  Dimension tw = 0, th = 0;
-		  XmStringExtent (rt, G_AltString (g), &tw, &th);
-		  if (day_rt) XmRenderTableFree (day_rt);
-		  day_rt = rt; dw = tw; dh = th;
-		  if ((int)tw <= max_text_w && (int)th <= max_day_h) break;
-		}
-
-	      if (mon_rt && day_rt)
-		{
-		  int total_h = (int)mh + (int)dh;
-		  int start_y = page_top + (page_h - total_h) / 4;
-		  if (start_y < page_top) start_y = page_top;
-		  int day_y = start_y + (int)mh;
-		  XRectangle dclip;
-		  dclip.x = (short)(x + page_x);
-		  dclip.y = (short)(y + page_top);
-		  dclip.width = (unsigned short)page_w;
-		  dclip.height = (unsigned short)page_h;
-
-		  XmStringDraw (d, drawable, mon_rt, G_String (g),
-				G_NormalGC (g), x + page_x, y + start_y,
-				(Dimension)page_w, XmALIGNMENT_CENTER,
-				XmSTRING_DIRECTION_L_TO_R, &dclip);
-		  XmStringDraw (d, drawable, day_rt, G_AltString (g),
-				G_NormalGC (g), x + page_x, y + day_y,
-				(Dimension)page_w, XmALIGNMENT_CENTER,
-				XmSTRING_DIRECTION_L_TO_R, &dclip);
+		  dclip = lay->box;
+		  dclip.x += x + p_x;
+		  dclip.y += y + p_y;
+		  _DtDateSheetLayoutDraw (d, drawable, G_NormalGC (g),
+					  x + p_x, y + p_y, G_String (g),
+					  G_AltString (g), lay, &dclip);
 		  drew_xft = True;
 		}
-	      if (mon_rt) XmRenderTableFree (mon_rt);
-	      if (day_rt) XmRenderTableFree (day_rt);
+	      _DtProcessUnlock ();
 	    }
 
 	  if (!drew_xft)

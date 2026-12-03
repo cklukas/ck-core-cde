@@ -1,4 +1,18 @@
 2026-12-03
+- libDtWidget, dtcm: The calendar date on the Front Panel Date control and on
+  dtcm's minimized desktop icon now sits evenly on the tear-off sheet at every
+  display scale. Both share one layout (`_DtDateSheetLayoutCreate` in
+  `lib/DtWidget/Control.c`) that places the month and the day number from
+  their glyph ink inside the paper of the drawn `FpCM`/`IcCM` image (48 and
+  32 pixel sheets, DPI-scaled): equal margins below the rings and above the
+  bottom edge, centred lines, one pixel clear of the curled corner, and one
+  day size for the whole month. The Front Panel lays out against the image
+  instead of the whole control, so the month no longer runs into the rings
+  and the day no longer sits on the bottom edge. The day number uses the
+  regular (or medium) weight instead of bold. `make check` in
+  `lib/DtWidget` runs `tests/check-date-sheet-layout.py`, which draws every
+  date of the year at scale 1 and 2 under Xvfb and checks the drawn ink, and
+  checks the paper area against the stock images.
 - dtmail, dtwm-panel: A Front Panel click now restores a minimized Mailer or
   Calendar window instead of doing nothing or starting a second copy:
   - dtmail: when the Mail control (or Open Mailbox) asks for a mailbox that is

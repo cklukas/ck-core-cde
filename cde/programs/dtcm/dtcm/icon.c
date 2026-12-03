@@ -41,6 +41,7 @@
 #include <stdio.h>
 #include <time.h>
 #include <Xm/Xm.h>
+#include <Dt/ControlP.h>
 #include "calendar.h"
 
 /* XXX: Defined in Xm/IconFile.h but the file isn't installed??? */ 
@@ -256,51 +257,6 @@ free_icon(
 	icon->icon_mask = 0;
 }
 
-static XmRenderTable
-create_icon_render_table(Widget w, const char *font_name, int pt_size,
-                         const char *font_style)
-{
-	Arg args[6];
-	int ac = 0;
-	XtSetArg(args[ac], XmNfontType, XmFONT_IS_XFT); ac++;
-	XtSetArg(args[ac], XmNfontName, (XtArgVal)font_name); ac++;
-	XtSetArg(args[ac], XmNfontSize, pt_size); ac++;
-	if (font_style && font_style[0]) {
-		XtSetArg(args[ac], XmNfontStyle, (XtArgVal)font_style); ac++;
-	}
-	XmRendition rend = XmRenditionCreate(w, XmFONTLIST_DEFAULT_TAG, args, ac);
-	if (!rend)
-		return nullptr;
-	XmRenderTable rt = XmRenderTableAddRenditions(nullptr, &rend, 1, XmMERGE_NEW);
-	XmRenditionFree(rend);
-	return rt;
-}
-
-static XmRenderTable
-pick_fitted_icon_rt(Widget w, XmString s, const char *font_style,
-                    int start_pt, int min_pt, int max_w, int max_h,
-                    Dimension *out_w, Dimension *out_h)
-{
-	XmRenderTable best_rt = nullptr;
-	Dimension bw = 0, bh = 0;
-	for (int pt = start_pt; pt >= min_pt; pt--) {
-		XmRenderTable rt = create_icon_render_table(w, "Sans:rgba=none", pt, font_style);
-		if (!rt) continue;
-		Dimension tw = 0, th = 0;
-		XmStringExtent(rt, s, &tw, &th);
-		if (best_rt)
-			XmRenderTableFree(best_rt);
-		best_rt = rt;
-		bw = tw;
-		bh = th;
-		if ((int)tw <= max_w && (int)th <= max_h)
-			break;
-	}
-	if (out_w) *out_w = bw;
-	if (out_h) *out_h = bh;
-	return best_rt;
-}
-
 static void
 paint_icon_date(
 	Calendar 	*c)
@@ -339,9 +295,9 @@ paint_icon_date(
 	gc = XCreateGC(xc->display, c->icon->icon, GCForeground | GCFunction |
 						   GCFillStyle, &gc_vals);
 
-	/* Render anti-aliased localized 3-letter month above day number using
-	 * Xft render tables fitted strictly to the icon pixmap dimensions
-	 * (independent of DPI / window UI font scale), matching Front Panel. */
+	/* Localized month above the day number, laid out on the sheet by the
+	 * same code as the Front Panel date control (libDtWidget), from the
+	 * glyph ink and the icon pixmap's own (possibly DPI-scaled) size. */
 	{
 		char mon_buf[16];
 		time_t t_now = (time_t)current_time;
@@ -352,60 +308,26 @@ paint_icon_date(
 		}
 		(void) sprintf(buf, "%d", dom(current_time));
 
-		int iw = (int)c->icon->icon_width;
-		int ih = (int)c->icon->icon_height;
-		int page_x = (iw >= 44) ? 6 : 4;
-		int page_w = iw - 2 * page_x;
-		int page_top = (ih >= 44) ? 9 : 6;
-		int page_bot = ih - ((ih >= 44) ? 5 : 3);
-		int page_h = page_bot - page_top;
-		int max_text_w = page_w - 4;
-		int max_mon_h = (page_h * 34) / 100;
-		int max_day_h = (page_h * 58) / 100;
-
 		XmString mon_xs = XmStringCreateLocalized(mon_buf);
 		XmString day_xs = XmStringCreateLocalized(buf);
-		Dimension mw = 0, mh = 0, dw = 0, dh = 0;
+		_DtDateSheetLayout lay;
 
-		XmRenderTable mon_rt = pick_fitted_icon_rt(
-			c->canvas, mon_xs, "Regular", 10, 5, max_text_w, max_mon_h, &mw, &mh);
-		XmRenderTable day_rt = pick_fitted_icon_rt(
-			c->canvas, day_xs, "Bold", 16, 6, max_text_w, max_day_h, &dw, &dh);
-
-		if (mon_rt && day_rt) {
-			int total_h = (int)mh + (int)dh;
-			/* Anchor slightly higher under the rings for balanced page layout */
-			int start_y = page_top + (page_h - total_h) / 4;
-			if (start_y < page_top) start_y = page_top;
-			int day_y = start_y + (int)mh;
-			XRectangle clip;
-			clip.x = (short)page_x;
-			clip.y = (short)page_top;
-			clip.width = (unsigned short)page_w;
-			clip.height = (unsigned short)page_h;
-
-			XmStringDraw(dpy, c->icon->icon, mon_rt, mon_xs, gc,
-			             page_x, start_y, (Dimension)page_w,
-			             XmALIGNMENT_CENTER, XmSTRING_DIRECTION_L_TO_R, &clip);
-			XmStringDraw(dpy, c->icon->icon, day_rt, day_xs, gc,
-			             page_x, day_y, (Dimension)page_w,
-			             XmALIGNMENT_CENTER, XmSTRING_DIRECTION_L_TO_R, &clip);
+		if (_DtDateSheetLayoutCreate(c->canvas, (int)c->icon->icon_width,
+		                             (int)c->icon->icon_height,
+		                             mon_xs, day_xs, &lay)) {
+			_DtDateSheetLayoutDraw(dpy, c->icon->icon, gc, 0, 0,
+			                       mon_xs, day_xs, &lay, nullptr);
 
 			gc_vals.foreground = bg;
 			XChangeGC(xc->display, gc, GCForeground, &gc_vals);
 			if (c->icon_inverted && c->icon_inverted->icon
-					     && c->icon_inverted->icon_mask) {
-				XmStringDraw(dpy, c->icon_inverted->icon, mon_rt, mon_xs, gc,
-				             page_x, start_y, (Dimension)page_w,
-				             XmALIGNMENT_CENTER, XmSTRING_DIRECTION_L_TO_R, &clip);
-				XmStringDraw(dpy, c->icon_inverted->icon, day_rt, day_xs, gc,
-				             page_x, day_y, (Dimension)page_w,
-				             XmALIGNMENT_CENTER, XmSTRING_DIRECTION_L_TO_R, &clip);
-			}
+					     && c->icon_inverted->icon_mask)
+				_DtDateSheetLayoutDraw(dpy, c->icon_inverted->icon,
+				                       gc, 0, 0, mon_xs, day_xs,
+				                       &lay, nullptr);
+			_DtDateSheetLayoutFree(&lay);
 		}
 
-		if (mon_rt) XmRenderTableFree(mon_rt);
-		if (day_rt) XmRenderTableFree(day_rt);
 		XmStringFree(mon_xs);
 		XmStringFree(day_xs);
 	}

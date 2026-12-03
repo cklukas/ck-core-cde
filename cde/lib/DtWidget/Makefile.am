@@ -28,12 +28,16 @@ libDtWidget_la_SOURCES = ComboBox.c      Control.c       DialogBox.c \
 			 SearchDlg.c     SpinBox.c       TitleBox.c \
 			 View.c
 
-EXTRA_DIST = tests/check-control-image-scale.py tests/check-control-image-scale.c
+EXTRA_DIST = tests/check-control-image-scale.py tests/check-control-image-scale.c \
+	     tests/check-date-sheet-layout.py tests/check-date-sheet-layout.c
 
 check-local:
 	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
 	DTWIDGET_BUILDDIR="$(abs_builddir)" \
 	python3 $(srcdir)/tests/check-control-image-scale.py
+	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
+	DTWIDGET_BUILDDIR="$(abs_builddir)" \
+	python3 $(srcdir)/tests/check-date-sheet-layout.py
 
 # cpp this...
 BUILT_SOURCES = UNIXbindings
