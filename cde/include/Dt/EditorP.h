@@ -425,6 +425,12 @@ typedef struct _DtEditorPart
     XtCallbackList              textSelect;
     XtCallbackList              textDeselect;
 
+                                /*
+                                 * Pending check of whether the horizontal
+                                 * scroll bar is needed (0 when none).
+                                 */
+    XtIntervalId		hScrollBarTimer;
+
 } DtEditorPart; 
 
 
@@ -477,6 +483,7 @@ typedef struct _DtEditorRec
 #define M_textSelect(m)		(m -> editor.textSelect)
 #define M_textDeselect(m)	(m -> editor.textDeselect)
 #define M_textSelectCbCalled(m)	(m -> editor.textSelectCbCalled)
+#define M_hScrollBarTimer(m)	(m -> editor.hScrollBarTimer)
 
 /* editStuff - scrolled text resources */
 #define M_autoShowCursorPos(m)	(m->editor.editStuff.autoShowCursorPos)

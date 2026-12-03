@@ -94,6 +94,7 @@
 #include <Xm/PushBG.h>
 #include <Xm/ToggleBG.h>
 #include <Xm/RowColumn.h>
+#include <Xm/ScrolledW.h>
 
 /* Need the following for _DtOkString */
 #include <Dt/DtP.h>
@@ -161,6 +162,24 @@ static void	getFontMetrics(
 
 static void	Destroy(
                         Widget widget);
+
+static void	Resize(
+                        Widget widget);
+
+static void	ScheduleHScrollBarUpdate(
+			DtEditorWidget editor);
+
+static void	UpdateHScrollBar(
+			DtEditorWidget editor);
+
+static void	HScrollBarTimeoutCB(
+			XtPointer client_data,
+			XtIntervalId *id);
+
+static void	TextValueChangedCB(
+			Widget w,
+			XtPointer client_data,
+			XtPointer call_data);
 
 static void	SetStatusLine(
 			DtEditorWidget	ew,
@@ -1282,7 +1301,7 @@ dtEditorClassRec =
 		False,				/* compress_enterleave	*/
 		False,				/* visible_interest	*/	
 		Destroy,			/* destroy		*/
-		XtInheritResize,		/* resize		*/
+		Resize,				/* resize		*/
 		XtInheritExpose,		/* expose		*/	
 		SetValues,			/* set_values		*/
 		nullptr,				/* set_values_hook	*/
@@ -1439,6 +1458,12 @@ Initialize(
   XtManageChild( M_text(new)) ;
 
   /*
+   * Show the horizontal scroll bar only while a line is wider than the
+   * edit area (see UpdateHScrollBar).
+   */
+  ScheduleHScrollBarUpdate(new);
+
+  /*
    * If the widget is not "read only" then register it as a drop zone
    */
   if ( M_editable(new) == True )
@@ -1500,6 +1525,7 @@ VariableInitialize(
   M_insertionLength(new) = 0;
   M_textSelectCbCalled(new) = False;
   M_fontWidth(new) = -1;
+  M_hScrollBarTimer(new) = (XtIntervalId) 0;
 
   /* Initialize status line fields                                 */
   M_status_statusArea(new) = (Widget)nullptr;
@@ -1744,6 +1770,13 @@ CreateText(
                   _DtEditorModifyVerifyCB,
                   (XtPointer) parent);
 
+   /*
+    * Re-evaluate the horizontal scroll bar whenever the contents change.
+    */
+   XtAddCallback(text, XmNvalueChangedCallback,
+                  TextValueChangedCB,
+                  (XtPointer) parent);
+
    /* 
     * Add the Help callback
     */
@@ -1986,6 +2019,11 @@ Destroy(
         Widget widget )
 {
    DtEditorWidget editor = (DtEditorWidget) widget;
+
+   if (M_hScrollBarTimer(editor) != (XtIntervalId) 0) {
+      XtRemoveTimeOut(M_hScrollBarTimer(editor));
+      M_hScrollBarTimer(editor) = (XtIntervalId) 0;
+   }
 
    /*
     * Cleanup the edit window 
@@ -2484,6 +2522,13 @@ SetValues(
 
   if ( ac )
      XtSetValues( (Widget) M_text(new), al, ac);
+
+  /*
+   * Word wrap and the text font decide whether a line can be wider
+   * than the edit area.
+   */
+  if ( M_wordWrap(request) != M_wordWrap(current) || newTextFontList )
+     ScheduleHScrollBarUpdate(new);
 
   if ( E_textTranslations(request) != E_textTranslations(current) ) {
    XtOverrideTranslations(M_text(new), E_textTranslations(request));
@@ -3949,6 +3994,138 @@ FixWordWrap(				   /* XXX Word Wrap workaround */
   
   data->scrollhorizontal = !wrapOn;	   /* XXX Word Wrap workaround */
 }                                          /* XXX Word Wrap workaround */
+
+/*
+ * Horizontal scroll bar display policy.
+ *
+ * XmCreateScrolledText() builds an application-defined XmScrolledWindow
+ * and forces its XmNscrollBarDisplayPolicy to XmSTATIC, because the
+ * ScrolledWindow can only apply XmAS_NEEDED to automatic scrolling.  The
+ * text widget therefore keeps its horizontal scroll bar on screen even
+ * when every line fits, and even with word wrap on, where horizontal
+ * scrolling is impossible.
+ *
+ * The editor applies the "as needed" policy itself: the horizontal bar is
+ * managed only while word wrap is off and the text widget reports a
+ * scroll range wider than the visible area (the slider then covers less
+ * than the full range).  The text widget keeps updating the bar's values
+ * while it is unmanaged, so the check is valid in both states.  It runs
+ * from a zero-length timeout so that it sees the values after the text
+ * widget has finished an edit, a resize or a font/wrap change, and so
+ * that a burst of edits costs one check.  Only the horizontal bar
+ * changes; the vertical bar stays put, so line wrapping never toggles
+ * between two layouts.
+ */
+static Widget
+GetHScrollBar(
+	DtEditorWidget editor)
+{
+  Widget sw, hsb = (Widget) nullptr;
+
+  if (M_text(editor) == (Widget) nullptr)
+    return (Widget) nullptr;
+
+  sw = XtParent(M_text(editor));
+  if (sw == (Widget) nullptr || !XmIsScrolledWindow(sw))
+    return (Widget) nullptr;
+
+  XtVaGetValues(sw, XmNhorizontalScrollBar, &hsb, nullptr);
+  return hsb;
+}
+
+static Boolean
+HScrollBarNeeded(
+	DtEditorWidget editor,
+	Widget hsb)
+{
+  int minimum = 0, maximum = 0, sliderSize = 0;
+
+  if (M_wordWrap(editor))
+    return False;
+
+  XtVaGetValues(hsb,
+		XmNminimum, &minimum,
+		XmNmaximum, &maximum,
+		XmNsliderSize, &sliderSize,
+		nullptr);
+
+  return (maximum - minimum) > sliderSize;
+}
+
+static void
+UpdateHScrollBar(
+	DtEditorWidget editor)
+{
+  Widget hsb;
+  Boolean needed;
+
+  if (editor->core.being_destroyed)
+    return;
+
+  hsb = GetHScrollBar(editor);
+  if (hsb == (Widget) nullptr || hsb->core.being_destroyed)
+    return;
+
+  needed = HScrollBarNeeded(editor, hsb);
+  if (needed && !XtIsManaged(hsb))
+    XtManageChild(hsb);
+  else if (!needed && XtIsManaged(hsb))
+    XtUnmanageChild(hsb);
+}
+
+static void
+HScrollBarTimeoutCB(
+	XtPointer client_data,
+	XtIntervalId *id)
+{
+  DtEditorWidget editor = (DtEditorWidget) client_data;
+
+  (void)id;
+  M_hScrollBarTimer(editor) = (XtIntervalId) 0;
+  UpdateHScrollBar(editor);
+}
+
+static void
+ScheduleHScrollBarUpdate(
+	DtEditorWidget editor)
+{
+  if (M_hScrollBarTimer(editor) != (XtIntervalId) 0 ||
+      editor->core.being_destroyed)
+    return;
+
+  M_hScrollBarTimer(editor) = XtAppAddTimeOut(M_app_context(editor), 0,
+					      HScrollBarTimeoutCB,
+					      (XtPointer) editor);
+}
+
+static void
+TextValueChangedCB(
+	Widget w,
+	XtPointer client_data,
+	XtPointer call_data)
+{
+  (void)w;
+  (void)call_data;
+  ScheduleHScrollBarUpdate((DtEditorWidget) client_data);
+}
+
+/*-------------------------------------------------------------
+**      Resize
+**              Lay out the form, then re-check whether the new edit
+**              area width still needs a horizontal scroll bar.
+*/
+static void
+Resize(
+        Widget widget)
+{
+  XtWidgetProc superResize;
+
+  superResize = xmFormClassRec.core_class.resize;
+  if (superResize != (XtWidgetProc) nullptr)
+    (*superResize)(widget);
+
+  ScheduleHScrollBarUpdate((DtEditorWidget) widget);
+}
 
 static void
 Call_TextSelectCallback(

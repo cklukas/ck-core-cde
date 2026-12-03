@@ -1,4 +1,9 @@
 2026-12-03
+- libDtWidget, dtpad: The editor's horizontal scroll bar appears only while a
+  line is wider than the edit area; empty and narrow documents no longer show
+  an empty bar, and with Wrap To Fit there is none. The window keeps its size
+  and the edit area grows into the freed space. Mailer's editors are
+  unchanged. Tests: `lib/DtWidget/tests/check-editor-hscrollbar.py`.
 - dtcalc: Key labels and the display text use a colour checked against each
   key's background (at least 4.5:1) in every palette; white on the pink
   operator keys was about 2.4:1. Disabled keys, such as A-F outside Hex, are

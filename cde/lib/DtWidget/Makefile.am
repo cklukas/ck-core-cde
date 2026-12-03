@@ -29,7 +29,8 @@ libDtWidget_la_SOURCES = ComboBox.c      Control.c       DialogBox.c \
 			 View.c
 
 EXTRA_DIST = tests/check-control-image-scale.py tests/check-control-image-scale.c \
-	     tests/check-date-sheet-layout.py tests/check-date-sheet-layout.c
+	     tests/check-date-sheet-layout.py tests/check-date-sheet-layout.c \
+	     tests/check-editor-hscrollbar.py tests/check-editor-hscrollbar.c
 
 check-local:
 	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
@@ -38,6 +39,9 @@ check-local:
 	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
 	DTWIDGET_BUILDDIR="$(abs_builddir)" \
 	python3 $(srcdir)/tests/check-date-sheet-layout.py
+	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
+	DTWIDGET_BUILDDIR="$(abs_builddir)" \
+	python3 $(srcdir)/tests/check-editor-hscrollbar.py
 
 # cpp this...
 BUILT_SOURCES = UNIXbindings

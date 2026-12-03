@@ -67,3 +67,23 @@ until a second tab is opened:
   and save or discard it. Both `programs/dtpad/padFeatures.c` and
   `programs/dtpad/padSyntax.c` run under AddressSanitizer and
   UndefinedBehaviorSanitizer via `programs/dtpad/tests/check-pad-features.py`.
+
+## Scroll bars only when needed
+
+The Text Editor's editing widget (`DtEditor`) shows its horizontal scroll bar
+only while a line is wider than the edit area. (Mailer's message windows create
+the same widget without horizontal scrolling and are unaffected.) An empty or narrow document gets the full height for text, and with
+**Options → Wrap To Fit** on there is no horizontal scroll bar at all, because
+wrapped text cannot scroll sideways. The bar appears as soon as typing, loading
+a file, narrowing the window, choosing a larger font or turning wrapping off
+produces a line that does not fit, and disappears again once every line fits.
+The window keeps its size when the bar appears or disappears; the edit area
+grows or shrinks by the bar's height. The vertical scroll bar stays visible, as
+in classic CDE, so wrapped text never alternates between two layouts.
+
+Motif's scrolled text window cannot use the "as needed" scroll bar policy
+itself, so `lib/DtWidget/Editor.c` applies it: after each change, resize, font
+or wrap change it compares the scroll range the text widget publishes with the
+visible width. `lib/DtWidget/tests/check-editor-hscrollbar.py` checks the
+empty, short, long, wrapped and unwrapped cases, an editor created without
+horizontal scrolling, and destruction with a check still pending.
