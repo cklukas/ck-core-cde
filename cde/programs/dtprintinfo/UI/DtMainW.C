@@ -104,6 +104,9 @@ DtMainW::DtMainW(char *category,
    findD = NULL;
    helpSystem = NULL;
    findSetD = NULL;
+   toolbar = NULL;
+   toolbar_sel = NULL;
+   toolbar_sel_id = 0;
    action_data = (ActionData **) malloc(sizeof(ActionData *));
    n_action_data = 0;
 }
@@ -162,10 +165,15 @@ void DtMainW::Initialize()
    container->AttachLeft();
    container->AttachRight();
    container->AttachBottom(status_line);
+   // The initial size is in 96-DPI pixels; scale it like the toolbar icons
+   // so the window (and its toolbar) is not cramped on a high-DPI screen.
+   int scale = DtToolbarIconPixels(BaseWidget(), 100);
+   if (scale < 100)
+      scale = 100;
    if (app_mode == SINGLE_PRINTER)
-      container->WidthHeight(600, 150);
+      container->WidthHeight(600 * scale / 100, 150 * scale / 100);
    else
-      container->WidthHeight(600, 400);
+      container->WidthHeight(600 * scale / 100, 400 * scale / 100);
    SetWorkWindow(form);
 
    char *title = new char[100];
@@ -241,6 +249,19 @@ void DtMainW::OpenClose(BaseUI *obj)
 {
    if (_openClose)
       (*_openClose)(_openCallbackData, obj);
+}
+
+void DtMainW::ToolbarSelection(BaseUI *obj)
+{
+   toolbar_sel = obj;
+   toolbar_sel_id = obj ? obj->UniqueID() : 0;
+   ToolbarRequestUpdate();
+}
+
+void DtMainW::ToolbarRequestUpdate()
+{
+   if (toolbar)
+      DtToolbarRequestUpdate(toolbar);
 }
 
 void DtMainW::DtAddAction(char *name, char *category, char *actionName,

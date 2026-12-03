@@ -51,3 +51,4 @@ The names follow the freedesktop icon naming specification where it has a name f
 - Mail: `mail-message-new`, `mail-send-receive`, `mail-send`, `mail-reply-sender`, `mail-reply-all`, `mail-forward`, `mail-archive`, `mail-mark-important`, `mail-mark-unread`, `mail-mark-junk`, `mail-move`, `mail-thread`, `mail-attachment`.
 - Help and reading: `help-contents`, `help-index`, `library-add`, `library-remove`, `bookmark-new`, `bookmarks-organize`, `note-new`, `object-locked`, `object-unlocked`.
 - Windows, tabs and system: `window-new`, `window-close`, `tab-new`, `tab-close`, `process-stop`, `utilities-terminal`, `preferences-terminal`, `preferences-system`, `media-playback-start`, `media-playback-pause`.
+- Printing: `printer-show-jobs`, `printer-hide-jobs` (a printer with the `+` and `-` of the Print Manager's expand controls).

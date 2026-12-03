@@ -56,6 +56,9 @@ void DtWorkArea::NotifySelected(BaseUI *obj)
       _mainW->actionsMenu->UpdateActions(n_items, selection[0]);
    else
       _mainW->actionsMenu->UpdateActions(n_items, NULL);
+   // The toolbar acts on a single selected printer or job, like the
+   // Selected menu.
+   _mainW->ToolbarSelection(n_items == 1 ? selection[0] : NULL);
    delete []selection;
 }
 

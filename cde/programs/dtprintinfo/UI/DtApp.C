@@ -41,6 +41,7 @@
 #include "LabelObj.h"
 #include "Button.h"
 #include "Sep.h"
+#include "DtToolbarUI.h"
 
 // Object headers
 #include "PrintSubSys.h"
@@ -82,6 +83,7 @@ DtApp::DtApp(char *progname, int *argc, char **argv) :
       Application(progname, "Dtprintinfo", argc, argv)
 {
    save_state = false;
+   queue_admin = false;
    connect_timeout = 15;
    old_dbsearchpath = NULL;
    uid_t old_uid = getuid();
@@ -230,6 +232,7 @@ DtApp::DtApp(char *progname, int *argc, char **argv) :
    // Add Queue Actions
    if (getuid() == 0 && dummy_queue->NumActions())
     {
+      queue_admin = true;
       window->DtAddSep(className1);
       AddActions(dummy_queue);
     }
@@ -290,6 +293,8 @@ DtApp::DtApp(char *progname, int *argc, char **argv) :
 			          PUSH_BUTTON, ModifyCB, window,
 			          MESSAGE(ModifyShowMnemonicL));
     }
+   // Toolbar under the menu bar (not in the Desktop Printers window)
+   DtPrintToolbar::Create(this, queue_admin);
    // Add a time out to add queues, this way the UI is visible within secs
    ApplicationData = window;
    AddTimeOut(AddQueues, this, 0);
@@ -446,6 +451,7 @@ void DtApp::UpdateStatusLine()
 
    free(message);
    free(msg2);
+   window->ToolbarRequestUpdate();
 }
 
 void DtApp::InitQueueDetails(BaseUI *obj, void *data)
@@ -453,6 +459,7 @@ void DtApp::InitQueueDetails(BaseUI *obj, void *data)
    ((DtPrinterIcon *)obj)->Update();
    DtApp *app = (DtApp *)data;
    app = (DtApp *)app->Parent();
+   app->window->ToolbarRequestUpdate();
 
    if (app->save_state)
       return;
@@ -739,6 +746,7 @@ void DtApp::OpenClose(BaseUI *obj)
          rc->Visible(false);
     }
    printer_icon->UpdateExpand();
+   window->ToolbarRequestUpdate();
 }
 
 void DtApp::ActionCB(void *data, BaseUI *obj, char *actionReferenceName)
@@ -917,6 +925,7 @@ void DtApp::ActionCB(BaseUI *obj, char *actionReferenceName)
          ((DtPrinterIcon *)obj)->Update();
          if (app_mode == SINGLE_PRINTER)
             UpdateStatusLine();
+         window->ToolbarRequestUpdate();
        }
 
       if (object->LastActionStatus() != 0)
@@ -972,6 +981,7 @@ void DtApp::UpdatePrintJobs(BaseUI *obj, // the print list box
 
    // Queue Icon (parent) is visible, so update it
    icon->Update();
+   window->ToolbarRequestUpdate();
 
    if (obj->Visible() == false)
     {

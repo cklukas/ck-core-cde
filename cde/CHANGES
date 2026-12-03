@@ -104,6 +104,17 @@
   shared DPI-aware icon loader. Docs: "Toolbar" in
   `docs/improvements/editor.md`. Tests:
   `dtpad/tests/check-toolbar-catalogue.py`.
+- dtprintinfo: The Print Manager and Printer Jobs windows have the shared CDE
+  toolbar under the menu bar: Show Jobs, Hide Jobs, Cancel Job, Properties,
+  Find, Printer List, Refresh and Options, with Start/Stop Queue offered to
+  queue administrators. Buttons follow the selection and every job-list
+  update. View gains Refresh (F5), Show Toolbar and Customize Toolbar...;
+  labels and layout are customizable and stored in
+  `~/.dt/toolbars/dtprintinfo.conf`. The initial window size now scales with
+  the display DPI. New toolbar icons `printer-show-jobs` and
+  `printer-hide-jobs` use the `+` and `-` of the work area's expand controls.
+  Docs: "Print Manager toolbar" in `docs/improvements/printing.md`. Tests:
+  `dtprintinfo/tests/check-toolbar-catalogue.py`.
 - dtsession, cde-color-sync: In a Wayland session without Xwayland the
   colour-scheme daemon is now started and tracked by `dtsession`, so it also
   ends at logout; before, the first palette `cde-color-sync --apply` started

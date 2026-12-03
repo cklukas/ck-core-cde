@@ -935,6 +935,8 @@ toolbar/16x16/object-unlocked.png \
 toolbar/16x16/preferences-system.png \
 toolbar/16x16/preferences-system-time.png \
 toolbar/16x16/preferences-terminal.png \
+toolbar/16x16/printer-hide-jobs.png \
+toolbar/16x16/printer-show-jobs.png \
 toolbar/16x16/process-stop.png \
 toolbar/16x16/search-history.png \
 toolbar/16x16/system-search.png \
@@ -1031,6 +1033,8 @@ toolbar/24x24/object-unlocked.png \
 toolbar/24x24/preferences-system.png \
 toolbar/24x24/preferences-system-time.png \
 toolbar/24x24/preferences-terminal.png \
+toolbar/24x24/printer-hide-jobs.png \
+toolbar/24x24/printer-show-jobs.png \
 toolbar/24x24/process-stop.png \
 toolbar/24x24/search-history.png \
 toolbar/24x24/system-search.png \
@@ -1127,6 +1131,8 @@ toolbar/32x32/object-unlocked.png \
 toolbar/32x32/preferences-system.png \
 toolbar/32x32/preferences-system-time.png \
 toolbar/32x32/preferences-terminal.png \
+toolbar/32x32/printer-hide-jobs.png \
+toolbar/32x32/printer-show-jobs.png \
 toolbar/32x32/process-stop.png \
 toolbar/32x32/search-history.png \
 toolbar/32x32/system-search.png \
@@ -1223,6 +1229,8 @@ toolbar/48x48/object-unlocked.png \
 toolbar/48x48/preferences-system.png \
 toolbar/48x48/preferences-system-time.png \
 toolbar/48x48/preferences-terminal.png \
+toolbar/48x48/printer-hide-jobs.png \
+toolbar/48x48/printer-show-jobs.png \
 toolbar/48x48/process-stop.png \
 toolbar/48x48/search-history.png \
 toolbar/48x48/system-search.png \
@@ -1385,6 +1393,10 @@ toolbar/scalable/preferences-system-time.svg \
 toolbar/scalable/compact/preferences-system-time.svg \
 toolbar/scalable/preferences-terminal.svg \
 toolbar/scalable/compact/preferences-terminal.svg \
+toolbar/scalable/printer-hide-jobs.svg \
+toolbar/scalable/compact/printer-hide-jobs.svg \
+toolbar/scalable/printer-show-jobs.svg \
+toolbar/scalable/compact/printer-show-jobs.svg \
 toolbar/scalable/process-stop.svg \
 toolbar/scalable/compact/process-stop.svg \
 toolbar/scalable/search-history.svg \

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>printer-hide-jobs</title>
+  <path d="M3.5 1.5 L10.5 1.5 L10.5 6.5 L3.5 6.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M1.5 5.5 L12.5 5.5 L12.5 10.5 L1.5 10.5 Z" fill="#909090" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M3 8H11V9H3Z" fill="#000000"/>
+  <path d="M3.5 8.5 L9.5 8.5 L9.5 14.5 L3.5 14.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M5 11H8V12H5Z" fill="#737373"/>
+  <path d="M8.5 8.5 L14.5 8.5 L14.5 14.5 L8.5 14.5 Z" fill="#ffff7f" stroke="#000000" stroke-width="1" stroke-linejoin="round" data-shadow="1"/>
+  <path d="M10 11H13V12H10Z" fill="#000000"/>
+</svg>

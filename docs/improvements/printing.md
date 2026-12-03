@@ -67,6 +67,45 @@ applications.
   PDF (`-outputFile *.pdf` or `.pdf` / `file:` target in the Help Print dialog)
   and submits directly to CUPS/IPP queues (`Print.c`, `PrintUtil.c`).
 
+## Print Manager toolbar (`dtprintinfo`)
+
+The Print Manager (`dtprintinfo -all`) and Printer Jobs (`dtprintinfo`,
+`dtprintinfo -p <printer>`) windows have a toolbar directly under the menu
+bar. It is the shared CDE toolbar described in
+[Toolbars](toolbars.md): DPI-aware icons with tooltips, a
+right-click menu with **Show Labels**, **Remove from Toolbar**, **Customize
+Toolbar...** and **Hide Toolbar**, and **View > Show Toolbar** to bring it
+back. The commands used to sit only in the **Selected** menu, which changes
+with the selection; the toolbar keeps the main task, cancelling a job, in
+view.
+
+| Item | Does | Available when |
+|------|------|----------------|
+| Show Jobs | Opens the job list of the selected printer | Print Manager; a closed printer is selected |
+| Hide Jobs | Closes the job list of the selected printer (or of the selected job's printer) | Print Manager; an open printer or one of its jobs is selected |
+| Cancel Job | Cancels the selected job after confirmation | a job of your own is selected (root: any job) |
+| Properties | Properties of the selected printer or job (Ctrl+Backspace) | a printer or job is selected |
+| Find | The Find Print Jobs dialog (Ctrl+F) | Print Manager |
+| Printer List | View > Modify the Show List... | Print Manager |
+| Refresh | Reads the printer status and the open job lists again (F5, also View > Refresh) | always |
+| Start Queue / Stop Queue | Lets the printer accept jobs, or holds them | only for root with `DO_ADMIN` set, like the Selected menu entries; not in the default layout |
+| Options | View > Set Options... | always |
+
+- Default layout: Show Jobs, Hide Jobs | Cancel Job, Properties | Find,
+  Printer List, Refresh, flexible space, Options. The Printer Jobs window
+  leaves out the items it does not offer.
+- Show Jobs and Hide Jobs draw a printer with the `+` and `-` of the work
+  area's expand controls, so each icon shows what the button does, not the
+  state it leaves behind.
+- Buttons follow the selection and every printer or job list update, the same
+  way as the **Selected** menu; they never take keyboard focus. Every item is
+  also a menu command.
+- The window opens at its classic size scaled to the display, so the toolbar
+  is not cramped at 144 or 192 DPI.
+- Settings are stored in `~/.dt/toolbars/dtprintinfo.conf`, section
+  `[printers]`; both window kinds share them. The Desktop Printers window
+  (`dtprintinfo -edit`) has no toolbar.
+
 ## Validation
 
 - `cde/lib/DtPrint/tests/check-dtprint-pdf-cups.py` (`make check` in
@@ -76,3 +115,8 @@ applications.
   `dthelpprint` PDF/IPP modes, and binary RFC 8011 IPP/1.1 attribute delivery
   (`copies=3`, `sides=two-sided-long-edge`, `media=na_legal_8.5x14in`,
   `page-ranges=2-4`) against a local IPP/1.1 HTTP test server.
+- `cde/programs/dtprintinfo/tests/check-toolbar-catalogue.py` (`make check` in
+  `cde/programs/dtprintinfo`) builds `check-toolbar-state.C` against the
+  toolbar state logic (availability per window kind, sensitivity per
+  selection, job owners such as `user@host`) and checks the catalogue: unique
+  ids, the default layout, icons in every size, messages and menu wiring.

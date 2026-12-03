@@ -52,7 +52,8 @@ UI_SRC = UI/DtActions.C UI/DtFindD.h UI/DtProps.C UI/DtSetModList.h	\
 	UI/DtDetailsLabel.C UI/DtMainW.h UI/DtPrtProps.C		\
 	UI/DtWorkArea.h UI/DtDetailsLabel.h UI/DtPrinterIcon.C		\
 	UI/DtPrtProps.h UI/DtFindD.C UI/DtPrinterIcon.h			\
-	UI/DtSetModList.C
+	UI/DtSetModList.C UI/DtToolbarState.C UI/DtToolbarState.h	\
+	UI/DtToolbarUI.C UI/DtToolbarUI.h
 
 
 dtprintinfo_SOURCES = $(UTIL_SRC) $(LIBUI_SRC) $(OBJ_SRC) $(UI_SRC)	\
@@ -83,11 +84,13 @@ dtprintinfo_cat.h: $(srcdir)/dtprintinfo.msg.src
 
 # The changes of the user ID and input-path bounds are tested under sanitizers.
 EXTRA_DIST = tests/check-privilege.py tests/check-privilege.c \
-	tests/check-dtprintinfo-hardening.py tests/check-dtprintinfo-hardening.C
+	tests/check-dtprintinfo-hardening.py tests/check-dtprintinfo-hardening.C \
+	tests/check-toolbar-catalogue.py tests/check-toolbar-state.C
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-privilege.py
 	CXX="$(CXX)" python3 $(srcdir)/tests/check-dtprintinfo-hardening.py
+	CXX="$(CXX)" python3 $(srcdir)/tests/check-toolbar-catalogue.py
 
 
 AM_CFLAGS = $(CK_HARDENING_PHASE2_FLAGS)

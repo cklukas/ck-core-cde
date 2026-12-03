@@ -38,6 +38,8 @@
 #include "DtSetPref.h"
 #include "DtPrinterIcon.h"
 
+#include <Dt/Toolbar.h>
+
 class Button;
 class DtSetModList;
 class DtWorkArea;
@@ -136,6 +138,12 @@ class DtMainW : public MainWindow
    LabelObj *status_line;
    boolean in_find;
 
+   // Toolbar under the menu bar (DtToolbarUI.C); NULL in -edit mode.
+   // toolbar_sel is the selected icon, valid while toolbar_sel_id exists.
+   DtToolbar toolbar;
+   BaseUI *toolbar_sel;
+   int toolbar_sel_id;
+
    DtMainW(char *category,
            AnyUI *p,
 	   char *name,
@@ -160,6 +168,8 @@ class DtMainW : public MainWindow
    void DtAddSep(char *category);
    void Initialize();
    void OpenClose(BaseUI *obj);
+   void ToolbarSelection(BaseUI *obj);
+   void ToolbarRequestUpdate();
 
 };
 

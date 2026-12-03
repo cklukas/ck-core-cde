@@ -52,6 +52,8 @@ extern const char *PRINTERS_DIR;
 class DtApp : public Application
 {
 
+   friend class DtPrintToolbar;
+
    friend void InitQueueDetails(BaseUI *obj, void *data);
    friend void RemoteStatusCB(BaseUI *obj, char *output, int rc);
    friend void TurnOffHourGlass(BaseUI *obj, void *data);
@@ -100,6 +102,7 @@ class DtApp : public Application
    long Frequency;
    char *old_dbsearchpath;
    boolean save_state;
+   boolean queue_admin; // Start/Stop queuing offered (root with DO_ADMIN)
 
  public:
 
@@ -118,6 +121,7 @@ class DtApp : public Application
    char *SessionPath() { return printer_dir; }
    char *GetBottomString(BaseObj *job, boolean need_details);
    void ActionCB(BaseUI *obj, char *actionReferenceName);
+   void ShowPrinterList() { ModifyCB(window); }
 
 };
 
