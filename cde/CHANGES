@@ -1,4 +1,21 @@
 2026-12-03
+- dtmail, dtwm-panel: A Front Panel click now restores a minimized Mailer or
+  Calendar window instead of doing nothing or starting a second copy:
+  - dtmail: when the Mail control (or Open Mailbox) asks for a mailbox that is
+    already open, `UIComponent::displayInCurrentWorkspace()` now also sends a
+    `_NET_ACTIVE_WINDOW` request, so dtwm-wayland unminimizes, raises and
+    focuses the window (a Wayland compositor minimizes a window without telling
+    the client, so mapping it again did nothing); X11 dtwm handles the same
+    request by normalizing, raising and focusing.
+  - dtwm-panel: push-recall controls (Calendar, Help Manager, Print Manager,
+    Audio Mixer, Sound & MIDI) read the running-client registry
+    `_DT_WAYLAND_CLIENT_IDS` as `STRING` or `UTF8_STRING`. Without Xwayland
+    (`dtwm-wayland --no-xwayland`, the default session), the registry arrives
+    as `UTF8_STRING`, so the panel missed it and started a second instance
+    instead of recalling the first.
+  - Tests: `dtmail/tests/check-window-activation.py` and
+    `dtwm/tests/check-panel-recall-registry.py` (each with a
+    `--source-revision` negative control).
 - dtcm: Added live visual drag-to-create event preview cards in Week View and
   Day View (`weekglance.c`, `dayglance.c`, `inspector_drawer.h`,
   `inspector_drawer.c`):

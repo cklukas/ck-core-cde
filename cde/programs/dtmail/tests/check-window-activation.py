@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Check that the mailer asks the window manager to restore a window it shows again.
+
+When the Front Panel Mail control (or Open Mailbox) asks a running dtmail for a
+mailbox that is already open, dtmail calls UIComponent::displayInCurrentWorkspace()
+on that window.  If the user minimized the window, mapping it again restores it
+under X11 dtwm, but a Wayland compositor minimizes a window without telling the
+client, so the window stays minimized unless dtmail sends an activation request
+(_NET_ACTIVE_WINDOW, which Motif's Wayland backend turns into xdg-activation).
+
+UIComponent::displayInCurrentWorkspace() and its helper requestActivation() are
+extracted verbatim from MotifApp/UIComponent.C (the working tree, or another
+revision with --source-revision REV) and compiled with check-window-activation.cc,
+whose X and Xt stand-ins record every request, under the sanitizers.
+
+Default: the test must pass.
+With --source-revision REV: negative control; REV must FAIL the same test
+(exit status 0 means the failure was observed).
+"""
+import argparse
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+
+
+def _ck_sanitize_list() -> str:
+    override = os.environ.get("CK_SANITIZE_LIST", "").strip()
+    if override:
+        return override
+    for var in ("CC", "CXX", "CLANG", "DTMAIL_CC", "DTMAIL_COMPILE"):
+        val = os.environ.get(var, "").strip()
+        if val:
+            cc = shlex.split(val)[:1]
+            break
+    else:
+        cc = ["cc"]
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
+        src, exe = os.path.join(d, "p.c"), os.path.join(d, "p")
+        with open(src, "w", encoding="utf-8") as f:
+            f.write("int main(void) { return 0; }\n")
+        for s in ("address,undefined", "undefined"):
+            r = subprocess.run(cc + [f"-fsanitize={s}", src, "-o", exe], capture_output=True)
+            if r.returncode == 0 and subprocess.run([exe], capture_output=True).returncode == 0:
+                return s
+    return "undefined"
+
+
+here = Path(__file__).resolve().parent
+root = here.parents[3]
+relative = "cde/programs/dtmail/MotifApp/UIComponent.C"
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--source-revision", help="git revision of UIComponent.C to use as a negative control")
+ap.add_argument("--worktree", type=Path, default=root)
+ap.add_argument("--scratch", type=Path, default=None)
+args = ap.parse_args()
+
+if args.source_revision:
+    text = subprocess.run(["git", "-C", str(args.worktree), "show",
+                           f"{args.source_revision}:{relative}"],
+                          check=True, capture_output=True, text=True).stdout
+    label = args.source_revision
+else:
+    text = (args.worktree / relative).read_text()
+    label = "working tree"
+
+
+def extract(start_anchor, end_anchor, required=True):
+    """Return the text from start_anchor through end_anchor; start must be unique."""
+    n = text.count(start_anchor)
+    if n != 1:
+        if n == 0 and not required:
+            return ""
+        sys.exit(f"anchor {start_anchor.strip()!r} found {n} times in {relative}, expected 1")
+    start = text.index(start_anchor)
+    end = text.index(end_anchor, start) + len(end_anchor)
+    return text[start:end] + "\n"
+
+
+# Each piece ends at its closing brace in column 0.
+pieces = [
+    ("static void\nrequestActivation(Widget shell)\n{", "\n}\n", False),
+    ("void\nUIComponent::displayInCurrentWorkspace()\n{", "\n}\n"),
+]
+production = "".join(extract(*p) for p in pieces)
+
+parts = (here / "check-window-activation.cc").read_text()
+prologue = parts.split("/* @@PROLOGUE@@ */")[1].split("/* @@BODY@@ */")[0]
+body = parts.split("/* @@BODY@@ */")[1]
+
+with tempfile.TemporaryDirectory(dir=args.scratch or os.environ.get("TMPDIR")) as d:
+    tag = "control" if args.source_revision else "fixed"
+    src, binary = Path(d) / f"window-activation-{tag}.cc", Path(d) / f"window-activation-{tag}"
+    src.write_text(prologue + production + "\n" + body)
+    subprocess.run(shlex.split(os.environ.get("CXX", "c++")) +
+                   ["-std=gnu++17", "-Wall", "-Wno-unused-function",
+                    f"-fsanitize={_ck_sanitize_list()}", "-fno-sanitize-recover=all",
+                    "-fno-omit-frame-pointer", "-g", str(src), "-o", str(binary)], check=True)
+    env = dict(os.environ,
+               ASAN_OPTIONS="halt_on_error=1:abort_on_error=0:detect_leaks=0",
+               UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1")
+    run = subprocess.run([str(binary)], env=env, capture_output=True, text=True)
+
+sys.stdout.write(run.stdout)
+if args.source_revision:
+    tail = "\n".join(run.stderr.strip().splitlines()[:6])
+    if run.returncode == 0:
+        print(f"NEGATIVE CONTROL FAILED: {label} passed the test", file=sys.stderr)
+        sys.exit(1)
+    print(f"negative control ({label}): fails as expected, exit {run.returncode}\n{tail}")
+else:
+    if run.returncode:
+        sys.stderr.write(run.stderr)
+        print(f"FAIL ({label}): exit {run.returncode}", file=sys.stderr)
+        sys.exit(1)
+    print(f"PASS ({label})")

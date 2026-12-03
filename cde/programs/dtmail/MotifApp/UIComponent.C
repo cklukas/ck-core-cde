@@ -66,6 +66,7 @@
 #include <assert.h>
 #include <limits.h>
 #include <stdio.h>
+#include <string.h>
 
 UIComponent::UIComponent ( const char *name ) : BasicComponent ( name )
 {
@@ -109,6 +110,32 @@ UIComponent::manage()
     XtManageChild ( _w );
 }
 
+// Ask the window manager to restore, raise and focus a shell that is
+// already on screen or minimized.  Mapping the window again is not enough:
+// a Wayland compositor minimizes a window without telling the client, so
+// only an activation request brings it back.  dtwm handles the same
+// _NET_ACTIVE_WINDOW request by normalizing, raising and focusing.
+static void
+requestActivation(Widget shell)
+{
+    while (shell && !XtIsShell(shell)) shell = XtParent(shell);
+    if (NULL == shell || !XtIsRealized(shell)) return;
+
+    Display *display = XtDisplay(shell);
+    XEvent   ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = XtWindow(shell);
+    ev.xclient.message_type = XInternAtom(display, "_NET_ACTIVE_WINDOW", False);
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = 2;	/* source: a request made on the user's behalf */
+    ev.xclient.data.l[1] = CurrentTime;
+    XSendEvent(display, XRootWindowOfScreen(XtScreen(shell)), False,
+	       SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+    XFlush(display);
+}
+
 void
 UIComponent::displayInCurrentWorkspace()
 {
@@ -116,6 +143,7 @@ UIComponent::displayInCurrentWorkspace()
     while (w && !XtIsShell(w)) w = XtParent(w);
     if (w && XtIsShell(w)) displayInCurrentWorkspace(w);
     manage();
+    if (w && XtIsShell(w)) requestActivation(w);
 }
 
 void

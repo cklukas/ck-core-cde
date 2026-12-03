@@ -1138,19 +1138,24 @@ Boolean F_Push_Recall(String args, ClientData *pCD, XEvent *event) {
             bool found = false;
             Window matched_x11_win = None;
 
-            /* 1. Check dtwm-wayland's live registry of mapped Wayland & Xwayland app IDs */
+            /* 1. Check dtwm-wayland's live registry of mapped Wayland & Xwayland app IDs.
+             * Over Xwayland it is a STRING property; without Xwayland, Motif's IPC
+             * client stores the copy it receives from dtwm-wayland as UTF8_STRING,
+             * so accept both instead of asking for STRING only. */
             bool has_wayland_registry = false;
             Atom ids_atom = XInternAtom(dpy, "_DT_WAYLAND_CLIENT_IDS", True);
             if (ids_atom != None) {
+                Atom utf8_atom = XInternAtom(dpy, "UTF8_STRING", True);
                 Atom act_type = None;
                 int act_fmt = 0;
                 unsigned long nitems = 0, rem = 0;
                 unsigned char *prop = nullptr;
                 if (XGetWindowProperty(
-                        dpy, root, ids_atom, 0, 2048, False, XA_STRING,
+                        dpy, root, ids_atom, 0, 2048, False, AnyPropertyType,
                         &act_type, &act_fmt, &nitems, &rem, &prop
                     ) == Success) {
-                    if (act_type == XA_STRING && act_fmt == 8) {
+                    if (act_fmt == 8 &&
+                        (act_type == XA_STRING || (utf8_atom != None && act_type == utf8_atom))) {
                         has_wayland_registry = true;
                         if (prop && nitems > 0) {
                             const char *p = (const char *)prop;
