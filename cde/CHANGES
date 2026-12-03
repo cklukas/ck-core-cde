@@ -162,6 +162,12 @@
   The new `programs/dtstyle/tests/check-display-resource-database.py` (run
   by `make check`) checks that lookups leave the display database intact
   and prefer the live RESOURCE_MANAGER value.
+- dtstyle: the **Sound & MIDI** panel opened from the Style Manager (the
+  **Sound** button and the Beep dialog's **Sound & MIDI...** button) uses
+  the same dialog colour set as the other Style Manager dialogs. Style
+  Manager starts `ck-sound` with `-xrm "*primaryColorSetId: N"`, where N is
+  the palette's dialog (secondary) colour set; started on its own,
+  `ck-sound` keeps the application colours (`programs/dtstyle/Audio.c`).
 - DtWidget Control: the alternate image (the lit Front Panel busy light
   `FpliteY`, and the changed state of monitor and mail controls such as the
   Notifications bell `FpnotifA`) and the push and drop animation frames are

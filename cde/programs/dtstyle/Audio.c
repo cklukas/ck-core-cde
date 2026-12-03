@@ -56,6 +56,7 @@
 #include <Xm/XmP.h>
 #include <Xm/Xm.h>
 #include <Xm/Appearance.h>
+#include <Xm/ColorObjP.h>
 #include <Xm/Form.h>
 #include <Xm/PushB.h>
 #include <Xm/PushBG.h>
@@ -1130,11 +1131,25 @@ openSoundMidiCB(Widget w, XtPointer client_data, XtPointer call_data)
     char bin[1024];
     if (!findCkSoundBinary(bin, sizeof(bin)))
         return;
+    /* The Sound & MIDI panel opens as a Style Manager dialog: give its main
+     * window the palette's dialog (secondary) colour set, like the other
+     * Style Manager dialogs, instead of the application (primary) set. */
+    char colorRes[64] = "";
+    short primaryId = -1, secondaryId = -1;
+    if (XmeGetColorObjData(style.screen, nullptr, nullptr, 0, nullptr, nullptr,
+                           &primaryId, &secondaryId, nullptr) &&
+        secondaryId >= 0 && secondaryId != primaryId) {
+        snprintf(colorRes, sizeof(colorRes), "*primaryColorSetId: %d",
+                 secondaryId + 1);
+    }
     pid_t pid = fork();
     if (pid == 0) {
         if (fork() == 0) {
             setsid();
-            char *argv[] = { bin, nullptr };
+            char xrmOpt[] = "-xrm";
+            char *argv[] = { bin, xrmOpt, colorRes, nullptr };
+            if (!colorRes[0])
+                argv[1] = nullptr;
             execv(bin, argv);
             _exit(127);
         }
