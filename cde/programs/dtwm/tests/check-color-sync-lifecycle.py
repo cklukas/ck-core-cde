@@ -7,6 +7,11 @@ Runs against a private session bus (dbus-daemon --session), with no display:
   2. A second daemon takes org.cde.Appearance1 over and the first one exits,
      so a new login or an auto-started daemon never leaves an old one behind.
   3. SIGHUP stops the daemon too.
+  4. --apply hands the scheme to a running daemon instead of starting another.
+  5. --apply never replaces a daemon that owns the name but does not answer
+     yet (stopped here with SIGSTOP): a daemon it started would be untracked.
+  6. With no daemon, --apply starts exactly one, with an empty signal mask
+     even when --apply itself ran with SIGTERM blocked.
 Exits 77 (skip) when dbus-daemon or dbus-send is not installed.
 """
 from __future__ import annotations
@@ -34,6 +39,35 @@ def owner(env: dict[str, str]) -> str | None:
         if tok.startswith('":'):
             return tok.strip('"')
     return None
+
+
+def owner_pid(env: dict[str, str]) -> int | None:
+    r = subprocess.run(
+        ["dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.DBus",
+         "/org/freedesktop/DBus", "org.freedesktop.DBus.GetConnectionUnixProcessID", f"string:{NAME}"],
+        env=env, capture_output=True, text=True, timeout=5)
+    if r.returncode != 0:
+        return None
+    for tok in r.stdout.split():
+        if tok.isdigit():
+            return int(tok)
+    return None
+
+
+def sig_blocked(pid: int) -> int:
+    with open(f"/proc/{pid}/status") as f:
+        for line in f:
+            if line.startswith("SigBlk:"):
+                return int(line.split()[1], 16)
+    return -1
+
+
+def apply(tool: str, env: dict[str, str], mode: str, block: bool) -> int:
+    def pre() -> None:
+        if block:
+            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT})
+    return subprocess.run([tool, "--apply", mode], env=env, preexec_fn=pre,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode
 
 
 def wait_until(pred, timeout: float = 5.0) -> bool:
@@ -109,12 +143,35 @@ def main() -> int:
                 check(False, "the daemon that lost the name exits")
             check(c.poll() is None, "the newer daemon keeps running")
 
+            c_owner = owner(env)
+            rc = apply(tool, env, "dark", block=False)
+            check(rc == 0 and owner(env) == c_owner and c.poll() is None,
+                  "--apply hands the scheme to the running daemon")
+
+            c.send_signal(signal.SIGSTOP)
+            apply(tool, env, "light", block=False)
+            check(owner(env) == c_owner, "--apply does not replace a daemon that is not answering yet")
+            c.send_signal(signal.SIGCONT)
+
             c.send_signal(signal.SIGHUP)
             try:
                 c.wait(timeout=5)
                 check(True, "SIGHUP stops the daemon")
             except subprocess.TimeoutExpired:
                 check(False, "SIGHUP stops the daemon")
+
+            check(wait_until(lambda: owner(env) is None), "no daemon owns the name")
+            rc = apply(tool, env, "light", block=True)
+            check(rc == 0, "--apply with no daemon starts one and hands it the scheme")
+            spawned = owner_pid(env)
+            check(spawned is not None, "... and that daemon owns the name")
+            if spawned:
+                check(sig_blocked(spawned) & ((1 << (signal.SIGTERM - 1)) | (1 << (signal.SIGINT - 1))) == 0,
+                      "... with SIGTERM and SIGINT not blocked")
+                rc = apply(tool, env, "dark", block=False)
+                check(rc == 0 and owner_pid(env) == spawned, "a second --apply reuses it")
+                os.kill(spawned, signal.SIGTERM)
+                check(wait_until(lambda: owner(env) is None), "it stops on SIGTERM")
         finally:
             for p in procs:
                 if p.poll() is None:

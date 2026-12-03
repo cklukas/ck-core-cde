@@ -302,11 +302,16 @@ another instance.
   it starts itself, and stops them when the session ends (SIGTERM, then
   SIGKILL after a second). A recycled process id is never signalled: a helper
   is only signalled while it is still a child of `dtsession`.
+- `dtsession` also starts and tracks `cde-color-sync` in a session without
+  Xwayland (it publishes the scheme to GSettings and the XDG Settings portal
+  there); before, the first palette `--apply` started an untracked daemon.
 - Helpers start with an empty signal mask.
 - `cde-color-sync --daemon` unblocks and handles SIGTERM, SIGINT and SIGHUP, and
   there is at most one daemon per session bus: a newer daemon (the next login,
   or one that `--apply` starts) takes `org.cde.Appearance1` over and the daemon
-  that loses the name exits. `programs/dtwm/tests/check-color-sync-lifecycle.py`
+  that loses the name exits. `--apply` waits for a daemon that owns the name
+  but does not answer yet, and starts one only when no daemon has owned the
+  name for two seconds. `programs/dtwm/tests/check-color-sync-lifecycle.py`
   checks this against a private session bus.
 
 ## Language and resolution independent resources

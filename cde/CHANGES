@@ -1,4 +1,12 @@
 2026-12-03
+- dtsession, cde-color-sync: In a Wayland session without Xwayland the
+  colour-scheme daemon is now started and tracked by `dtsession`, so it also
+  ends at logout; before, the first palette `cde-color-sync --apply` started
+  an untracked daemon that outlived the session. `--apply` waits for a daemon
+  that owns `org.cde.Appearance1` but is still starting instead of starting a
+  second one, and starts one only when none has owned the name for two
+  seconds. Tests: new `--apply` cases in
+  `dtwm/tests/check-color-sync-lifecycle.py`.
 - dtsession, cde-color-sync, Xsession.wayland: Session helper daemons no
   longer outlive the Wayland session. `cde-color-sync` and the `dtappintegrate
   --watch` XDG watcher ran in their own process groups and kept running after

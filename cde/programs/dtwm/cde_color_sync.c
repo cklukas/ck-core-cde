@@ -498,6 +498,7 @@ typedef int (*DBusHandleMessageFunction)(DBusConnection *, DBusMessage *, void *
 #define DBUS_HANDLER_RESULT_NOT_YET_HANDLED 1
 #define DBUS_TYPE_STRING ((int)'s')
 #define DBUS_TYPE_UINT32 ((int)'u')
+#define DBUS_TYPE_BOOLEAN ((int)'b')
 #define DBUS_TYPE_VARIANT ((int)'v')
 #define DBUS_TYPE_ARRAY ((int)'a')
 #define DBUS_TYPE_DICT_ENTRY ((int)'e')
@@ -838,6 +839,54 @@ static int run_daemon(CdeScheme initial_scheme) {
     return 0;
 }
 
+/* Does a daemon (or anything else) own org.cde.Appearance1 right now? */
+static bool appearance_name_has_owner(DbusApi *db, DBusConnection *conn) {
+    DBusMessage *call = db->msg_new_method_call("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                                "org.freedesktop.DBus", "NameHasOwner");
+    if (!call) return false;
+    const char *name = CDE_APPEARANCE_BUS_NAME;
+    DBusMessageIter it;
+    db->iter_init_append(call, &it);
+    db->iter_append_basic(&it, DBUS_TYPE_STRING, &name);
+    DBusError err;
+    db->error_init(&err);
+    DBusMessage *rep = db->conn_send_with_reply_and_block(conn, call, 1000, &err);
+    db->msg_unref(call);
+    uint32_t has = 0;
+    if (rep && !db->error_is_set(&err)) {
+        if (!db->msg_get_args(rep, &err, DBUS_TYPE_BOOLEAN, &has, 0)) has = 0;
+    }
+    if (rep) db->msg_unref(rep);
+    db->error_free(&err);
+    return has != 0;
+}
+
+/* Start cde-color-sync --daemon in the background so XSETTINGS and the
+ * portal stay owned when no session daemon is running. */
+static void spawn_daemon(const char *self_path, const char *mode_arg) {
+    pid_t pid = fork();
+    if (pid == 0) {
+        setsid();
+        reset_signal_mask();
+        int dn = open("/dev/null", O_RDWR);
+        if (dn >= 0) {
+            dup2(dn, STDIN_FILENO);
+            dup2(dn, STDOUT_FILENO);
+            dup2(dn, STDERR_FILENO);
+            if (dn > 2) close(dn);
+        }
+        execl(self_path, "cde-color-sync", "--daemon", mode_arg, (char *)NULL);
+        execlp("cde-color-sync", "cde-color-sync", "--daemon", mode_arg, (char *)NULL);
+        execl(CDE_INSTALLATION_TOP "/bin/cde-color-sync", "cde-color-sync", "--daemon", mode_arg, (char *)NULL);
+        _exit(127);
+    }
+}
+
+/* Hand the scheme to the session's daemon.  A daemon that owns the name but
+ * does not answer yet (it is still starting with the session) is waited for
+ * instead of being replaced: a daemon started from here is nobody's child,
+ * so the session could not stop it at logout.  Only when no daemon has owned
+ * the name for two seconds is one started. */
 static bool send_scheme_to_daemon(const char *self_path, const char *mode_arg) {
     DbusApi db;
     if (!load_dbus_api(&db) || !getenv("DBUS_SESSION_BUS_ADDRESS")) return false;
@@ -847,9 +896,11 @@ static bool send_scheme_to_daemon(const char *self_path, const char *mode_arg) {
     db.error_free(&err);
     if (!conn) return false;
 
-    for (int attempt = 0; attempt < 2; ++attempt) {
+    bool spawned = false;
+    int ownerless_checks = 0;
+    for (int attempt = 0; attempt < 16; ++attempt) {
         DBusMessage *call = db.msg_new_method_call(
-            "org.cde.Appearance1", "/org/cde/Appearance1", "org.cde.Appearance1", "SetScheme");
+            CDE_APPEARANCE_BUS_NAME, "/org/cde/Appearance1", "org.cde.Appearance1", "SetScheme");
         if (!call) return false;
         DBusMessageIter it;
         db.iter_init_append(call, &it);
@@ -863,28 +914,20 @@ static bool send_scheme_to_daemon(const char *self_path, const char *mode_arg) {
             db.error_free(&err);
             return true;
         }
+        if (rep) db.msg_unref(rep);
         db.error_free(&err);
 
-        if (attempt == 0) {
-            /* Auto-spawn cde-color-sync --daemon in background so XSETTINGS + Portal stay owned */
-            pid_t pid = fork();
-            if (pid == 0) {
-                setsid();
-                reset_signal_mask();
-                int dn = open("/dev/null", O_RDWR);
-                if (dn >= 0) {
-                    dup2(dn, STDIN_FILENO);
-                    dup2(dn, STDOUT_FILENO);
-                    dup2(dn, STDERR_FILENO);
-                    if (dn > 2) close(dn);
-                }
-                execl(self_path, "cde-color-sync", "--daemon", mode_arg, (char *)NULL);
-                execlp("cde-color-sync", "cde-color-sync", "--daemon", mode_arg, (char *)NULL);
-                execl(CDE_INSTALLATION_TOP "/bin/cde-color-sync", "cde-color-sync", "--daemon", mode_arg, (char *)NULL);
-                _exit(127);
+        /* A session daemon may still be connecting: give it two seconds to
+         * claim the name before deciding that there is none. */
+        if (!spawned) {
+            if (appearance_name_has_owner(&db, conn)) {
+                ownerless_checks = 0;
+            } else if (++ownerless_checks >= 8) {
+                spawn_daemon(self_path, mode_arg);
+                spawned = true;
             }
-            usleep(220000);
         }
+        usleep(250000);
     }
     return false;
 }

@@ -706,8 +706,12 @@ static void ensure_appmanager_gathered_wl(void) {
         }
     }
 
+    /* Also without Xwayland: the daemon publishes the scheme to GSettings and
+     * the XDG Settings portal as well as XSETTINGS.  Started here it is a
+     * tracked child that ends with the session; otherwise the first palette
+     * --apply would start an untracked one. */
     const char *csync_bin = CDE_INSTALLATION_TOP "/bin/cde-color-sync";
-    if (!g_smwl.no_xwayland && access(csync_bin, X_OK) == 0) {
+    if (access(csync_bin, X_OK) == 0) {
         pid_t cpid = fork();
         if (cpid == 0) {
             setsid();
