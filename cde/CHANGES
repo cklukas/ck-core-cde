@@ -1,4 +1,12 @@
 2026-12-03
+- dtcm: Added live visual drag-to-create event preview cards in Week View and
+  Day View (`weekglance.c`, `dayglance.c`, `inspector_drawer.h`,
+  `inspector_drawer.c`):
+  - Dragging downward on an empty time slot now stretches a highlighted blue
+    `New Event` preview card with a left accent bar and 15-minute snapped time
+    range in real time (with `MotionNotify` coalescing), and keeps the preview
+    visible on the grid while entering the event details in the Inspector
+    Drawer (`dtcm_inspector_is_new_mode()`).
 - dtcm: Added hover tooltips on busy days in the sidebar mini-calendar
   (`MonthPanel.h`, `MonthPanelP.h`, `MonthPanel.c`, `overlay_ui.c`):
   - Added `XmMonthPanelSetDayTooltip()` and `XmMonthPanelClearDayTooltips()`

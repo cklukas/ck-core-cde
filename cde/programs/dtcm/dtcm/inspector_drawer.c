@@ -937,6 +937,12 @@ dtcm_inspector_is_visible(void)
     return g_insp_visible;
 }
 
+Boolean
+dtcm_inspector_is_new_mode(void)
+{
+    return (g_insp_visible && !g_insp_edit_mode) ? True : False;
+}
+
 Widget
 dtcm_inspector_widget(void)
 {

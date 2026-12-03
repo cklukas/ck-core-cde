@@ -776,6 +776,83 @@ in_moboxes(Calendar *c, int x, int y)
 	return in_mobox;
 }
 
+static Boolean g_day_preview_active = False;
+static Boolean g_day_preview_dragging = False;
+static int g_day_preview_start_min = 0;
+static int g_day_preview_end_min = 0;
+
+static void
+paint_day_create_preview(Calendar *c, int beg, int end, XRectangle *rect)
+{
+	if (!g_day_preview_active || !c || !c->xcontext || !c->xcontext->display || c->view->boxh <= 0)
+		return;
+	if (!g_day_preview_dragging && !dtcm_inspector_is_new_mode()) {
+		g_day_preview_active = False;
+		return;
+	}
+	int day_start = beg * 60;
+	int day_end = end * 60;
+	int s = g_day_preview_start_min;
+	int en = g_day_preview_end_min;
+	if (s < day_start) s = day_start;
+	if (en > day_end) en = day_end;
+	if (en <= s) en = s + 15;
+
+	int px = (int)MOBOX_AREA_WIDTH + 60;
+	int pw = c->view->winw - px - 8;
+	if (pw < 20) {
+		px = (int)MOBOX_AREA_WIDTH + 8;
+		pw = c->view->winw - px - 8;
+	}
+	if (pw < 10) return;
+
+	int py = c->view->topoffset + c->view->boxh +
+	         ((s - day_start) * c->view->boxh) / 60;
+	int pe = c->view->topoffset + c->view->boxh +
+	         ((en - day_start) * c->view->boxh) / 60;
+	int ph = pe - py;
+	if (ph < 18) ph = 18;
+
+	new_XContext *xc = c->xcontext;
+	Display *dpy = xc->display;
+	GC gc = xc->gc;
+	Pixel text_px = BlackPixel(dpy, DefaultScreen(dpy));
+	Colormap cmap = DefaultColormap(dpy, DefaultScreen(dpy));
+	XColor col;
+	col.red = 0xd600; col.green = 0xe800; col.blue = 0xff00; col.flags = DoRed | DoGreen | DoBlue;
+	Pixel fill_px = XAllocColor(dpy, cmap, &col) ? col.pixel : WhitePixel(dpy, DefaultScreen(dpy));
+	col.red = 0x2500; col.green = 0x6300; col.blue = 0xeb00; col.flags = DoRed | DoGreen | DoBlue;
+	Pixel border_px = XAllocColor(dpy, cmap, &col) ? col.pixel : text_px;
+
+	if (rect)
+		XSetClipRectangles(dpy, gc, 0, 0, rect, 1, Unsorted);
+	XSetForeground(dpy, gc, fill_px);
+	XFillRectangle(dpy, xc->xid, gc, px, py, (unsigned int)pw, (unsigned int)ph);
+	XSetForeground(dpy, gc, border_px);
+	XFillRectangle(dpy, xc->xid, gc, px, py, 4, (unsigned int)ph);
+	XDrawRectangle(dpy, xc->xid, gc, px, py, (unsigned int)(pw - 1), (unsigned int)(ph - 1));
+
+	XRectangle card_clip;
+	card_clip.x = (short)(px + 6);
+	card_clip.y = (short)(py + 1);
+	card_clip.width = (unsigned short)(pw > 8 ? pw - 8 : 1);
+	card_clip.height = (unsigned short)(ph > 2 ? ph - 2 : 1);
+	XSetClipRectangles(dpy, gc, 0, 0, &card_clip, 1, Unsorted);
+	XSetForeground(dpy, gc, text_px);
+
+	char tbuf[48];
+	snprintf(tbuf, sizeof(tbuf), "%02d:%02d - %02d:%02d  New Event",
+	         s / 60, s % 60, en / 60, en % 60);
+	Cal_Font *vf = c->fonts->viewfont;
+	int tw = 0, th = 0, nop = 0;
+	CalTextExtents(vf, tbuf, (int)strlen(tbuf), &nop, &nop, &tw, &th);
+	CalDrawString(dpy, xc->xid, vf, gc, px + 8, py + (th > 0 ? th : 12) + 3,
+	              tbuf, (int)strlen(tbuf));
+
+	XSetForeground(dpy, gc, xc->foreground);
+	XSetClipMask(dpy, gc, None);
+}
+
 extern void
 paint_dayview(Calendar *c, Boolean repaint, XRectangle *rect, Boolean update_months)
 {
@@ -964,6 +1041,7 @@ paint_dayview(Calendar *c, Boolean repaint, XRectangle *rect, Boolean update_mon
 		if (rect)
 			XSetClipMask(xc->display, xc->gc, None);
 	}
+	paint_day_create_preview(c, beg, end, rect);
 }
 
 extern void
@@ -1398,6 +1476,11 @@ day_event(XEvent *event)
         switch(event->type) {
         case MotionNotify:
                 if (!in_mbox && day_drag_mode != DAY_DRAG_NONE) {
+                        XEvent next_ev;
+                        while (XCheckTypedWindowEvent(XtDisplay(c->canvas), XtWindow(c->canvas),
+                                                      MotionNotify, &next_ev)) {
+                                y = next_ev.xmotion.y;
+                        }
                         if (!day_drag_active && abs(y - day_drag_start_y) >= 8) {
                                 day_drag_active = True;
                                 if (day_drag_mode == DAY_DRAG_RESIZE) {
@@ -1408,6 +1491,11 @@ day_event(XEvent *event)
                                         if (move_cursor == None)
                                                 move_cursor = XCreateFontCursor(XtDisplay(c->canvas), XC_fleur);
                                         XDefineCursor(XtDisplay(c->canvas), XtWindow(c->canvas), move_cursor);
+                                } else if (day_drag_mode == DAY_DRAG_CREATE) {
+                                        g_day_preview_dragging = True;
+                                        g_day_preview_active = True;
+                                        g_day_preview_start_min = -1;
+                                        g_day_preview_end_min = -1;
                                 }
                         }
                         if (day_drag_active) {
@@ -1422,6 +1510,12 @@ day_event(XEvent *event)
                                         int en = day_drag_start_min < cur_min ? cur_min : day_drag_start_min;
                                         if (en < s + 15) en = s + 15;
                                         snprintf(msg, sizeof(msg), "New appointment: %02d:%02d - %02d:%02d", s/60, s%60, en/60, en%60);
+                                        if (s != g_day_preview_start_min || en != g_day_preview_end_min) {
+                                                g_day_preview_start_min = s;
+                                                g_day_preview_end_min = en;
+                                                paint_dayview(c, False, nullptr, False);
+                                                XFlush(XtDisplay(c->canvas));
+                                        }
                                 }
                                 set_message(c->message_text, msg);
                                 break;
@@ -1479,8 +1573,13 @@ day_event(XEvent *event)
                                 int s = day_drag_start_min < cur_min ? day_drag_start_min : cur_min;
                                 int en = day_drag_start_min < cur_min ? cur_min : day_drag_start_min;
                                 if (en < s + 15) en = s + 15;
+                                g_day_preview_dragging = False;
+                                g_day_preview_active = True;
+                                g_day_preview_start_min = s;
+                                g_day_preview_end_min = en;
                                 set_message(c->message_text, "");
                                 dtcm_inspector_open_new(c, day_base + (Tick)s * 60, day_base + (Tick)en * 60);
+                                paint_dayview(c, False, nullptr, False);
                         }
                 } else if (!day_drag_active && day_drag_mode != DAY_DRAG_NONE &&
                            day_drag_idx >= 0 && c->paint_cache &&

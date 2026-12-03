@@ -612,6 +612,87 @@ init_week(Calendar *c, Boundary *boundary)
         c->view->topoffset = w->y;
 }
 
+static Boolean g_week_preview_active = False;
+static Boolean g_week_preview_dragging = False;
+static int g_week_preview_col = 0;
+static int g_week_preview_start_min = 0;
+static int g_week_preview_end_min = 0;
+
+static void
+paint_week_create_preview(Calendar *c, Week *w, XRectangle *rect)
+{
+	if (!g_week_preview_active || !c || !w || !c->xcontext || !c->xcontext->display)
+		return;
+	if (!g_week_preview_dragging && !dtcm_inspector_is_new_mode()) {
+		g_week_preview_active = False;
+		return;
+	}
+	if (g_week_preview_col < 0 || g_week_preview_col > 6)
+		return;
+
+	int day_start = w->begin_hour * 60;
+	int day_end = w->end_hour * 60;
+	int s = g_week_preview_start_min;
+	int en = g_week_preview_end_min;
+	if (s < day_start) s = day_start;
+	if (en > day_end) en = day_end;
+	if (en <= s) en = s + 15;
+
+	int px = w->chart_x + g_week_preview_col * w->chart_day_width + 2;
+	int pw = w->chart_day_width - 4;
+	if (pw < 8) return;
+	int py = w->chart_y + (int)(((double)(s - day_start) / 60.0) * (double)w->chart_hour_height);
+	int pe = w->chart_y + (int)(((double)(en - day_start) / 60.0) * (double)w->chart_hour_height);
+	int ph = pe - py;
+	if (ph < 18) ph = 18;
+
+	new_XContext *xc = c->xcontext;
+	Display *dpy = xc->display;
+	GC gc = xc->gc;
+	Pixel fill_px = 0, border_px = 0, text_px = BlackPixel(dpy, DefaultScreen(dpy));
+	Colormap cmap = DefaultColormap(dpy, DefaultScreen(dpy));
+	XColor col;
+	col.red = 0xd600; col.green = 0xe800; col.blue = 0xff00; col.flags = DoRed | DoGreen | DoBlue;
+	fill_px = XAllocColor(dpy, cmap, &col) ? col.pixel : WhitePixel(dpy, DefaultScreen(dpy));
+	col.red = 0x2500; col.green = 0x6300; col.blue = 0xeb00; col.flags = DoRed | DoGreen | DoBlue;
+	border_px = XAllocColor(dpy, cmap, &col) ? col.pixel : text_px;
+
+	if (rect)
+		XSetClipRectangles(dpy, gc, 0, 0, rect, 1, Unsorted);
+	XSetForeground(dpy, gc, fill_px);
+	XFillRectangle(dpy, xc->xid, gc, px, py, (unsigned int)pw, (unsigned int)ph);
+	/* Bold blue left accent bar */
+	XSetForeground(dpy, gc, border_px);
+	XFillRectangle(dpy, xc->xid, gc, px, py, 4, (unsigned int)ph);
+	/* Crisp blue border */
+	XDrawRectangle(dpy, xc->xid, gc, px, py, (unsigned int)(pw - 1), (unsigned int)(ph - 1));
+
+	/* Time range + "New Event" label clipped inside card */
+	XRectangle card_clip;
+	card_clip.x = (short)(px + 6);
+	card_clip.y = (short)(py + 1);
+	card_clip.width = (unsigned short)(pw > 8 ? pw - 8 : 1);
+	card_clip.height = (unsigned short)(ph > 2 ? ph - 2 : 1);
+	XSetClipRectangles(dpy, gc, 0, 0, &card_clip, 1, Unsorted);
+	XSetForeground(dpy, gc, text_px);
+
+	char tbuf[32];
+	snprintf(tbuf, sizeof(tbuf), "%02d:%02d - %02d:%02d", s / 60, s % 60, en / 60, en % 60);
+	Cal_Font *bf = w->small_bold_font ? w->small_bold_font : c->fonts->viewfont;
+	Cal_Font *rf = w->small_font ? w->small_font : c->fonts->viewfont;
+	int tw = 0, th = 0, nop = 0;
+	CalTextExtents(bf, tbuf, (int)strlen(tbuf), &nop, &nop, &tw, &th);
+	int line_h = (th > 0 ? th : 12);
+	CalDrawString(dpy, xc->xid, bf, gc, px + 7, py + line_h + 3, tbuf, (int)strlen(tbuf));
+	if (ph >= line_h * 2 + 10) {
+		const char *lbl = "New Event";
+		CalDrawString(dpy, xc->xid, rf, gc, px + 7, py + line_h * 2 + 6, lbl, (int)strlen(lbl));
+	}
+
+	XSetForeground(dpy, gc, xc->foreground);
+	XSetClipMask(dpy, gc, None);
+}
+
 extern void
 paint_weekview(
 	Calendar 	*c, 
@@ -631,6 +712,7 @@ paint_weekview(
 
         draw_week(c, rect, boundary);
         calendar_select(c, weekdaySelect, nullptr);
+        paint_week_create_preview(c, (Week *)c->view->week_info, rect);
 }
 
 static void
@@ -1659,6 +1741,12 @@ week_event(XEvent *event)
         switch (event->type) {
         case MotionNotify:
                 if (drag_mode != WEEK_DRAG_NONE) {
+                        XEvent next_ev;
+                        while (XCheckTypedWindowEvent(XtDisplay(c->canvas), XtWindow(c->canvas),
+                                                      MotionNotify, &next_ev)) {
+                                x = next_ev.xmotion.x;
+                                y = next_ev.xmotion.y;
+                        }
                         if (!drag_active && (abs(x - drag_start_x) >= 6 || abs(y - drag_start_y) >= 6)) {
                                 drag_active = True;
                                 if (drag_mode == WEEK_DRAG_RESIZE) {
@@ -1673,9 +1761,15 @@ week_event(XEvent *event)
                                         if (create_cursor == None)
                                                 create_cursor = XCreateFontCursor(XtDisplay(c->canvas), XC_crosshair);
                                         XDefineCursor(XtDisplay(c->canvas), XtWindow(c->canvas), create_cursor);
+                                        g_week_preview_dragging = True;
+                                        g_week_preview_active = True;
+                                        int dcol = dow(drag_source_day);
+                                        g_week_preview_col = (dcol == 0) ? 6 : dcol - 1;
+                                        g_week_preview_start_min = -1;
+                                        g_week_preview_end_min = -1;
                                 }
                         }
-                        if (drag_active && c->message_text) {
+                        if (drag_active) {
                                 int cur_min = week_y_to_minutes(w, y);
                                 char msg[128];
                                 if (drag_mode == WEEK_DRAG_RESIZE) {
@@ -1696,8 +1790,15 @@ week_event(XEvent *event)
                                         if (en < s + 15) en = s + 15;
                                         snprintf(msg, sizeof(msg), "New event: %02d:%02d - %02d:%02d",
                                                  s / 60, s % 60, en / 60, en % 60);
+                                        if (s != g_week_preview_start_min || en != g_week_preview_end_min) {
+                                                g_week_preview_start_min = s;
+                                                g_week_preview_end_min = en;
+                                                paint_weekview(c, nullptr);
+                                                XFlush(XtDisplay(c->canvas));
+                                        }
                                 }
-                                set_message(c->message_text, msg);
+                                if (c->message_text)
+                                        set_message(c->message_text, msg);
                         }
                 }
                 break;
@@ -1721,6 +1822,11 @@ week_event(XEvent *event)
                 drag_mode = WEEK_DRAG_NONE;
                 drag_active = False;
                 drag_cache_idx = -1;
+                if (g_week_preview_active) {
+                        g_week_preview_active = False;
+                        g_week_preview_dragging = False;
+                        paint_weekview(c, nullptr);
+                }
 
                 if (event->xbutton.button == Button1) {
                         const DtcmHitBox *hb1 = dtcm_hittest_find(x, y);
@@ -1831,9 +1937,14 @@ week_event(XEvent *event)
                                 int s = drag_start_min < cur_min ? drag_start_min : cur_min;
                                 int en = drag_start_min < cur_min ? cur_min : drag_start_min;
                                 if (en < s + 15) en = s + 15;
+                                g_week_preview_dragging = False;
+                                g_week_preview_active = True;
+                                g_week_preview_start_min = s;
+                                g_week_preview_end_min = en;
                                 if (c->message_text) set_message(c->message_text, "");
                                 dtcm_inspector_open_new(c, drag_source_day + (Tick)s * 60,
                                                         drag_source_day + (Tick)en * 60);
+                                paint_weekview(c, nullptr);
                         } else if (!drag_active && drag_cache_idx >= 0 &&
                                    c->paint_cache && drag_cache_idx < c->paint_cache_size) {
                                 /* Single click on event card opens Right-hand Inspector Drawer */
