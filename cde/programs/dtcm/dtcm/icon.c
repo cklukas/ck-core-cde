@@ -39,6 +39,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <time.h>
 #include <Xm/Xm.h>
 #include "calendar.h"
 
@@ -298,22 +299,78 @@ paint_icon_date(
 	gc = XCreateGC(xc->display, c->icon->icon, GCForeground | GCFunction |
 						   GCFillStyle, &gc_vals);
 
-	/* painting new date */
-        /* day of the month */
-        (void) sprintf(buf, "%d", dom(current_time));
-	len = cm_strlen(buf);
-	CalTextExtents(font, buf, len, &nop, &nop, &width, &height);
-	x = c->icon->icon_width/2 - width/2 - 1;
-	y = c->icon->icon_height - 2 * (c->icon->icon_height - height) / 3;
+	/* painting new date: compact localized 3-letter month above large
+	 * day-of-month number, matching the dynamic Front Panel date icon. */
+	{
+		char mon_buf[16];
+		time_t t_now = (time_t)current_time;
+		struct tm *tm_now = localtime(&t_now);
+		if (!tm_now || strftime(mon_buf, sizeof(mon_buf), "%b", tm_now) == 0) {
+			snprintf(mon_buf, sizeof(mon_buf), "%.3s",
+			         months[month(current_time)] ? months[month(current_time)] : "");
+		}
+		int mlen = cm_strlen(mon_buf);
+		(void) sprintf(buf, "%d", dom(current_time));
+		len = cm_strlen(buf);
 
-	CalDrawString(dpy, c->icon->icon, font, gc, x, y, buf, len);
+		/* Choose compact font for month and prominent font for day number */
+		Cal_Font *candidates[4] = {
+			c->fonts->viewfont,
+			c->fonts->labelfont,
+			c->fonts->iconfont,
+			c->fonts->boldfont
+		};
+		Cal_Font *mfont = font;
+		Cal_Font *dfont = font;
+		int best_mh = 9999, best_dh = 0;
+		int max_w = (int)c->icon->icon_width - 12;
+		int max_mh = (int)c->icon->icon_height / 4;
+		int max_dh = ((int)c->icon->icon_height * 45) / 100;
+		for (int i = 0; i < 4; i++) {
+			Cal_Font *cf = candidates[i];
+			if (!cf) continue;
+			int tw = 0, th = 0;
+			CalTextExtents(cf, mon_buf, mlen, &nop, &nop, &tw, &th);
+			if (tw <= max_w && th > 0 && th <= max_mh + 4 && th < best_mh) {
+				best_mh = th;
+				mfont = cf;
+			}
+			CalTextExtents(cf, buf, len, &nop, &nop, &tw, &th);
+			if (tw <= max_w && th > best_dh && th <= max_dh) {
+				best_dh = th;
+				dfont = cf;
+			}
+		}
 
-	gc_vals.foreground = bg;
-	XChangeGC(xc->display, gc, GCForeground, &gc_vals);
-	if (c->icon_inverted && c->icon_inverted->icon 
-			     && c->icon_inverted->icon_mask)
-		CalDrawString(dpy, c->icon_inverted->icon, font, 
-				   gc, x, y, buf, len);
+		int mw = 0, mh = 0, mx, my;
+		CalTextExtents(mfont, mon_buf, mlen, &nop, &nop, &mw, &mh);
+		mx = (int)c->icon->icon_width / 2 - mw / 2;
+		/* Place month cleanly below the top calendar rings */
+		my = ((int)c->icon->icon_height * 22) / 100 + mh;
+		if (my > (int)c->icon->icon_height / 2)
+			my = (int)c->icon->icon_height / 2;
+
+		CalTextExtents(dfont, buf, len, &nop, &nop, &width, &height);
+		x = (int)c->icon->icon_width / 2 - width / 2 - 1;
+		/* Center day number in the remaining lower page space */
+		int avail_top = my + 2;
+		int avail_bot = (int)c->icon->icon_height - ((int)c->icon->icon_height >= 44 ? 6 : 4);
+		y = avail_top + (avail_bot - avail_top + height) / 2;
+		if (y > avail_bot) y = avail_bot;
+
+		CalDrawString(dpy, c->icon->icon, mfont, gc, mx, my, mon_buf, mlen);
+		CalDrawString(dpy, c->icon->icon, dfont, gc, x, y, buf, len);
+
+		gc_vals.foreground = bg;
+		XChangeGC(xc->display, gc, GCForeground, &gc_vals);
+		if (c->icon_inverted && c->icon_inverted->icon
+				     && c->icon_inverted->icon_mask) {
+			CalDrawString(dpy, c->icon_inverted->icon, mfont,
+			              gc, mx, my, mon_buf, mlen);
+			CalDrawString(dpy, c->icon_inverted->icon, dfont,
+			              gc, x, y, buf, len);
+		}
+	}
 
 	XFreeGC(xc->display, gc);
 	XFlush(xc->display);

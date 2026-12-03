@@ -1,4 +1,8 @@
 2026-12-03
+- dtcm: Rendered the localized 3-letter month abbreviation above the day number
+  on the minimized desktop calendar icon (`icon.c`), matching the dynamic
+  Front Panel date control (`Dec` / `3`) on both standard and inverted icon
+  pixmaps.
 - dtcm, dtmail: Improved side-panel splitter responsiveness, Motif grip
   affordance, and toolbar/filter-bar spacing (`overlay_ui.h`, `overlay_ui.c`,
   `inspector_drawer.h`, `inspector_drawer.c`, `agenda_ui.c`, `calendarA.c`,
