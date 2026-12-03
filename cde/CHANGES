@@ -1,4 +1,15 @@
 2026-12-03
+- DtWidget Control: the alternate image (the lit Front Panel busy light
+  `FpliteY`, and the changed state of monitor and mail controls such as the
+  Notifications bell `FpnotifA`) and the push and drop animation frames are
+  loaded through the same DPI-scaled lookup as the normal image. At a
+  display scale above 1 the busy light no longer shrinks to its unscaled
+  size while it blinks, nor the bell while notifications are unread; this
+  applies to X11 `dtwm` and the Wayland `dtwm-panel`, which share the
+  gadget. The new `lib/DtWidget/tests/check-control-image-scale.py` (run by
+  `make check`) builds a busy control against the built `libDtWidget` under
+  Xvfb and requires all three images to be 12x3 at scale 1 and 24x6 at scale
+  2.
 - Record in `planning/GAPS.md` that the `ck-tasks` **Services** details gap is
   closed in ck-core-apps: unit file and enabling link paths and the start
   order now show under `systemd`, checked live in `ckdev`.

@@ -60,6 +60,16 @@
 
 #endif /* XTHREADS */
 
+/*
+ * Load an icon image (and its mask) for an Icon or Control gadget at the
+ * gadget's DPI scale, exactly as the gadget's own XmNimageName is loaded.
+ * Control uses these for its alternate (busy/monitor), push- and
+ * drop-animation images so every state draws at the same size.
+ */
+extern Pixmap _DtIconGetScaledPixmap(Widget w, String name,
+                                     Pixel fg, Pixel bg);
+extern Pixmap _DtIconGetScaledMask(Widget w, String name);
+
 #ifdef __cplusplus
 }  /* Close scope of 'extern "C"' declaration which encloses file. */
 #endif

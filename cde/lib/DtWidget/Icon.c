@@ -1750,6 +1750,24 @@ LoadIconMaskForGadget(
 	return XmeGetScaledMask(s, ref_w, name, 0.0);
 }
 
+Pixmap
+_DtIconGetScaledPixmap(
+        Widget w,
+        String name,
+        Pixel fg,
+        Pixel bg )
+{
+	return LoadIconPixmapForGadget((DtIconGadget) w, name, fg, bg);
+}
+
+Pixmap
+_DtIconGetScaledMask(
+        Widget w,
+        String name )
+{
+	return LoadIconMaskForGadget((DtIconGadget) w, name);
+}
+
 /*-------------------------------------------------------------
 **	Initialize
 **		Initialize a new gadget instance.

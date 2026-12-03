@@ -945,14 +945,16 @@ Initialize(
 	  G_FileChanged (new) = False;
 	}
 	
-      /*	Get alternate pixmap and mask.
+      /*	Get alternate pixmap and mask through the Icon gadget's
+       *	DPI-scaled lookup, so the lit busy light and the changed
+       *	monitor/mail image draw at the same size as the normal image.
        */
       G_AltPix (new) =
-	XmGetPixmap (XtScreen (new), G_AltImage (new),
-		     G_PixmapForeground (new),
-		     G_PixmapBackground (new));
+	_DtIconGetScaledPixmap (new_w, G_AltImage (new),
+				G_PixmapForeground (new),
+				G_PixmapBackground (new));
       G_AltMask (new) =
-	_DtGetMask (XtScreen (new), G_AltImage (new));
+	_DtIconGetScaledMask (new_w, G_AltImage (new));
       G_AltImage (new) = nullptr;
 
       if ((G_AltPix (new) != XmUNSPECIFIED_PIXMAP) &&
@@ -1976,10 +1978,10 @@ _DtControlAddPushAnimationImage(
    */
   i = G_NumPushImages (g)++;
   G_PushDelays (g)[i] = delay;
-  G_PushPixmaps (g)[i] = XmGetPixmap (XtScreen (g), image,
-				      G_PixmapForeground (g), 
-				      G_PixmapBackground (g));
-  G_PushMasks (g)[i] = _DtGetMask (XtScreen (g), image);
+  G_PushPixmaps (g)[i] = _DtIconGetScaledPixmap (w, image,
+						 G_PixmapForeground (g),
+						 G_PixmapBackground (g));
+  G_PushMasks (g)[i] = _DtIconGetScaledMask (w, image);
 }
 
 
@@ -2065,10 +2067,10 @@ _DtControlAddDropAnimationImage(
    */
   i = G_NumDropImages (g)++;
   G_DropDelays (g)[i] = delay;
-  G_DropPixmaps (g)[i] = XmGetPixmap (XtScreen (g), image,
-				      G_PixmapForeground (g), 
-				      G_PixmapBackground (g));
-  G_DropMasks (g)[i] = _DtGetMask (XtScreen (g), image);
+  G_DropPixmaps (g)[i] = _DtIconGetScaledPixmap (w, image,
+						 G_PixmapForeground (g),
+						 G_PixmapBackground (g));
+  G_DropMasks (g)[i] = _DtIconGetScaledMask (w, image);
 }
 
 
