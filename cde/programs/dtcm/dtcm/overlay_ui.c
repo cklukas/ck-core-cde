@@ -606,6 +606,11 @@ dtcm_overlay_sync_minical(Calendar *c)
     XmMonthPanelSetSelectedDay(g_sidebar_mini_cal, dy);
 
     unsigned int busy_mask = 0;
+    char day_tips[32][512];
+    int day_counts[32];
+    memset(day_tips, 0, sizeof(day_tips));
+    memset(day_counts, 0, sizeof(day_counts));
+
     Tick m_start = lowerbound(monthdayyear(mo, 1, yr));
     int ndays = monthlength(dt);
     if (ndays < 28 || ndays > 31) ndays = 31;
@@ -627,6 +632,7 @@ dtcm_overlay_sync_minical(Calendar *c)
             Dtcm_appointment *appt = allocate_appt_struct(appt_read,
                                                           c->general->version,
                                                           CSA_ENTRY_ATTR_START_DATE_I,
+                                                          CSA_ENTRY_ATTR_SUMMARY_I,
                                                           nullptr);
             for (CSA_uint32 i = 0; i < n_entries; i++) {
                 if (query_appt_struct(c->cal_handle, list[i], appt) == CSA_SUCCESS &&
@@ -636,8 +642,33 @@ dtcm_overlay_sync_minical(Calendar *c)
                     _csa_iso8601_to_tick(appt->time->value->item.date_time_value, &st);
                     if (st >= m_start && st <= m_end) {
                         int d = dom(st);
-                        if (d >= 1 && d <= 31)
+                        if (d >= 1 && d <= 31) {
                             busy_mask |= (1u << d);
+                            day_counts[d]++;
+                            if (day_counts[d] <= 8) {
+                                const char *raw = (appt->what && appt->what->value &&
+                                                   appt->what->value->item.string_value)
+                                                  ? appt->what->value->item.string_value
+                                                  : "(No title)";
+                                char sum[48];
+                                size_t j = 0;
+                                for (; raw[j] && raw[j] != '\n' && raw[j] != '\r' && j < sizeof(sum) - 1; j++)
+                                    sum[j] = raw[j];
+                                sum[j] = '\0';
+                                char line[80];
+                                if (magic_time(st)) {
+                                    snprintf(line, sizeof(line), "%sAll day  %s",
+                                             day_tips[d][0] ? "\n" : "", sum);
+                                } else {
+                                    snprintf(line, sizeof(line), "%s%02d:%02d  %s",
+                                             day_tips[d][0] ? "\n" : "",
+                                             hour(st), minute(st), sum);
+                                }
+                                size_t cur = strlen(day_tips[d]);
+                                if (cur + strlen(line) + 1 < sizeof(day_tips[d]))
+                                    strcat(day_tips[d], line);
+                            }
+                        }
                     }
                 }
             }
@@ -654,9 +685,48 @@ dtcm_overlay_sync_minical(Calendar *c)
             Tick st = (Tick)src->events[ei].start_utc;
             if (st >= m_start && st <= m_end) {
                 int d = dom(st);
-                if (d >= 1 && d <= 31)
+                if (d >= 1 && d <= 31) {
                     busy_mask |= (1u << d);
+                    day_counts[d]++;
+                    if (day_counts[d] <= 8) {
+                        const char *raw = src->events[ei].summary[0]
+                                          ? src->events[ei].summary : "(No title)";
+                        char sum[48];
+                        size_t j = 0;
+                        for (; raw[j] && raw[j] != '\n' && raw[j] != '\r' && j < sizeof(sum) - 1; j++)
+                            sum[j] = raw[j];
+                        sum[j] = '\0';
+                        char line[80];
+                        if (src->events[ei].all_day) {
+                            snprintf(line, sizeof(line), "%sAll day  %s",
+                                     day_tips[d][0] ? "\n" : "", sum);
+                        } else {
+                            snprintf(line, sizeof(line), "%s%02d:%02d  %s",
+                                     day_tips[d][0] ? "\n" : "",
+                                     hour(st), minute(st), sum);
+                        }
+                        size_t cur = strlen(day_tips[d]);
+                        if (cur + strlen(line) + 1 < sizeof(day_tips[d]))
+                            strcat(day_tips[d], line);
+                    }
+                }
             }
+        }
+    }
+
+    XmMonthPanelClearDayTooltips(g_sidebar_mini_cal);
+    for (int d = 1; d <= 31; d++) {
+        if (day_counts[d] > 0 && day_tips[d][0]) {
+            char full[600];
+            if (day_counts[d] > 8) {
+                snprintf(full, sizeof(full), "%s %d:\n%s\n(+%d more)",
+                         months[mo] ? months[mo] : "", d,
+                         day_tips[d], day_counts[d] - 8);
+            } else {
+                snprintf(full, sizeof(full), "%s %d:\n%s",
+                         months[mo] ? months[mo] : "", d, day_tips[d]);
+            }
+            XmMonthPanelSetDayTooltip(g_sidebar_mini_cal, d, full);
         }
     }
 

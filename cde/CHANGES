@@ -1,4 +1,10 @@
 2026-12-03
+- dtcm: Added hover tooltips on busy days in the sidebar mini-calendar
+  (`MonthPanel.h`, `MonthPanelP.h`, `MonthPanel.c`, `overlay_ui.c`):
+  - Added `XmMonthPanelSetDayTooltip()` and `XmMonthPanelClearDayTooltips()`
+    with a 220ms hover popup displaying a formatted, screen-clamped list of
+    that day's events (time + summary, up to 8 entries plus `(+N more)`) from
+    both the primary CSA calendar and enabled overlay calendars.
 - dtcm: Fixed Month View blanking after mapped repaints (`monthglance.c`) and
   sidebar label padding (`overlay_ui.c`):
   - Made `prepare_to_paint_monthview()` immediately repaint day headers, grid

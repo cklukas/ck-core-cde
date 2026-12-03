@@ -62,8 +62,12 @@
 #include <stdint.h>
 #include <Xm/ManagerP.h>
 #include <Xm/PushB.h>
+#include <stdlib.h>
+#include <string.h>
+#include <X11/Shell.h>
 #include <Xm/PushBG.h>
 #include <Xm/SeparatoG.h>
+#include <Xm/Label.h>
 #include <Xm/LabelG.h>
 #include "MonthPanelP.h"
 #include "timeops.h"
@@ -118,6 +122,8 @@ static XtGeometryResult QueryProc(Widget, XtWidgetGeometry*, XtWidgetGeometry*);
 static XtGeometryResult GeometryManager( Widget, XtWidgetGeometry *, XtWidgetGeometry *);
 static void DayCallback(Widget, XtPointer, XtPointer);
 static void MonthCallback(Widget, XtPointer, XtPointer);
+static void day_btn_tooltip_cb(Widget, XtPointer, XEvent *, Boolean *);
+static void month_panel_tooltip_destroy_cb(Widget, XtPointer, XtPointer);
 static void set_header_string(XmMonthPanelWidget);
 static void update_today_highlights(XmMonthPanelWidget);
 static void day_btn_expose_cb(Widget, XtPointer, XEvent *, Boolean *);
@@ -405,6 +411,9 @@ Initialize( Widget rw, Widget nw, ArgList args, Cardinal *num_args )
 			(XtPointer) (intptr_t) (i+1));
 		XtAddEventHandler(btn, ExposureMask, False, day_btn_expose_cb,
 			(XtPointer)new_w);
+		XtAddEventHandler(btn,
+			EnterWindowMask | LeaveWindowMask | ButtonPressMask,
+			False, day_btn_tooltip_cb, (XtPointer)new_w);
 	   }
 	   else {
 		btn = XmCreateLabelGadget((Widget) new_w, buf, wargs, 1);
@@ -412,6 +421,14 @@ Initialize( Widget rw, Widget nw, ArgList args, Cardinal *num_args )
 	   new_w->month_panel.days[i] = btn;/* cache id in panel instance */
 	   XmStringFree(str);
 	}
+	memset(new_w->month_panel.day_tooltips, 0,
+	       sizeof(new_w->month_panel.day_tooltips));
+	new_w->month_panel.tooltip_shell = nullptr;
+	new_w->month_panel.tooltip_label = nullptr;
+	new_w->month_panel.tooltip_timer = 0;
+	new_w->month_panel.tooltip_hover_day = 0;
+	XtAddCallback((Widget)new_w, XmNdestroyCallback,
+	              month_panel_tooltip_destroy_cb, nullptr);
 	XtManageChildren((WidgetList)new_w->month_panel.days, 31);
 
 /*
@@ -660,6 +677,188 @@ XmMonthPanelSetBusyMask(Widget panel, unsigned int busy_mask)
 		} else {
 			XClearArea(XtDisplay(panel), XtWindow(panel), 0, 0, 0, 0, True);
 		}
+	}
+}
+
+static void
+hide_day_tooltip(XmMonthPanelWidget mw)
+{
+	if (!mw) return;
+	if (mw->month_panel.tooltip_timer) {
+		XtRemoveTimeOut(mw->month_panel.tooltip_timer);
+		mw->month_panel.tooltip_timer = 0;
+	}
+	mw->month_panel.tooltip_hover_day = 0;
+	if (mw->month_panel.tooltip_shell && XtIsRealized(mw->month_panel.tooltip_shell)) {
+		XtPopdown(mw->month_panel.tooltip_shell);
+	}
+}
+
+static void
+show_day_tooltip_timer(XtPointer client_data, XtIntervalId *id)
+{
+	(void)id;
+	XmMonthPanelWidget mw = (XmMonthPanelWidget)client_data;
+	if (!mw) return;
+	mw->month_panel.tooltip_timer = 0;
+	int day = mw->month_panel.tooltip_hover_day;
+	if (day < 1 || day > 31 || !mw->month_panel.day_tooltips[day] ||
+	    !mw->month_panel.day_tooltips[day][0] || !mw->month_panel.days)
+		return;
+	Widget btn = mw->month_panel.days[day - 1];
+	if (!btn || !XtIsManaged(btn) || !XtIsRealized(btn))
+		return;
+
+	if (!mw->month_panel.tooltip_shell) {
+		Display *dpy = XtDisplay(btn);
+		Screen *scr = XtScreen(btn);
+		Colormap cmap = DefaultColormapOfScreen(scr);
+		XColor tip_bg;
+		tip_bg.red = 0xffff; tip_bg.green = 0xfb00; tip_bg.blue = 0xe600;
+		tip_bg.flags = DoRed | DoGreen | DoBlue;
+		Pixel bg_px = XAllocColor(dpy, cmap, &tip_bg)
+		              ? tip_bg.pixel : WhitePixelOfScreen(scr);
+		Pixel fg_px = BlackPixelOfScreen(scr);
+
+		mw->month_panel.tooltip_shell = XtVaCreatePopupShell(
+			"monthPanelDayTooltip", overrideShellWidgetClass, (Widget)mw,
+			XmNallowShellResize, True,
+			XmNsaveUnder, True,
+			XmNborderWidth, 1,
+			XmNborderColor, fg_px,
+			nullptr);
+		mw->month_panel.tooltip_label = XtVaCreateManagedWidget(
+			"monthPanelDayTooltipLabel", xmLabelWidgetClass,
+			mw->month_panel.tooltip_shell,
+			XmNbackground, bg_px,
+			XmNforeground, fg_px,
+			XmNalignment, XmALIGNMENT_BEGINNING,
+			XmNmarginWidth, 8,
+			XmNmarginHeight, 6,
+			nullptr);
+	}
+
+	XmString xs = XmStringCreateLtoR(mw->month_panel.day_tooltips[day],
+	                                 XmFONTLIST_DEFAULT_TAG);
+	XtVaSetValues(mw->month_panel.tooltip_label,
+	              XmNlabelString, xs,
+	              XmNrecomputeSize, True,
+	              nullptr);
+
+	XmFontList tfl = nullptr;
+	Dimension sw = 0, sh = 0;
+	XtVaGetValues(mw->month_panel.tooltip_label, XmNfontList, &tfl, nullptr);
+	if (tfl) {
+		XmStringExtent(tfl, xs, &sw, &sh);
+	}
+	XmStringFree(xs);
+
+	Dimension bw = 0, bh = 0;
+	XtVaGetValues(btn, XmNwidth, &bw, XmNheight, &bh, nullptr);
+	Position rx = 0, ry = 0;
+	XtTranslateCoords(btn, 0, (Position)(bh + 4), &rx, &ry);
+
+	XtRealizeWidget(mw->month_panel.tooltip_shell);
+	Dimension tw = (sw > 0) ? (Dimension)(sw + 20) : 0;
+	Dimension th = (sh > 0) ? (Dimension)(sh + 16) : 0;
+	if (tw == 0 || th == 0) {
+		XtVaGetValues(mw->month_panel.tooltip_shell, XmNwidth, &tw, XmNheight, &th, nullptr);
+	} else {
+		XtVaSetValues(mw->month_panel.tooltip_shell, XmNwidth, tw, XmNheight, th, nullptr);
+	}
+	int scr_w = WidthOfScreen(XtScreen(btn));
+	int scr_h = HeightOfScreen(XtScreen(btn));
+	if (rx + (int)tw > scr_w - 8) rx = (Position)(scr_w - (int)tw - 8);
+	if (rx < 4) rx = 4;
+	if (ry + (int)th > scr_h - 8) {
+		Position top_rx = 0, top_ry = 0;
+		XtTranslateCoords(btn, 0, 0, &top_rx, &top_ry);
+		ry = (Position)(top_ry - (int)th - 4);
+		if (ry < 4) ry = 4;
+	}
+	XtVaSetValues(mw->month_panel.tooltip_shell, XmNx, rx, XmNy, ry, nullptr);
+	XtPopup(mw->month_panel.tooltip_shell, XtGrabNone);
+}
+
+static void
+day_btn_tooltip_cb(Widget btn, XtPointer client_data, XEvent *ev, Boolean *cont)
+{
+	(void)cont;
+	XmMonthPanelWidget mw = (XmMonthPanelWidget)client_data;
+	if (!mw || !ev || !mw->month_panel.days) return;
+	if (ev->type == EnterNotify) {
+		int day = 0;
+		for (int i = 0; i < 31; i++) {
+			if (mw->month_panel.days[i] == btn) {
+				day = i + 1;
+				break;
+			}
+		}
+		if (day >= 1 && day <= 31 && mw->month_panel.day_tooltips[day] &&
+		    mw->month_panel.day_tooltips[day][0]) {
+			if (mw->month_panel.tooltip_timer) {
+				XtRemoveTimeOut(mw->month_panel.tooltip_timer);
+				mw->month_panel.tooltip_timer = 0;
+			}
+			if (mw->month_panel.tooltip_shell &&
+			    XtIsRealized(mw->month_panel.tooltip_shell) &&
+			    mw->month_panel.tooltip_hover_day != day) {
+				XtPopdown(mw->month_panel.tooltip_shell);
+			}
+			mw->month_panel.tooltip_hover_day = day;
+			mw->month_panel.tooltip_timer = XtAppAddTimeOut(
+				XtWidgetToApplicationContext((Widget)mw),
+				220, show_day_tooltip_timer, (XtPointer)mw);
+		} else {
+			hide_day_tooltip(mw);
+		}
+	} else if (ev->type == LeaveNotify || ev->type == ButtonPress) {
+		hide_day_tooltip(mw);
+	}
+}
+
+static void
+month_panel_tooltip_destroy_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+	(void)cd; (void)call_data;
+	XmMonthPanelWidget mw = (XmMonthPanelWidget)w;
+	if (!mw) return;
+	hide_day_tooltip(mw);
+	for (int i = 0; i < 32; i++) {
+		if (mw->month_panel.day_tooltips[i]) {
+			free(mw->month_panel.day_tooltips[i]);
+			mw->month_panel.day_tooltips[i] = nullptr;
+		}
+	}
+}
+
+void
+XmMonthPanelClearDayTooltips(Widget panel)
+{
+	if (!panel || !XmIsMonthPanel(panel))
+		return;
+	XmMonthPanelWidget mw = (XmMonthPanelWidget)panel;
+	hide_day_tooltip(mw);
+	for (int i = 0; i < 32; i++) {
+		if (mw->month_panel.day_tooltips[i]) {
+			free(mw->month_panel.day_tooltips[i]);
+			mw->month_panel.day_tooltips[i] = nullptr;
+		}
+	}
+}
+
+void
+XmMonthPanelSetDayTooltip(Widget panel, int day, const char *text)
+{
+	if (!panel || !XmIsMonthPanel(panel) || day < 1 || day > 31)
+		return;
+	XmMonthPanelWidget mw = (XmMonthPanelWidget)panel;
+	if (mw->month_panel.day_tooltips[day]) {
+		free(mw->month_panel.day_tooltips[day]);
+		mw->month_panel.day_tooltips[day] = nullptr;
+	}
+	if (text && text[0]) {
+		mw->month_panel.day_tooltips[day] = strdup(text);
 	}
 }
 

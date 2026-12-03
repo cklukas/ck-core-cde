@@ -104,6 +104,11 @@ typedef struct {
    unsigned int busy_days_mask;
    XmFontList normal_day_font;
    XmFontList bold_day_font;
+   char  *day_tooltips[32];
+   Widget tooltip_shell;
+   Widget tooltip_label;
+   XtIntervalId tooltip_timer;
+   int    tooltip_hover_day;
 } XmMonthPanelPart;
 
 

@@ -84,6 +84,8 @@ extern Widget XmCreateMonthPanel(
 
 extern void XmMonthPanelSetSelectedDay(Widget panel, int day);
 extern void XmMonthPanelSetBusyMask(Widget panel, unsigned int busy_mask);
+extern void XmMonthPanelSetDayTooltip(Widget panel, int day, const char *text);
+extern void XmMonthPanelClearDayTooltips(Widget panel);
 
 /********    End Public Function Declarations    ********/
 
