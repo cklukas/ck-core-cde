@@ -16,6 +16,20 @@
     Week View all-day gutter label clipped inside the time gutter.
   - `dtmail` (`RoamMenuWindow.h`, `RoamMenuWindow.C`): Tracked and cancelled
     the deferred `focusMessageList()` timer in `~RoamMenuWindow()`.
+- dtlogin, dtgreet: Auto-discovered installed system UTF-8 locales and
+  switched the default login locale away from 7-bit `C`:
+  - `dtlogin` (`util.c`, `dm.h`): Extended `MakeLangList()` to discover
+    installed UTF-8 locales via `locale -a` (normalized to `.UTF-8`) alongside
+    `DEF_NLS_DIR`, increased `LANGLISTSIZE` to `8192`, enabled
+    `SetDefaultLanguage()` across all platforms to read `LANG`,
+    `/etc/locale.conf`, `/etc/default/locale`, and `/etc/environment` with an
+    `en_US.UTF-8` fallback, and updated `setLang()` to prefer `en_US.UTF-8`
+    (then `C.UTF-8`) before falling back to `C`.
+  - `dtlogin` (`resource.c`, `session.c`, `config/Xsession.src`, `vglang.c`):
+    Called `SetDefaultLanguage()` unconditionally when `Dtlogin*language` is
+    unset, defaulted `defaultLanguage` and `Xsession` fallback `LANG` to
+    `en_US.UTF-8`, and bounded `MakeLangMenu()` to the 500-entry array limit.
+  - Added regression test `cde/programs/dtlogin/tests/check-locale-discovery.py`.
 - dtlogin, dtgreet, dtwm-wayland: Fixed pure-Wayland (`--no-xwayland`) login
   greeter resource loading, HiDPI layout, and fullscreen positioning:
   - `dtlogin` (`session.c`): Preprocessed and merged `Xresources` (including
@@ -24,11 +38,14 @@
     `XENVIRONMENT` to `dtgreet` in native Wayland greeter mode, restoring
     proportioned CDE greeting/label/text fonts and defaulting `SESSION` to
     `/usr/dt/bin/Xsession.wayland`.
-  - `dtgreet` (`vglogo.c`, `vgcallback.c`): Sized the logo frame dynamically
-    from `logo_pixmap`'s preferred geometry (minimum `245x245`) so 2x HiDPI
-    logos are not clipped and the login matte scales vertically without
+  - `dtgreet` (`vglogo.c`, `vgcallback.c`, `vgmain.c`): Sized the logo frame
+    dynamically from `logo_pixmap`'s preferred geometry (minimum `245x245`) so
+    2x HiDPI logos are not clipped and the login matte scales vertically without
     overlapping widgets; updated `LayoutCB()` overlap detection to account for
-    `dt_label` below `greeting`.
+    `dt_label` below `greeting`; fixed `MakeDialog()` to set human-readable
+    `XmNdialogTitle` strings and `appInfo.labelFont` on all greeter dialogs and
+    to size the Login Help scrolled text by font metrics (`40x22`, word-wrapped,
+    no horizontal scrollbar or stray cursor) instead of hardcoded 96-DPI pixels.
   - `dtwm-wayland` (`dtwm_wayland_main.c`): Updated `frame_tree` scene-node
     coordinates after snapping full-screen native Wayland greeter views to
     `(obox.x, obox.y)`, eliminating the top/left backdrop strip behind

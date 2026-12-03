@@ -1220,6 +1220,7 @@ MakeDialog( DialogType dtype )
     cancel = ReadCatalogXms(MC_LABEL_SET, MC_CANCEL_LABEL, MC_DEF_CANCEL_LABEL);
 
     i = InitArg(MessageBox);
+    XtSetArg(argt[i], XmNlabelFontList,		appInfo.labelFont	); i++;
     XtSetArg(argt[i], XmNmarginHeight,		MBOX_MARGIN_HEIGHT	); i++;
     XtSetArg(argt[i], XmNmarginWidth,		MBOX_MARGIN_WIDTH	); i++;
     XtSetArg(argt[i], XmNshadowThickness,	SHADOW_THICKNESS	); i++;
@@ -1244,10 +1245,15 @@ MakeDialog( DialogType dtype )
     else
       tlev = table;
 
+   {
+    XmString dialog_title = nullptr;
+
    switch (dtype) {
 
     case error:
+	dialog_title = XmStringCreateLocalized("Login Error");
 	xmstr = ReadCatalogXms(MC_ERROR_SET, MC_LOGIN, "");
+	XtSetArg(argt[i], XmNdialogTitle,		dialog_title	); i++;
 	XtSetArg(argt[i], XmNmessageString,		xmstr		); i++;
 
 	w = XmCreateErrorDialog(tlev, "error_message", argt, i);
@@ -1260,10 +1266,9 @@ MakeDialog( DialogType dtype )
 
     case help:
 
-        txt_width = (dpwidth > 850) ? 800 : dpwidth - 50;
-        txt_height = (dpheight > 900) ? 600 : dpheight - 300;
-
         xmstr = ReadCatalogXms(MC_LABEL_SET, MC_HELP_LABEL, MC_DEF_HELP_LABEL);
+	dialog_title = XmStringCopy(xmstr);
+	XtSetArg(argt[i], XmNdialogTitle, dialog_title); i++;
 	XtSetArg(argt[i], XmNmessageString, xmstr); i++;
 
         w = XmCreateInformationDialog(tlev, "help_message", argt, i);
@@ -1271,16 +1276,40 @@ MakeDialog( DialogType dtype )
         XtUnmanageChild(XmMessageBoxGetChild(w,XmDIALOG_HELP_BUTTON));
 
         i = InitArg(Text);
-        XtSetArg(argt[i], XmNheight, txt_height); i++;
-        XtSetArg(argt[i], XmNwidth, txt_width); i++;
+        XtSetArg(argt[i], XmNcolumns, 40); i++;
+        XtSetArg(argt[i], XmNrows, 22); i++;
         XtSetArg(argt[i], XmNeditMode, XmMULTI_LINE_EDIT); i++;
+        XtSetArg(argt[i], XmNwordWrap, True); i++;
+        XtSetArg(argt[i], XmNscrollHorizontal, False); i++;
+        XtSetArg(argt[i], XmNscrollVertical, True); i++;
         XtSetArg(argt[i], XmNscrollBarDisplayPolicy, XmAS_NEEDED); i++;
-        XtSetArg(argt[i], XmNscrollingPolicy, XmAUTOMATIC); i++;
         XtSetArg(argt[i], XmNeditable, False); i++;
+        XtSetArg(argt[i], XmNcursorPositionVisible, False); i++;
         XtSetArg(
 		argt[i],
 		XmNvalue, ReadCatalog(MC_HELP_SET, MC_HELP, MC_DEF_HELP)); i++;
         text = XmCreateScrolledText(w, "help_message_text", argt, i);
+
+        {
+            XtWidgetGeometry pref;
+            Dimension max_w = (dpwidth > 120) ? (Dimension)(dpwidth - 120) : (Dimension)dpwidth;
+            Dimension max_h = (dpheight > 240) ? (Dimension)(dpheight - 240) : (Dimension)dpheight;
+
+            memset(&pref, 0, sizeof(pref));
+            XtQueryGeometry(text, nullptr, &pref);
+            txt_width = pref.width;
+            txt_height = pref.height;
+            if (txt_width > (int)max_w)
+                txt_width = (int)max_w;
+            if (txt_height > (int)max_h)
+                txt_height = (int)max_h;
+            if (txt_width > 0 && txt_height > 0 &&
+                (txt_width != pref.width || txt_height != pref.height)) {
+                XtSetArg(argt[0], XmNwidth, (Dimension)txt_width);
+                XtSetArg(argt[1], XmNheight, (Dimension)txt_height);
+                XtSetValues(text, argt, 2);
+            }
+        }
 
         XtManageChild(text);
         XtManageChild(w);
@@ -1289,6 +1318,7 @@ MakeDialog( DialogType dtype )
 
 
     case copyright:
+	dialog_title = XmStringCreateLocalized("Copyright");
 	if ((fp = fopen(COPYRIGHT,"r")) == nullptr)
 	    xmstr = XmStringCreateLocalized(
 		"CK-Core Common Desktop Environment 3.0.0\n"
@@ -1314,6 +1344,7 @@ MakeDialog( DialogType dtype )
 	    fclose(fp);
 	}
 
+	XtSetArg(argt[i], XmNdialogTitle,		dialog_title	); i++;
 	XtSetArg(argt[i], XmNmessageString,		xmstr		); i++;
 
 	w = XmCreateInformationDialog(tlev, "copyright_msg", argt, i);
@@ -1328,10 +1359,12 @@ MakeDialog( DialogType dtype )
 
     case hostname:
 	    
+	dialog_title = XmStringCreateLocalized("Warning");
 	nw = ReadCatalogXms(MC_LABEL_SET, MC_NW_LABEL,  MC_DEF_NW_LABEL);
 	sv = ReadCatalogXms(MC_LABEL_SET, MC_START_LABEL, MC_DEF_START_LABEL);
 
 	xmstr = ReadCatalogXms(MC_HELP_SET, MC_SYSTEM, MC_DEF_SYSTEM);
+	XtSetArg(argt[i], XmNdialogTitle,		dialog_title	); i++;
 	XtSetArg(argt[i], XmNmessageString,		xmstr		); i++;
 	XtSetArg(argt[i], XmNokLabelString,		nw		); i++;
 	XtSetArg(argt[i], XmNcancelLabelString,		sv		); i++;
@@ -1349,8 +1382,10 @@ MakeDialog( DialogType dtype )
 
     case expassword:
 
+	dialog_title = XmStringCreateLocalized("Password");
 	xmstr = ReadCatalogXms(MC_ERROR_SET, MC_PASSWD_EXPIRED, 
 			    MC_DEF_PASSWD_EXPIRED);
+	XtSetArg(argt[i], XmNdialogTitle,		dialog_title	); i++;
 	XtSetArg(argt[i], XmNmessageString,		xmstr		); i++;
 
 	w = XmCreateQuestionDialog(tlev, "password_msg", argt, i);
@@ -1360,6 +1395,10 @@ MakeDialog( DialogType dtype )
 	passwd_message = w;
 	break;
     }
+
+    if (dialog_title != nullptr)
+	XmStringFree(dialog_title);
+   }
 
     /*
      *  finish up...
