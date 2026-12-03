@@ -1,4 +1,19 @@
 2026-12-03
+- dtstyle Beep: the dialog is laid out as a grid that holds at scale 1, at
+  high DPI and with large fonts. The beep icon and the **Sound & MIDI...**,
+  **Test** and **Default** buttons share the top row without overlapping;
+  the setting names are right-aligned in one column; the **Sound** and
+  **Instrument** menus and the **Volume**, **Tone** and **Duration** sliders
+  share the same left and right edges, and the sliders stretch with the
+  dialog while the menus follow them. Each slider's value is shown in a
+  right-aligned column beside it (updated while dragging) instead of the
+  floating value above the slider, whose position depended on the widest
+  value of its range. The Style Manager help for the Beep dialog now
+  describes the sound, instrument and test controls and the 82-4000 Hz tone
+  range. The new `programs/dtstyle/tests/check-beep-layout.py` (run by
+  `make check`) maps the real dialog under Xvfb at scale 1 and at 144 DPI
+  with a large Xft font, and checks the grid at the natural size, widened
+  and narrowed again.
 - DtWidget Control: the alternate image (the lit Front Panel busy light
   `FpliteY`, and the changed state of monitor and mail controls such as the
   Notifications bell `FpnotifA`) and the push and drop animation frames are

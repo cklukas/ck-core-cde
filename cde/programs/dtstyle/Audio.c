@@ -40,6 +40,7 @@
 #include <X11/Xlib.h>
 #include <ctype.h>
 #include <errno.h>
+#include <langinfo.h>
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>
@@ -54,6 +55,7 @@
 #include <Xm/MwmUtil.h>
 #include <Xm/XmP.h>
 #include <Xm/Xm.h>
+#include <Xm/Appearance.h>
 #include <Xm/Form.h>
 #include <Xm/PushB.h>
 #include <Xm/PushBG.h>
@@ -61,6 +63,7 @@
 #include <Xm/Scale.h>
 #include <Xm/VendorSEP.h>
 #include <Xm/LabelG.h>
+#include <Xm/SeparatoG.h>
 
 #include <Dt/DialogBox.h>
 #include <Dt/Icon.h>
@@ -75,7 +78,7 @@
 #include "Audio.h"
 
 #define VOLUME_MAX          100
-#define SCALE_WIDTH         265
+#define SCALE_WIDTH         265 /* minimum slider length at scale 1 */
 
 typedef struct {
     const char *label;
@@ -114,6 +117,12 @@ typedef struct {
     Widget      volScale;
     Widget      toneScale;
     Widget      durScale;
+    Widget      volValue;
+    Widget      toneValue;
+    Widget      durValue;
+    Widget      bottomSpacer;
+    Position    optionShift;
+    Boolean     aligning;
     Boolean     midiMode;
     int         gmProgram;
     Boolean     origMidiMode;
@@ -141,6 +150,11 @@ static void loadBeepConf    ( Boolean *out_midi, int *out_gm, int *out_vol, int 
 static void saveBeepConf    ( Boolean midi_mode, int gm_prog, int vol, int pitch, int dur_ms ) ;
 static void ringBeepPreview ( void ) ;
 static void syncModeVoiceUI ( void ) ;
+static Widget createValueLabel( Widget form, const char *name, const char *widest ) ;
+static void updateValueLabel( Widget scale, Widget label ) ;
+static void valueLabelCB    ( Widget, XtPointer, XtPointer ) ;
+static void alignControlColumn( void ) ;
+static void controlColumnEH ( Widget, XtPointer, XEvent *, Boolean * ) ;
 
 static int
 voiceIndexForProgram(int gm_prog)
@@ -441,6 +455,9 @@ build_audioDlg(Widget shell)
     XtSetArg(args[n], XmNhorizontalSpacing, style.horizontalSpacing); n++;
     XtSetArg(args[n], XmNverticalSpacing, style.verticalSpacing); n++;
     XtSetArg(args[n], XmNallowOverlap, False); n++;
+    /* The option buttons are re-sized to follow the sliders; that must not
+     * make the form ask the dialog to fall back to its natural size. */
+    XtSetArg(args[n], XmNresizePolicy, XmRESIZE_GROW); n++;
     XtSetArg(args[n], XmNchildType, XmWORK_AREA); n++;
     form = XmCreateForm(style.audioDialog, "audioForm", args, n);
 
@@ -569,12 +586,13 @@ build_audioDlg(Widget shell)
     XtSetArg(args[n], XmNmaximum, VOLUME_MAX); n++;
     XtSetArg(args[n], XmNorientation, XmHORIZONTAL); n++;
     XtSetArg(args[n], XmNprocessingDirection, XmMAX_ON_RIGHT); n++;
-    XtSetArg(args[n], XmNshowValue, True); n++;
+    XtSetArg(args[n], XmNshowValue, False); n++;
     XtSetArg(args[n], XmNvalue, audio.values.bell_percent); n++;
     XtSetArg(args[n], XmNhighlightThickness, SCALE_HIGHLIGHT_THICKNESS); n++;
-    XtSetArg(args[n], XmNscaleWidth, SCALE_WIDTH); n++;
     widget_list[count++] =
     audio.volScale = XmCreateScale(form, "volScale", args, n);
+    widget_list[count++] =
+    audio.volValue = createValueLabel(form, "volValue", "100");
 
     n = 0;
     XtSetArg(args[n], XmNalignment, XmALIGNMENT_END); n++;
@@ -588,15 +606,16 @@ build_audioDlg(Widget shell)
     n = 0;
     XtSetArg(args[n], XmNorientation, XmHORIZONTAL); n++;
     XtSetArg(args[n], XmNprocessingDirection, XmMAX_ON_RIGHT); n++;
-    XtSetArg(args[n], XmNshowValue, True); n++;
+    XtSetArg(args[n], XmNshowValue, False); n++;
     XtSetArg(args[n], XmNminimum, 82); n++;
     XtSetArg(args[n], XmNmaximum, 4000); n++;
     XtSetArg(args[n], XmNhighlightThickness, SCALE_HIGHLIGHT_THICKNESS); n++;
-    XtSetArg(args[n], XmNscaleWidth, SCALE_WIDTH); n++;
     XtSetArg(args[n], XmNvalue, audio.values.bell_pitch > 4000 ? 4000 :
                                (audio.values.bell_pitch < 82 ? 400 : audio.values.bell_pitch)); n++;
     widget_list[count++] =
     audio.toneScale = XmCreateScale(form, "toneScale", args, n);
+    widget_list[count++] =
+    audio.toneValue = createValueLabel(form, "toneValue", "4000");
 
     n = 0;
     XtSetArg(args[n], XmNalignment, XmALIGNMENT_END); n++;
@@ -615,19 +634,39 @@ build_audioDlg(Widget shell)
     XtSetArg(args[n], XmNdecimalPoints, (short)1); n++;
     XtSetArg(args[n], XmNorientation, XmHORIZONTAL); n++;
     XtSetArg(args[n], XmNprocessingDirection, XmMAX_ON_RIGHT); n++;
-    XtSetArg(args[n], XmNshowValue, True); n++;
+    XtSetArg(args[n], XmNshowValue, False); n++;
     XtSetArg(args[n], XmNminimum, 1); n++;
     XtSetArg(args[n], XmNmaximum, 25); n++;
     XtSetArg(args[n], XmNhighlightThickness, SCALE_HIGHLIGHT_THICKNESS); n++;
     XtSetArg(args[n], XmNvalue, init_dur); n++;
-    XtSetArg(args[n], XmNscaleWidth, SCALE_WIDTH); n++;
     widget_list[count++] =
     audio.durScale = XmCreateScale(form, "durationScale", args, n);
+    widget_list[count++] =
+    audio.durValue = createValueLabel(form, "durationValue", "2.5");
+
+    /* Invisible spacer that keeps a margin below the last row without
+     * attaching any visible row to the bottom of the form, and holds the
+     * grid's minimum width. */
+    n = 0;
+    XtSetArg(args[n], XmNseparatorType, XmNO_LINE); n++;
+    XtSetArg(args[n], XmNmargin, 0); n++;
+    XtSetArg(args[n], XmNwidth, 1); n++;
+    XtSetArg(args[n], XmNheight, 1); n++;
+    widget_list[count++] =
+    audio.bottomSpacer = XmCreateSeparatorGadget(form, "bottomSpacer", args, n);
 
     XtAddCallback(audio.systemDefault, XmNactivateCallback, systemDefaultCB, nullptr);
     XtAddCallback(audio.volScale, XmNvalueChangedCallback, valueChangedCB, nullptr);
     XtAddCallback(audio.toneScale, XmNvalueChangedCallback, valueChangedCB, nullptr);
     XtAddCallback(audio.durScale, XmNvalueChangedCallback, valueChangedCB, nullptr);
+    XtAddCallback(audio.volScale, XmNdragCallback, valueLabelCB, audio.volValue);
+    XtAddCallback(audio.volScale, XmNvalueChangedCallback, valueLabelCB, audio.volValue);
+    XtAddCallback(audio.toneScale, XmNdragCallback, valueLabelCB, audio.toneValue);
+    XtAddCallback(audio.toneScale, XmNvalueChangedCallback, valueLabelCB, audio.toneValue);
+    XtAddCallback(audio.durScale, XmNdragCallback, valueLabelCB, audio.durValue);
+    XtAddCallback(audio.durScale, XmNvalueChangedCallback, valueLabelCB, audio.durValue);
+    /* Keep the option menus on the sliders' column whenever it moves. */
+    XtAddEventHandler(audio.volScale, StructureNotifyMask, False, controlColumnEH, nullptr);
 
     syncModeVoiceUI();
 
@@ -637,6 +676,181 @@ build_audioDlg(Widget shell)
     return style.audioDialog;
 }
 
+/*
+ * Fixed-width value readout to the right of a slider.  The scale's own
+ * showValue text is not used: Motif insets the trough by half the widest
+ * value string, so sliders with different ranges would not line up.
+ */
+static Widget
+createValueLabel(Widget form, const char *name, const char *widest)
+{
+    Arg args[4];
+    int n = 0;
+    XmString string = CMPSTR((char *)widest);
+    XtSetArg(args[n], XmNalignment, XmALIGNMENT_END); n++;
+    XtSetArg(args[n], XmNlabelString, string); n++;
+    XtSetArg(args[n], XmNmarginHeight, 0); n++;
+    Widget w = XmCreateLabelGadget(form, (char *)name, args, n);
+    XmStringFree(string);
+    return w;
+}
+
+static void
+updateValueLabel(Widget scale, Widget label)
+{
+    int value = 0;
+    short decimals = 0;
+    char buf[32];
+
+    if (scale == nullptr || label == nullptr)
+        return;
+    XtVaGetValues(scale, XmNvalue, &value, XmNdecimalPoints, &decimals, NULL);
+    if (decimals > 0) {
+        char frac[7];
+        int digits = decimals > 6 ? 6 : decimals;
+        int mag = abs(value);
+        for (int i = digits - 1; i >= 0; --i) {
+            frac[i] = (char)('0' + mag % 10);
+            mag /= 10;
+        }
+        frac[digits] = '\0';
+        const char *radix = nl_langinfo(RADIXCHAR);
+        snprintf(buf, sizeof(buf), "%s%d%c%s", value < 0 ? "-" : "", mag,
+                 (radix && radix[0]) ? radix[0] : '.', frac);
+    } else {
+        snprintf(buf, sizeof(buf), "%d", value);
+    }
+    XmString string = CMPSTR(buf);
+    XtVaSetValues(label, XmNlabelString, string, NULL);
+    XmStringFree(string);
+}
+
+static void
+valueLabelCB(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    (void)call_data;
+    updateValueLabel(w, (Widget)client_data);
+}
+
+/*
+ * Option menus size their button to the longest entry and cannot be
+ * stretched by Form attachments.  Once the sliders have their geometry,
+ * move and size both option buttons so that their visible edges match the
+ * slider troughs, which are attached to the shared control column.
+ */
+static void
+alignControlColumn(void)
+{
+    if (audio.aligning || !XtIsRealized(audio.volScale))
+        return;
+    audio.aligning = True;
+
+    Widget sb = XtNameToWidget(audio.volScale, "Scrollbar");
+    if (sb == nullptr)
+        sb = audio.volScale;
+    Dimension sbHl = 0;
+    XtVaGetValues(sb, XmNhighlightThickness, &sbHl, NULL);
+    int left = XtX(audio.volScale) + (sb != audio.volScale ? XtX(sb) : 0) + sbHl;
+    int right = left + (int)XtWidth(sb) - 2 * (int)sbHl;
+
+    Widget options[2] = { audio.modeOption, audio.voiceOption };
+    for (int i = 0; i < 2; ++i) {
+        Widget cb = XmOptionButtonGadget(options[i]);
+        if (cb == nullptr)
+            continue;
+        Dimension hl = 0;
+        XtVaGetValues(cb, XmNhighlightThickness, &hl, NULL);
+        int shift = left - (XtX(options[i]) + XtX(cb) + (int)hl);
+        if (shift != 0 && i == 0) {
+            /* Both option menus share one left offset. */
+            audio.optionShift += shift;
+            int base = 0;
+            XtVaGetValues(audio.volScale, XmNleftOffset, &base, NULL);
+            int off = base + audio.optionShift;
+            if (off < 0)
+                off = 0;
+            XtVaSetValues(audio.modeOption, XmNleftOffset, off, NULL);
+            XtVaSetValues(audio.voiceOption, XmNleftOffset, off, NULL);
+        }
+        int width = right - left + 2 * (int)hl;
+        if (width > 0 && width != (int)XtWidth(cb))
+            XtVaSetValues(cb, XmNwidth, (Dimension)width, NULL);
+    }
+    audio.aligning = False;
+}
+
+static void
+controlColumnEH(Widget w, XtPointer client_data, XEvent *event, Boolean *cont)
+{
+    (void)w;
+    (void)client_data;
+    (void)cont;
+    if (event->type == ConfigureNotify || event->type == MapNotify)
+        alignControlColumn();
+}
+
+static void
+attachAt(Widget w, int top, int leftOffset, Widget rightWidget, Boolean rightForm)
+{
+    int n = 0;
+    Arg args[10];
+    XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
+    XtSetArg(args[n], XmNtopOffset, top); n++;
+    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_NONE); n++;
+    if (leftOffset >= 0) {
+        XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
+        XtSetArg(args[n], XmNleftOffset, leftOffset); n++;
+    } else {
+        XtSetArg(args[n], XmNleftAttachment, XmATTACH_NONE); n++;
+    }
+    if (rightWidget != nullptr) {
+        XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
+        XtSetArg(args[n], XmNrightWidget, rightWidget); n++;
+        XtSetArg(args[n], XmNrightOffset, style.horizontalSpacing); n++;
+    } else if (rightForm) {
+        XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
+        XtSetArg(args[n], XmNrightOffset, style.horizontalSpacing); n++;
+    } else {
+        XtSetArg(args[n], XmNrightAttachment, XmATTACH_NONE); n++;
+    }
+    XtSetValues(w, args, n);
+}
+
+/* Places one grid row and returns its height.  Label, control and value
+ * are centred vertically on the row. */
+static int
+attachRow(Widget label, Widget control, Widget value, int top, int labelRight,
+          int controlX)
+{
+    int rowH = XtHeight(control);
+    if ((int)XtHeight(label) > rowH)
+        rowH = XtHeight(label);
+    if (value != nullptr && (int)XtHeight(value) > rowH)
+        rowH = XtHeight(value);
+
+    attachAt(control, top + (rowH - (int)XtHeight(control)) / 2, controlX, value, False);
+    attachAt(label, top + (rowH - (int)XtHeight(label)) / 2,
+             labelRight - (int)XtWidth(label), nullptr, False);
+    if (value != nullptr)
+        attachAt(value, top + (rowH - (int)XtHeight(value)) / 2, -1, nullptr, True);
+    return rowH;
+}
+
+/*
+ * Grid layout:
+ *
+ *   [icon] [Sound & MIDI...] [Test] [Default]
+ *        Sound  [option menu ............]
+ *   Instrument  [option menu ............]
+ *       Volume  [slider .................]   100
+ *         Tone  [slider .................]  4000
+ *     Duration  [slider .................]   2.5
+ *
+ * Labels are right-aligned in one column; option menus and sliders share
+ * the control column's left and right edges; values sit right-aligned in a
+ * column sized for the widest value.  Sliders stretch with the dialog and
+ * the option menus follow them (alignControlColumn).
+ */
 static void
 formLayoutCB(Widget w, XtPointer client_data, XtPointer call_data)
 {
@@ -646,177 +860,120 @@ formLayoutCB(Widget w, XtPointer client_data, XtPointer call_data)
 
     int n;
     Arg args[MAX_ARGS];
-    Dimension ScaleHeight = XtHeight(audio.volScale);
-    Dimension LabelHeight = XtHeight(audio.volLabGad);
+    Dimension hs = style.horizontalSpacing;
+    Dimension vs = style.verticalSpacing;
 
-    Dimension volLabelWidth = XtWidth(audio.volLabGad);
-    Dimension toneLabelWidth = XtWidth(audio.toneLabGad);
-    Dimension durLabelWidth = XtWidth(audio.durLabGad);
-    Dimension modeLabelWidth = XtWidth(audio.modeLabGad);
-    Dimension voiceLabelWidth = XtWidth(audio.voiceLabGad);
+    /* Header row: the icon and the buttons share one row, centred on its
+     * height, with the buttons chained after the icon so they never
+     * overlap it. */
+    Widget buttons[3];
+    int nbuttons = 0;
+    if (audio.soundMidiBtn != nullptr)
+        buttons[nbuttons++] = audio.soundMidiBtn;
+    buttons[nbuttons++] = audio.testBtn;
+    buttons[nbuttons++] = audio.systemDefault;
 
-    Dimension MaxLabelWidth = volLabelWidth;
-    if (toneLabelWidth > MaxLabelWidth) MaxLabelWidth = toneLabelWidth;
-    if (durLabelWidth > MaxLabelWidth) MaxLabelWidth = durLabelWidth;
-    if (modeLabelWidth > MaxLabelWidth) MaxLabelWidth = modeLabelWidth;
-    if (voiceLabelWidth > MaxLabelWidth) MaxLabelWidth = voiceLabelWidth;
+    Dimension headerH = XtHeight(audio.pictLabel);
+    for (int i = 0; i < nbuttons; ++i)
+        if (XtHeight(buttons[i]) > headerH)
+            headerH = XtHeight(buttons[i]);
 
-    Dimension TopOffset = style.verticalSpacing + ScaleHeight - LabelHeight;
-    Dimension LeftOffset;
-
-    /* Picture Label */
     n = 0;
     XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNtopOffset, style.verticalSpacing); n++;
+    XtSetArg(args[n], XmNtopOffset, vs + (headerH - XtHeight(audio.pictLabel)) / 2); n++;
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_NONE); n++;
     XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNleftOffset, style.horizontalSpacing); n++;
+    XtSetArg(args[n], XmNleftOffset, hs); n++;
     XtSetArg(args[n], XmNrightAttachment, XmATTACH_NONE); n++;
     XtSetValues(audio.pictLabel, args, n);
 
-    /* Default button (far right) */
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNtopOffset, style.verticalSpacing); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNrightOffset, style.horizontalSpacing); n++;
-    XtSetValues(audio.systemDefault, args, n);
-
-    /* Test button (left of Default) */
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNtopOffset, style.verticalSpacing); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNrightWidget, audio.systemDefault); n++;
-    XtSetArg(args[n], XmNrightOffset, 8); n++;
-    XtSetValues(audio.testBtn, args, n);
-
-    /* Sound & MIDI... button (left of Test) */
-    if (audio.soundMidiBtn != nullptr) {
+    Widget prev = audio.pictLabel;
+    for (int i = 0; i < nbuttons; ++i) {
         n = 0;
         XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
-        XtSetArg(args[n], XmNtopOffset, style.verticalSpacing); n++;
+        XtSetArg(args[n], XmNtopOffset, vs + (headerH - XtHeight(buttons[i])) / 2); n++;
         XtSetArg(args[n], XmNbottomAttachment, XmATTACH_NONE); n++;
-        XtSetArg(args[n], XmNleftAttachment, XmATTACH_NONE); n++;
-        XtSetArg(args[n], XmNrightAttachment, XmATTACH_WIDGET); n++;
-        XtSetArg(args[n], XmNrightWidget, audio.testBtn); n++;
-        XtSetArg(args[n], XmNrightOffset, 8); n++;
-        XtSetValues(audio.soundMidiBtn, args, n);
+        XtSetArg(args[n], XmNleftAttachment, XmATTACH_WIDGET); n++;
+        XtSetArg(args[n], XmNleftWidget, prev); n++;
+        XtSetArg(args[n], XmNleftOffset, i == 0 ? 2 * hs : hs); n++;
+        XtSetArg(args[n], XmNrightAttachment, XmATTACH_NONE); n++;
+        XtSetValues(buttons[i], args, n);
+        prev = buttons[i];
     }
 
-    /* Sound Mode row */
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, audio.pictLabel); n++;
-    XtSetArg(args[n], XmNtopOffset, style.verticalSpacing + 4); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNleftWidget, audio.modeLabGad); n++;
-    XtSetArg(args[n], XmNleftOffset, style.horizontalSpacing); n++;
-    XtSetValues(audio.modeOption, args, n);
+    /* Label column. */
+    Widget labels[5] = { audio.modeLabGad, audio.voiceLabGad, audio.volLabGad,
+                         audio.toneLabGad, audio.durLabGad };
+    Dimension labelW = 0;
+    for (int i = 0; i < 5; ++i)
+        if (XtWidth(labels[i]) > labelW)
+            labelW = XtWidth(labels[i]);
+
+    /* Value column: wide enough for every slider's widest value. */
+    Widget values[3] = { audio.volValue, audio.toneValue, audio.durValue };
+    Dimension valueW = 0;
+    for (int i = 0; i < 3; ++i)
+        if (XtWidth(values[i]) > valueW)
+            valueW = XtWidth(values[i]);
+    for (int i = 0; i < 3; ++i)
+        XtVaSetValues(values[i], XmNrecomputeSize, False, XmNwidth, valueW, NULL);
+    updateValueLabel(audio.volScale, audio.volValue);
+    updateValueLabel(audio.toneScale, audio.toneValue);
+    updateValueLabel(audio.durScale, audio.durValue);
+
+    /* Control column: at least the minimum slider length (scaled with the
+     * display) and the widest option menu. */
+    double scale = 1.0;
+    Dimension sp = 0;
+    if (XmGetAppearanceSpacing(style.display, XmAPPEARANCE_SPACING_MEDIUM, &sp) && sp >= 12)
+        scale = (double)sp / 12.0;
+    Dimension controlW = (Dimension)lround(SCALE_WIDTH * scale);
+    Widget opts[2] = { audio.modeOption, audio.voiceOption };
+    for (int i = 0; i < 2; ++i) {
+        Widget lab = XmOptionLabelGadget(opts[i]);
+        if (lab != nullptr)
+            XtUnmanageChild(lab);   /* the row label is in the label column */
+        if (XtWidth(opts[i]) > controlW)
+            controlW = XtWidth(opts[i]);
+    }
+    Widget scales[3] = { audio.volScale, audio.toneScale, audio.durScale };
+
+    int labelRight = hs + labelW;
+    int controlX = labelRight + hs;
+    int top = vs + headerH + 2 * vs;
+
+    audio.optionShift = 0;
+    /* Sliders are thinner than their labels; space their rows by half a
+     * text line so they read as separate controls at every font size. */
+    int sliderGap = (int)XtHeight(audio.volLabGad) / 2;
+    if (sliderGap < (int)vs)
+        sliderGap = vs;
+    top += attachRow(audio.modeLabGad, audio.modeOption, nullptr, top, labelRight, controlX) + vs;
+    top += attachRow(audio.voiceLabGad, audio.voiceOption, nullptr, top, labelRight, controlX) + sliderGap;
+    for (int i = 0; i < 3; ++i)
+        top += attachRow(labels[2 + i], scales[i], values[i], top, labelRight, controlX) + sliderGap;
+
+    /* Option menus end where the sliders end, so the dialog can shrink
+     * back after it was widened. */
+    for (int i = 0; i < 2; ++i) {
+        n = 0;
+        XtSetArg(args[n], XmNrightAttachment, XmATTACH_OPPOSITE_WIDGET); n++;
+        XtSetArg(args[n], XmNrightWidget, audio.volScale); n++;
+        XtSetArg(args[n], XmNrightOffset, 0); n++;
+        XtSetValues(opts[i], args, n);
+    }
 
     n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_OPPOSITE_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, audio.modeOption); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_OPPOSITE_WIDGET); n++;
-    XtSetArg(args[n], XmNbottomWidget, audio.modeOption); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    LeftOffset = style.horizontalSpacing + (MaxLabelWidth - modeLabelWidth);
-    XtSetArg(args[n], XmNleftOffset, LeftOffset); n++;
-    XtSetValues(audio.modeLabGad, args, n);
-
-    /* MIDI Instrument row */
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, audio.modeOption); n++;
-    XtSetArg(args[n], XmNtopOffset, 4); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNleftWidget, audio.voiceLabGad); n++;
-    XtSetArg(args[n], XmNleftOffset, style.horizontalSpacing); n++;
-    XtSetValues(audio.voiceOption, args, n);
-
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_OPPOSITE_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, audio.voiceOption); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_OPPOSITE_WIDGET); n++;
-    XtSetArg(args[n], XmNbottomWidget, audio.voiceOption); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    LeftOffset = style.horizontalSpacing + (MaxLabelWidth - voiceLabelWidth);
-    XtSetArg(args[n], XmNleftOffset, LeftOffset); n++;
-    XtSetValues(audio.voiceLabGad, args, n);
-
-    /* Volume Label & Scale */
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, audio.voiceOption); n++;
-    XtSetArg(args[n], XmNtopOffset, TopOffset); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    LeftOffset = style.horizontalSpacing + (MaxLabelWidth - volLabelWidth);
-    XtSetArg(args[n], XmNleftOffset, LeftOffset); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_NONE); n++;
-    XtSetValues(audio.volLabGad, args, n);
-
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_OPPOSITE_WIDGET); n++;
-    XtSetArg(args[n], XmNbottomWidget, audio.volLabGad); n++;
-    XtSetArg(args[n], XmNbottomOffset, 0); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNleftWidget, audio.volLabGad); n++;
-    XtSetArg(args[n], XmNleftOffset, style.horizontalSpacing); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
-    XtSetValues(audio.volScale, args, n);
-
-    /* Tone Label & Scale */
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, audio.volScale); n++;
-    XtSetArg(args[n], XmNtopOffset, TopOffset); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    LeftOffset = style.horizontalSpacing + (MaxLabelWidth - toneLabelWidth);
-    XtSetArg(args[n], XmNleftOffset, LeftOffset); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_NONE); n++;
-    XtSetValues(audio.toneLabGad, args, n);
-
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_OPPOSITE_WIDGET); n++;
-    XtSetArg(args[n], XmNbottomWidget, audio.toneLabGad); n++;
-    XtSetArg(args[n], XmNbottomOffset, 0); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNleftWidget, audio.toneLabGad); n++;
-    XtSetArg(args[n], XmNleftOffset, style.horizontalSpacing); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
-    XtSetValues(audio.toneScale, args, n);
-
-    /* Duration Label & Scale */
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNtopWidget, audio.toneScale); n++;
-    XtSetArg(args[n], XmNtopOffset, TopOffset); n++;
+    XtSetArg(args[n], XmNtopAttachment, XmATTACH_FORM); n++;
+    XtSetArg(args[n], XmNtopOffset, top - 1); n++;
     XtSetArg(args[n], XmNbottomAttachment, XmATTACH_FORM); n++;
-    XtSetArg(args[n], XmNbottomOffset, style.verticalSpacing); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
-    LeftOffset = style.horizontalSpacing + (MaxLabelWidth - durLabelWidth);
-    XtSetArg(args[n], XmNleftOffset, LeftOffset); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_NONE); n++;
-    XtSetValues(audio.durLabGad, args, n);
-
-    n = 0;
-    XtSetArg(args[n], XmNtopAttachment, XmATTACH_NONE); n++;
-    XtSetArg(args[n], XmNbottomAttachment, XmATTACH_OPPOSITE_WIDGET); n++;
-    XtSetArg(args[n], XmNbottomWidget, audio.durLabGad); n++;
     XtSetArg(args[n], XmNbottomOffset, 0); n++;
-    XtSetArg(args[n], XmNleftAttachment, XmATTACH_WIDGET); n++;
-    XtSetArg(args[n], XmNleftWidget, audio.durLabGad); n++;
-    XtSetArg(args[n], XmNleftOffset, style.horizontalSpacing); n++;
-    XtSetArg(args[n], XmNrightAttachment, XmATTACH_FORM); n++;
-    XtSetValues(audio.durScale, args, n);
+    XtSetArg(args[n], XmNleftAttachment, XmATTACH_FORM); n++;
+    XtSetArg(args[n], XmNleftOffset, 0); n++;
+    /* The stretched sliders report their small default size to the form,
+     * so the spacer carries the grid's minimum width. */
+    XtSetArg(args[n], XmNwidth, controlX + controlW + 2 * hs + valueW); n++;
+    XtSetValues(audio.bottomSpacer, args, n);
 
     XtRemoveCallback(style.audioDialog, XmNmapCallback, formLayoutCB, nullptr);
 }
@@ -851,21 +1008,21 @@ _DtmapCB_audioDlg(Widget w, XtPointer client_data, XtPointer call_data)
 
         n = 0;
         XtSetArg(args[n], XmNvalue, audio.values.bell_percent); n++;
-        XtSetValues(audio.volScale, args, n);
+        XtSetValues(audio.volScale, args, n); updateValueLabel(audio.volScale, audio.volValue);
 
         int pitch_v = audio.values.bell_pitch;
         if (pitch_v < 82) pitch_v = 400;
         if (pitch_v > 4000) pitch_v = 4000;
         n = 0;
         XtSetArg(args[n], XmNvalue, pitch_v); n++;
-        XtSetValues(audio.toneScale, args, n);
+        XtSetValues(audio.toneScale, args, n); updateValueLabel(audio.toneScale, audio.toneValue);
 
         int dur_v = (int)audio.values.bell_duration / 100;
         if (dur_v < 1) dur_v = 1;
         if (dur_v > 25) dur_v = 25;
         n = 0;
         XtSetArg(args[n], XmNvalue, dur_v); n++;
-        XtSetValues(audio.durScale, args, n);
+        XtSetValues(audio.durScale, args, n); updateValueLabel(audio.durScale, audio.durValue);
 
         syncModeVoiceUI();
     }
@@ -1015,18 +1172,18 @@ systemDefaultCB(Widget w, XtPointer client_data, XtPointer call_data)
 
     n = 0;
     XtSetArg(args[n], XmNvalue, kbdState.bell_percent); n++;
-    XtSetValues(audio.volScale, args, n);
+    XtSetValues(audio.volScale, args, n); updateValueLabel(audio.volScale, audio.volValue);
 
     n = 0;
     XtSetArg(args[n], XmNvalue, kbdState.bell_pitch > 4000 ? 400 :
                                (kbdState.bell_pitch < 82 ? 400 : kbdState.bell_pitch)); n++;
-    XtSetValues(audio.toneScale, args, n);
+    XtSetValues(audio.toneScale, args, n); updateValueLabel(audio.toneScale, audio.toneValue);
 
     int def_dur = (int)kbdState.bell_duration / 100;
     if (def_dur < 1) def_dur = 1;
     n = 0;
     XtSetArg(args[n], XmNvalue, def_dur); n++;
-    XtSetValues(audio.durScale, args, n);
+    XtSetValues(audio.durScale, args, n); updateValueLabel(audio.durScale, audio.durValue);
 
     ringBeepPreview();
     audio.systemDefaultFlag = True;
@@ -1081,17 +1238,17 @@ ButtonCB(Widget w, XtPointer client_data, XtPointer call_data)
 
           n = 0;
           XtSetArg(args[n], XmNvalue, audio.values.bell_percent); n++;
-          XtSetValues(audio.volScale, args, n);
+          XtSetValues(audio.volScale, args, n); updateValueLabel(audio.volScale, audio.volValue);
 
           n = 0;
           XtSetArg(args[n], XmNvalue, audio.values.bell_pitch > 4000 ? 4000 :
                                      (audio.values.bell_pitch < 82 ? 400 : audio.values.bell_pitch)); n++;
-          XtSetValues(audio.toneScale, args, n);
+          XtSetValues(audio.toneScale, args, n); updateValueLabel(audio.toneScale, audio.toneValue);
 
           n = 0;
           XtSetArg(args[n], XmNvalue, (int)audio.values.bell_duration / 100 < 1 ? 1 :
                                      (int)audio.values.bell_duration / 100); n++;
-          XtSetValues(audio.durScale, args, n);
+          XtSetValues(audio.durScale, args, n); updateValueLabel(audio.durScale, audio.durValue);
 
           kbdControlMask = KBBellPercent | KBBellPitch | KBBellDuration;
           kbdControl.bell_percent = audio.values.bell_percent;

@@ -1033,12 +1033,47 @@ moved quickly across the screen at the accelerated speed.
 <Anchor Id="audioDialog">
 </Para>
 <Graphic Entityref="AudioDialogBox" Id="HSTYM.REF.fig.11"></Graphic>
+<Para>The buttons along the top sit beside the beep icon. Below them,
+the setting names form one right-aligned column; the Sound and Instrument
+menus and the Volume, Tone, and Duration sliders share one column, and
+each slider's current value is shown to its right.
+</Para>
 <VariableList>
+<VarListEntry>
+<Term>Sound &amp; MIDI...</Term>
+<ListItem>
+<Para>Opens the Sound &amp; MIDI settings. Shown only when
+<ComputerOutput>ck-sound</ComputerOutput> is installed.
+</Para>
+</ListItem>
+</VarListEntry>
+<VarListEntry>
+<Term>Test</Term>
+<ListItem>
+<Para>Plays the beep with the current settings.
+</Para>
+</ListItem>
+</VarListEntry>
 <VarListEntry>
 <Term>Default</Term>
 <ListItem>
 <Para>Sets Volume, Tone, and Duration of the system beep to default
-values.
+values and selects the classic beep.
+</Para>
+</ListItem>
+</VarListEntry>
+<VarListEntry>
+<Term>Sound</Term>
+<ListItem>
+<Para>Selects Classic Beep (Tone) or MIDI Note. MIDI Note needs
+<ComputerOutput>ck-sound</ComputerOutput>.
+</Para>
+</ListItem>
+</VarListEntry>
+<VarListEntry>
+<Term>Instrument</Term>
+<ListItem>
+<Para>Selects the General MIDI instrument used when Sound is MIDI Note.
 </Para>
 </ListItem>
 </VarListEntry>
@@ -1054,7 +1089,7 @@ The range is 0 to 100%, where 0 is off.
 <Term>Tone</Term>
 <ListItem>
 <Para>Specifies the frequency or pitch of the system beep, from
-82 to 9000 Hertz.
+82 to 4000 Hertz.
 </Para>
 </ListItem>
 </VarListEntry>
