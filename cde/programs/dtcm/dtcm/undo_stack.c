@@ -74,9 +74,33 @@ dtcm_undo_push_delete(time_t start_time, time_t end_time, int show_time, const c
 }
 
 void
+dtcm_undo_push_add(time_t start_time, time_t end_time, int show_time, const char *summary)
+{
+    DtcmUndoEntry e;
+    memset(&e, 0, sizeof(e));
+    e.kind = DTCM_UNDO_ADD;
+    e.new_start = start_time;
+    e.new_end = end_time;
+    e.show_time = show_time;
+    if (summary)
+        snprintf(e.summary, sizeof(e.summary), "%s", summary);
+    push_entry(&e);
+}
+
+void
 dtcm_undo_push_reschedule(time_t old_start, time_t old_end,
                           time_t new_start, time_t new_end,
                           int show_time, const char *summary)
+{
+    dtcm_undo_push_edit(old_start, old_end, new_start, new_end,
+                        show_time, summary, summary);
+}
+
+void
+dtcm_undo_push_edit(time_t old_start, time_t old_end,
+                    time_t new_start, time_t new_end,
+                    int show_time, const char *old_summary,
+                    const char *new_summary)
 {
     DtcmUndoEntry e;
     memset(&e, 0, sizeof(e));
@@ -86,8 +110,12 @@ dtcm_undo_push_reschedule(time_t old_start, time_t old_end,
     e.new_start = new_start;
     e.new_end = new_end;
     e.show_time = show_time;
-    if (summary)
-        snprintf(e.summary, sizeof(e.summary), "%s", summary);
+    if (new_summary)
+        snprintf(e.summary, sizeof(e.summary), "%s", new_summary);
+    if (old_summary)
+        snprintf(e.old_summary, sizeof(e.old_summary), "%s", old_summary);
+    else if (new_summary)
+        snprintf(e.old_summary, sizeof(e.old_summary), "%s", new_summary);
     push_entry(&e);
 }
 

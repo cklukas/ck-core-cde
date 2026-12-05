@@ -376,6 +376,14 @@ dtcm_selected_appt_get(int *out_cache_idx, time_t *out_start, time_t *out_end, i
     return 1;
 }
 
+static void (*g_clipboard_notify)(void) = NULL;
+
+void
+dtcm_clipboard_set_change_notify(void (*fn)(void))
+{
+    g_clipboard_notify = fn;
+}
+
 void
 dtcm_clipboard_copy(time_t start_time, time_t end_time, int show_time, const char *summary)
 {
@@ -385,6 +393,8 @@ dtcm_clipboard_copy(time_t start_time, time_t end_time, int show_time, const cha
     g_clipboard_appt.end_time = end_time;
     g_clipboard_appt.show_time = show_time;
     snprintf(g_clipboard_appt.summary, sizeof(g_clipboard_appt.summary), "%s", summary ? summary : "");
+    if (g_clipboard_notify)
+        g_clipboard_notify();
 }
 
 int
@@ -404,6 +414,57 @@ dtcm_clipboard_get(time_t *out_start, time_t *out_end, int *out_show_time, char 
     if (out_summary && sum_len > 0)
         snprintf(out_summary, sum_len, "%s", g_clipboard_appt.summary);
     return 1;
+}
+
+int
+dtcm_day_event_minutes(time_t start_time, time_t end_time,
+                       time_t day_start, time_t day_end,
+                       int *out_start_min, int *out_end_min)
+{
+    if (day_end <= day_start)
+        return 0;
+    time_t eff_end = (end_time > start_time) ? end_time : (start_time + 3600);
+    if (eff_end <= day_start || start_time >= day_end)
+        return 0;
+
+    time_t clip_s = (start_time < day_start) ? day_start : start_time;
+    time_t clip_e = (eff_end > day_end) ? day_end : eff_end;
+    int day_mins = (int)((day_end - day_start + 30) / 60);
+    if (day_mins <= 0) day_mins = 1440;
+
+    int sm = (int)((clip_s - day_start) / 60);
+    int em = (int)((clip_e - day_start + 59) / 60);
+    if (sm < 0) sm = 0;
+    if (sm > day_mins - 1) sm = day_mins - 1;
+    if (em < sm + 15) em = sm + 15;
+    if (em > day_mins) em = day_mins;
+    if (em <= sm) em = sm + 1;
+
+    if (out_start_min) *out_start_min = sm;
+    if (out_end_min) *out_end_min = em;
+    return 1;
+}
+
+time_t
+dtcm_multiday_lookup_start(time_t view_start, int lookback_days)
+{
+    if (lookback_days <= 0)
+        return view_start;
+    time_t shifted = dtcm_shift_time_by_days(view_start, -lookback_days);
+    if (shifted < 0)
+        return 0;
+    return shifted;
+}
+
+int
+dtcm_event_overlaps_range(time_t ev_start, time_t ev_end,
+                          time_t range_start, time_t range_end)
+{
+    if (range_end <= range_start)
+        return 0;
+    if (ev_end > ev_start)
+        return (ev_start < range_end && ev_end > range_start) ? 1 : 0;
+    return (ev_start >= range_start && ev_start < range_end) ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ */

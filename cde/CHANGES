@@ -1,3 +1,46 @@
+2026-12-05
+- dtcm: comprehensive UX, data-integrity, menu, and visualization audit fixes:
+  - Unified category encoding across Event Inspector, Day, Week, Month, Agenda,
+    and Appointment Editor on dtcm_ics_compose_what / dtcm_ics_decompose_what_ex
+    with legacy [Category] fallback, preserving Location, Category, and
+    Description on Event Inspector saves and defaulting uncategorized Week and
+    Month multi-day entries to None instead of Work.
+  - Event Inspector now records full summary+time undo entries, pushes undo on
+    delete, prompts This Occurrence / All Occurrences when editing or deleting
+    recurring events, and disables editing on read-only calendars.
+  - Fixed a permanent lockout bug in todo_insert() caused by a static dialog
+    answer variable and a double-free of ident4 (leaking ident1).
+  - Wired CalDAV automatic writeback and sidebar mini-calendar synchronization
+    into all mutation paths (Appointment Editor, Event Inspector, context menu,
+    drag-reschedule/resize, iTIP accept, undo, and overlay toggles).
+  - Converted View menu view switchers (Day/Week/Month/Year/Agenda) and
+    Quick Filter / Calendars Sidebar to synced radio/toggle gadgets; gated Edit
+    menu, context menu, and toolbar items (including New To Do and Undo) on
+    selection, clipboard, undo history, and calendar writability.
+  - Resolved the Ctrl+F conflict (Ctrl+F opens View > Find..., Ctrl+/ and /
+    open Quick Filter), fixed Dtcm.ad accelerator syntax for Help > On Item and
+    File > Exit, removed the duplicate About Calendar callback, added Edit >
+    Quick Add... (Ctrl+N), View > Agenda (Ctrl+G), missing mnemonics, and
+    prevented menu accelerators from hijacking focused text fields.
+  - Wired Agenda view into Previous/Next/Today navigation, paint_canvas, and
+    -v agenda; added day-group headers, single-click selection, right-click
+    context menu, radio-styled range buttons, and 12h/24h time formatting.
+  - Coordinated top-bar stacking (Quick Add + Quick Filter + views/sidebar/
+    inspector), updated Year view left attachment when toggling the sidebar,
+    fixed Today's year boundary check in Day view, and extended keyboard
+    shortcuts across views (y for Year, Escape to clear selection or close
+    Quick Add / Quick Filter / Inspector).
+  - Added compact status badges ([R], [!], [P], [?], [@]) and muted styling
+    for past events, "Earlier (+N)" / "Later (+N)" off-hours indicators in Day
+    and Week views, Week view All-Day "+N more" overflow and HiDPI band height,
+    midnight-crossing duration clipping, overlaid timed overlap layout, and
+    31-day multi-day CSA lookup lookback.
+  - Enriched the right-click context menu with Duplicate, Quick Reschedule
+    (+1 Hour / Tomorrow / +1 Week), Category submenu, and Undo; added < / >
+    month steppers and 12h/24h tooltips to the sidebar mini-calendar; added
+    tests/check-quick-add.py to EXTRA_DIST and expanded unit test coverage.
+  Documented in docs/improvements/calendar-server.md.
+
 2026-12-03
 - dticon: The Icon Editor has the shared toolbar under its menu bar (New,
   Open, Save, Undo, Cut, Copy, Paste, Grid, Zoom Out, magnification, Zoom In

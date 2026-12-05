@@ -380,13 +380,20 @@ paint_day_entries(
 						nullptr, nullptr);
 
 					size_t buf_cap;
+					char badges[32] = "";
+					dtcm_format_status_badges(&cache[i], badges, sizeof(badges));
 	                                lines =
 					     text_to_lines(clean_sum[0] ? clean_sum : cache[i].summary, 1);
 	                                if (lines != nullptr) {
-						buf_cap = cm_strlen(lines->s) + 18;
+						char title_b[300];
+						if (badges[0])
+							snprintf(title_b, sizeof(title_b), "%s %s", lines->s, badges);
+						else
+							snprintf(title_b, sizeof(title_b), "%s", lines->s);
+						buf_cap = strlen(title_b) + 18;
 	                                        buf = ckalloc(buf_cap);
 	                                        pad = format_line(start_tick, 
-							    lines->s, buf, 
+							    title_b, buf, 
 							    start_tick, 
 							    cache[i].show_time, 
 							    dt);
@@ -564,7 +571,8 @@ paint_month(Calendar *c, Tick key, XRectangle *rect)
 	if (c->paint_cache == nullptr) {
         	start = (time_t) lowerbound(day);
         	stop = (time_t) last_dom(day);
-		setup_range(&range_attrs, &ops, &j, start, stop, CSA_TYPE_EVENT,
+		time_t lookup_start = dtcm_multiday_lookup_start(start, 31);
+		setup_range(&range_attrs, &ops, &j, lookup_start, stop, CSA_TYPE_EVENT,
 		    	0, B_FALSE, c->general->version);
 		csa_list_entries(c->cal_handle, j, range_attrs, ops, &a_total, &list, nullptr);
 	
@@ -678,23 +686,29 @@ paint_month(Calendar *c, Tick key, XRectangle *rect)
 				int by = row_origin_y + btn_ht + 2 + spans[si].lane * (bar_h + 2);
 				if (bw < 8) bw = 8;
 
-				DtcmCategory cat = DTCM_CAT_WORK;
-				char label[256] = "";
+				DtcmCategory cat = DTCM_CAT_NONE;
+				char label[280] = "";
+				Boolean is_past = False;
 				if (spans[si].cache_idx >= 0) {
 					Paint_cache *pc = &c->paint_cache[spans[si].cache_idx];
-					char csum[200], cloc[64], ccat[64];
+					char csum[200], cloc[64], ccat[64], badges[32] = "";
 					dtcm_ics_decompose_what_ex(pc->summary, csum, sizeof(csum),
 						cloc, sizeof(cloc), ccat, sizeof(ccat), nullptr, 0);
-					DtcmCategory parsed = dtcm_category_from_name(ccat);
-					if (parsed != DTCM_CAT_NONE) cat = parsed;
-					snprintf(label, sizeof(label), "%s%s%s",
+					cat = dtcm_category_from_name(ccat);
+					dtcm_format_status_badges(pc, badges, sizeof(badges));
+					if (pc->end_time > 0 && pc->end_time < today_tick)
+						is_past = True;
+					snprintf(label, sizeof(label), "%s%s%s%s%s",
 						spans[si].continues_left ? "< " : "",
 						csum[0] ? csum : (pc->summary ? pc->summary : ""),
+						badges[0] ? " " : "", badges,
 						spans[si].continues_right ? " >" : "");
 					dtcm_hittest_add(bx, by, bw, bar_h, spans[si].cache_idx, pc->start_time);
 				} else {
 					int oi = -spans[si].cache_idx - 1;
 					cat = ovl[oi].color;
+					if (ovl[oi].end_utc > 0 && (Tick)ovl[oi].end_utc < today_tick)
+						is_past = True;
 					snprintf(label, sizeof(label), "%s%s%s",
 						spans[si].continues_left ? "< " : "",
 						ovl[oi].summary,
@@ -705,6 +719,14 @@ paint_month(Calendar *c, Tick key, XRectangle *rect)
 				Pixel ppix, apix;
 				dtcm_category_pastel_rgb(cat, &pr, &pg, &pb);
 				dtcm_category_rgb(cat, &ar, &ag, &ab);
+				if (is_past) {
+					pr = (unsigned short)((pr * 3 + 0xe800) / 4);
+					pg = (unsigned short)((pg * 3 + 0xe800) / 4);
+					pb = (unsigned short)((pb * 3 + 0xe800) / 4);
+					ar = (unsigned short)((ar + 0x9000) / 2);
+					ag = (unsigned short)((ag + 0x9000) / 2);
+					ab = (unsigned short)((ab + 0x9000) / 2);
+				}
 				if (rect)
 					XSetClipRectangles(xc->display, xc->gc, 0, 0, rect, 1, Unsorted);
 				if (alloc_rgb_pixel(xc, pr, pg, pb, &ppix)) {
@@ -1280,11 +1302,10 @@ month_event(XEvent *event)
                         j = xytoclock(col+1, row+1, date);
                         if (j > 0 && !dtcm_is_same_day(j, drag_source_day)) {
                                 if (reschedule_cached_appt(c, drag_cache_idx, j)) {
-                                        invalidate_cache(c);
                                         c->view->olddate = c->view->date;
                                         c->view->date = j;
-                                        prepare_to_paint_monthview(c, nullptr);
-                                        set_message(c->message_text, "Appointment rescheduled.");
+                                        dtcm_after_mutation(c);
+                                        set_message(c->message_text, "Appointment rescheduled (Ctrl+Z to undo).");
                                 } else {
                                         set_message(c->message_text, "Could not reschedule appointment.");
                                 }

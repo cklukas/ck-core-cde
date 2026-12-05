@@ -13,6 +13,7 @@
 #include <strings.h>
 
 #ifndef DTCM_QUICK_ADD_NO_GUI
+#include <X11/keysym.h>
 #include <Xm/Form.h>
 #include <Xm/Label.h>
 #include <Xm/PushB.h>
@@ -24,6 +25,7 @@
 #include "weekglance.h"
 #include "monthglance.h"
 #include "misc.h"
+#include "undo_stack.h"
 #endif
 
 static void trim_str(char *s)
@@ -199,16 +201,10 @@ static void qa_submit_cb(Widget w, XtPointer cd, XtPointer call_data)
         ev.all_day   = qev.all_day;
 
         if (dtcm_ics_import_single_event(g_qa_cal, &ev) == 0) {
-            invalidate_cache(g_qa_cal);
-            if (g_qa_cal->view->glance == dayGlance)
-                paint_dayview(g_qa_cal, True, NULL, False);
-            else if (g_qa_cal->view->glance == weekGlance)
-                paint_weekview(g_qa_cal, NULL);
-            else if (g_qa_cal->view->glance == monthGlance)
-                prepare_to_paint_monthview(g_qa_cal, NULL);
-            else if (g_qa_cal->view->glance == agendaGlance)
-                paint_agendaview(g_qa_cal);
-            dtcm_caldav_trigger_writeback(g_qa_cal);
+            char what_buf[2048];
+            dtcm_ics_compose_what(&ev, what_buf, sizeof(what_buf));
+            dtcm_undo_push_add(ev.start_utc, ev.end_utc, ev.all_day ? 0 : 1, what_buf);
+            dtcm_after_mutation(g_qa_cal);
             if (g_qa_cal->message_text) {
                 char msg[320];
                 snprintf(msg, sizeof(msg), "Added: %s", qev.summary);
@@ -228,6 +224,19 @@ static void qa_close_cb(Widget w, XtPointer cd, XtPointer call_data)
 {
     (void)w; (void)cd; (void)call_data;
     dtcm_quick_add_toggle(g_qa_cal, False);
+}
+
+static void qa_key_cb(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
+{
+    (void)w; (void)cd; (void)cont;
+    if (ev && ev->type == KeyPress) {
+        KeySym ks = XLookupKeysym(&ev->xkey, 0);
+        if (ks == XK_Escape) {
+            dtcm_quick_add_toggle(g_qa_cal, False);
+            if (g_qa_cal && g_qa_cal->canvas)
+                XmProcessTraversal(g_qa_cal->canvas, XmTRAVERSE_CURRENT);
+        }
+    }
 }
 
 static void qa_create(Calendar *c)
@@ -284,28 +293,48 @@ static void qa_create(Calendar *c)
         XmNrightAttachment, XmATTACH_WIDGET, XmNrightWidget, add_btn, XmNrightOffset, 4,
         NULL);
     XtAddCallback(g_qa_field, XmNactivateCallback, qa_submit_cb, NULL);
+    XtAddEventHandler(g_qa_field, KeyPressMask, False, qa_key_cb, NULL);
+}
+
+Boolean dtcm_quick_add_is_visible(void)
+{
+    return g_qa_visible;
+}
+
+Widget dtcm_quick_add_widget(void)
+{
+    return g_qa_visible ? g_qa_form : NULL;
+}
+
+void dtcm_quick_add_set_top_widget(Widget top_w)
+{
+    if (!g_qa_form || !top_w) return;
+    XtVaSetValues(g_qa_form,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, top_w,
+        XmNtopOffset, 2,
+        NULL);
 }
 
 void dtcm_quick_add_toggle(Calendar *c, Boolean show_and_focus)
 {
     if (!c) return;
+    if (show_and_focus && !dtcm_calendar_is_writable(c)) {
+        if (c->message_text)
+            set_message(c->message_text, "This calendar is read-only.");
+        return;
+    }
     if (!g_qa_form) qa_create(c);
     if (!g_qa_form) return;
 
     if (show_and_focus && !g_qa_visible) {
-        XtManageChild(g_qa_form);
-        XtVaSetValues(c->canvas,
-            XmNtopAttachment, XmATTACH_WIDGET,
-            XmNtopWidget, g_qa_form,
-            NULL);
         g_qa_visible = True;
+        XtManageChild(g_qa_form);
+        dtcm_relayout_top_bars(c);
     } else if (!show_and_focus && g_qa_visible) {
-        XtVaSetValues(c->canvas,
-            XmNtopAttachment, XmATTACH_WIDGET,
-            XmNtopWidget, c->toolbar,
-            NULL);
-        XtUnmanageChild(g_qa_form);
         g_qa_visible = False;
+        XtUnmanageChild(g_qa_form);
+        dtcm_relayout_top_bars(c);
     }
     if (g_qa_visible && g_qa_field) {
         XmProcessTraversal(g_qa_field, XmTRAVERSE_CURRENT);

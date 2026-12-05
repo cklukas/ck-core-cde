@@ -97,10 +97,17 @@ typedef enum {
 	RENDER_REPAINT, RENDER_CLEAR_FIRST, RENDER_UNMAP
 } Render_Type;
 
-typedef struct {Tick	start_time;
-		Tick	end_time;
-		int	show_time;
-		char	*summary;} Paint_cache;
+typedef struct {
+	Tick		start_time;
+	Tick		end_time;
+	int		show_time;
+	char		*summary;
+	unsigned int	has_repeat    : 1;
+	unsigned int	has_alarm     : 1;
+	unsigned int	is_private    : 1;
+	unsigned int	is_tentative  : 1;
+	unsigned int	has_attendees : 1;
+} Paint_cache;
 
 typedef struct {
 	Pixel           foreground;     /* X Default Foreground Color */
@@ -399,6 +406,15 @@ extern void		print_current(Widget, XtPointer, XtPointer);
 extern void		dtcm_set_status_badge(Calendar *, const char *);
 extern void		dtcm_update_access_badge(Calendar *);
 extern void		dtcm_perform_undo(Calendar *);
+extern Boolean		dtcm_calendar_is_writable(Calendar *);
+extern void		dtcm_sync_menus(Calendar *);
+extern void		dtcm_relayout_top_bars(Calendar *);
+extern void		dtcm_repaint_current_view(Calendar *);
+extern void		dtcm_after_mutation(Calendar *);
+extern void		dtcm_format_status_badges(const Paint_cache *pc,
+						  char *out, size_t cap);
+extern Boolean		dtcm_text_widget_focused(Calendar *);
+extern void		dtcm_handle_view_key(Calendar *, XKeyEvent *);
 /* " – " in UTF-8 locales, " - " otherwise. */
 extern const char	*dtcm_title_sep(void);
 /* Window title: base for the user's own calendar, "base – bob" when the

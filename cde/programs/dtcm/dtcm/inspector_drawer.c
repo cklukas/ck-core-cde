@@ -15,10 +15,12 @@
 #include <time.h>
 
 #include <X11/cursorfont.h>
+#include <X11/keysym.h>
 #include <Xm/Xm.h>
 #include <Xm/DrawingA.h>
 #include <Xm/Form.h>
 #include <Xm/LabelG.h>
+#include <Xm/MessageB.h>
 #include <Xm/PushB.h>
 #include <Xm/RowColumn.h>
 #include <Xm/Separator.h>
@@ -27,9 +29,11 @@
 
 #include "inspector_drawer.h"
 #include "agenda_ui.h"
+#include "caldav_ui.h"
 #include "calendar.h"
 #include "dayglance.h"
 #include "editor.h"
+#include "ics_io.h"
 #include "misc.h"
 #include "monthglance.h"
 #include "overlay_ui.h"
@@ -169,22 +173,15 @@ static Boolean g_insp_edit_mode = False;
 static Tick g_orig_start = 0;
 static Tick g_orig_end = 0;
 static int g_orig_show_time = 1;
-static char g_orig_summary[1024] = "";
+static char g_orig_summary[2048] = "";
+static char g_orig_location[512] = "";
+static char g_orig_desc[1024] = "";
 static DtcmCategory g_insp_cat = DTCM_CAT_NONE;
 
 static void
 insp_repaint_active(Calendar *c)
 {
-    if (!c || !c->view)
-        return;
-    if (c->view->glance == agendaGlance)
-        paint_agendaview(c);
-    else if (c->view->glance == monthGlance)
-        prepare_to_paint_monthview(c, nullptr);
-    else if (c->view->glance == weekGlance)
-        paint_weekview(c, nullptr);
-    else if (c->view->glance == dayGlance)
-        paint_dayview(c, True, nullptr, False);
+    dtcm_repaint_current_view(c);
 }
 
 static void
@@ -195,34 +192,6 @@ insp_set_status(const char *msg)
     XmString s = XmStringCreateLocalized((char *)(msg ? msg : ""));
     XtVaSetValues(g_insp_status_lbl, XmNlabelString, s, nullptr);
     XmStringFree(s);
-}
-
-static void
-insp_strip_cat_prefix(const char *in, char *out, size_t out_len, DtcmCategory *out_cat)
-{
-    if (out_cat) *out_cat = DTCM_CAT_NONE;
-    if (!in) {
-        if (out && out_len) out[0] = '\0';
-        return;
-    }
-    if (in[0] == '[') {
-        const char *rb = strchr(in, ']');
-        if (rb && rb > in + 1 && (size_t)(rb - in) < 32) {
-            char tag[32];
-            size_t tlen = (size_t)(rb - in - 1);
-            memcpy(tag, in + 1, tlen);
-            tag[tlen] = '\0';
-            DtcmCategory c = dtcm_category_from_name(tag);
-            if (c != DTCM_CAT_NONE) {
-                if (out_cat) *out_cat = c;
-                const char *rest = rb + 1;
-                while (*rest == ' ') rest++;
-                snprintf(out, out_len, "%s", rest);
-                return;
-            }
-        }
-    }
-    snprintf(out, out_len, "%s", in);
 }
 
 static int
@@ -255,8 +224,9 @@ insp_parse_date_time(const char *date_s, const char *time_s, Tick *out_tick)
 
 static CSA_entry_handle
 insp_find_csa_entry(Calendar *c, Tick start_t, const char *summary,
-                    CSA_entry_handle **out_list)
+                    CSA_entry_handle **out_list, Boolean *out_recurring)
 {
+    if (out_recurring) *out_recurring = False;
     if (!c || c->cal_handle == 0 || !out_list)
         return 0;
     *out_list = nullptr;
@@ -284,6 +254,8 @@ insp_find_csa_entry(Calendar *c, Tick start_t, const char *summary,
                                                   c->general->version,
                                                   CSA_ENTRY_ATTR_START_DATE_I,
                                                   CSA_ENTRY_ATTR_SUMMARY_I,
+                                                  CSA_X_DT_ENTRY_ATTR_REPEAT_TYPE_I,
+                                                  CSA_ENTRY_ATTR_RECURRENCE_RULE_I,
                                                   nullptr);
     for (CSA_uint32 i = 0; i < n_entries; i++) {
         if (query_appt_struct(c->cal_handle, list[i], appt) == CSA_SUCCESS) {
@@ -294,6 +266,14 @@ insp_find_csa_entry(Calendar *c, Tick start_t, const char *summary,
                               ? appt->what->value->item.string_value : "";
             if (st == start_t && strcmp(sum, summary ? summary : "") == 0) {
                 found = list[i];
+                if (out_recurring &&
+                    ((appt->repeat_type && appt->repeat_type->value &&
+                      appt->repeat_type->value->item.sint32_value != CSA_X_DT_REPEAT_ONETIME) ||
+                     (appt->recurrence_rule && appt->recurrence_rule->value &&
+                      appt->recurrence_rule->value->item.string_value &&
+                      appt->recurrence_rule->value->item.string_value[0]))) {
+                    *out_recurring = True;
+                }
                 break;
             }
         }
@@ -337,6 +317,182 @@ insp_full_editor_cb(Widget w, XtPointer cd, XtPointer call_data)
     }
 }
 
+typedef struct {
+    Calendar *c;
+    CSA_entry_handle target;
+    CSA_entry_handle *list;
+    Tick new_start;
+    Tick new_end;
+    char final_sum[2048];
+    Boolean is_delete;
+    Boolean handled;
+} InspRecurCtx;
+
+static void
+insp_commit_edit(Calendar *c, CSA_entry_handle target, CSA_entry_handle *list,
+                 CSA_enum scope, Tick new_start, Tick new_end,
+                 const char *final_sum)
+{
+    char start_iso[BUFSIZ], end_iso[BUFSIZ];
+    _csa_tick_to_iso8601(new_start, start_iso);
+    _csa_tick_to_iso8601(new_end, end_iso);
+
+    CSA_attribute_value vals[3];
+    CSA_attribute attrs[3];
+    memset(vals, 0, sizeof(vals));
+    memset(attrs, 0, sizeof(attrs));
+    vals[0].type = CSA_VALUE_DATE_TIME;
+    vals[0].item.date_time_value = start_iso;
+    attrs[0].name = CSA_ENTRY_ATTR_START_DATE;
+    attrs[0].value = &vals[0];
+
+    vals[1].type = CSA_VALUE_DATE_TIME;
+    vals[1].item.date_time_value = end_iso;
+    attrs[1].name = CSA_ENTRY_ATTR_END_DATE;
+    attrs[1].value = &vals[1];
+
+    vals[2].type = CSA_VALUE_STRING;
+    vals[2].item.string_value = (char *)final_sum;
+    attrs[2].name = CSA_ENTRY_ATTR_SUMMARY;
+    attrs[2].value = &vals[2];
+
+    CSA_entry_handle updated = 0;
+    CSA_return_code stat = csa_update_entry_attributes(c->cal_handle, target, scope,
+                                       CSA_FALSE, 3, attrs, &updated, nullptr);
+    if (updated) csa_free((CSA_buffer)(uintptr_t)updated);
+    if (list) csa_free(list);
+
+    if (stat == CSA_SUCCESS) {
+        if (scope == CSA_SCOPE_ONE) {
+            dtcm_undo_push_edit(g_orig_start, g_orig_end,
+                                new_start, new_end,
+                                g_orig_show_time, g_orig_summary, final_sum);
+        }
+        g_orig_start = new_start;
+        g_orig_end = new_end;
+        snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", final_sum);
+        dtcm_selected_appt_set(-1, new_start, new_end, g_orig_show_time, final_sum);
+        dtcm_after_mutation(c);
+        insp_set_status("Saved.");
+        if (c->message_text)
+            set_message(c->message_text, "Event saved.");
+    } else {
+        insp_set_status("Could not save event.");
+    }
+}
+
+static void
+insp_commit_delete(Calendar *c, CSA_entry_handle target, CSA_entry_handle *list,
+                   CSA_enum scope)
+{
+    CSA_return_code stat = csa_delete_entry(c->cal_handle, target, scope, nullptr);
+    if (list) csa_free(list);
+    if (stat == CSA_SUCCESS) {
+        if (scope == CSA_SCOPE_ONE) {
+            dtcm_undo_push_delete(g_orig_start, g_orig_end,
+                                  g_orig_show_time, g_orig_summary);
+        }
+        dtcm_selected_appt_clear();
+        dtcm_after_mutation(c);
+        if (c->message_text)
+            set_message(c->message_text,
+                        scope == CSA_SCOPE_ALL
+                        ? "All occurrences deleted."
+                        : "Event deleted (Ctrl+Z to undo).");
+        dtcm_inspector_close(c);
+    } else {
+        insp_set_status("Delete failed.");
+    }
+}
+
+static void
+insp_recur_destroy_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)w; (void)call_data;
+    InspRecurCtx *ctx = (InspRecurCtx *)cd;
+    if (!ctx) return;
+    if (!ctx->handled && ctx->list)
+        csa_free(ctx->list);
+    free(ctx);
+}
+
+static void
+insp_recur_response_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    InspRecurCtx *ctx = (InspRecurCtx *)cd;
+    XmAnyCallbackStruct *cbs = (XmAnyCallbackStruct *)call_data;
+    if (ctx && !ctx->handled && cbs) {
+        ctx->handled = True;
+        if (cbs->reason == XmCR_OK) {
+            if (ctx->is_delete)
+                insp_commit_delete(ctx->c, ctx->target, ctx->list, CSA_SCOPE_ONE);
+            else
+                insp_commit_edit(ctx->c, ctx->target, ctx->list, CSA_SCOPE_ONE,
+                                 ctx->new_start, ctx->new_end, ctx->final_sum);
+        } else if (cbs->reason == XmCR_HELP) {
+            if (ctx->is_delete)
+                insp_commit_delete(ctx->c, ctx->target, ctx->list, CSA_SCOPE_ALL);
+            else
+                insp_commit_edit(ctx->c, ctx->target, ctx->list, CSA_SCOPE_ALL,
+                                 ctx->new_start, ctx->new_end, ctx->final_sum);
+        } else {
+            if (ctx->list) csa_free(ctx->list);
+        }
+        ctx->list = nullptr;
+    }
+    XtDestroyWidget(XtParent(w));
+}
+
+static void
+insp_prompt_recurring(Calendar *c, CSA_entry_handle target, CSA_entry_handle *list,
+                      Tick new_start, Tick new_end, const char *final_sum,
+                      Boolean is_delete)
+{
+    InspRecurCtx *ctx = (InspRecurCtx *)calloc(1, sizeof(InspRecurCtx));
+    if (!ctx) {
+        if (list) csa_free(list);
+        return;
+    }
+    ctx->c = c;
+    ctx->target = target;
+    ctx->list = list;
+    ctx->new_start = new_start;
+    ctx->new_end = new_end;
+    if (final_sum)
+        snprintf(ctx->final_sum, sizeof(ctx->final_sum), "%s", final_sum);
+    ctx->is_delete = is_delete;
+
+    XmString msg = XmStringCreateLocalized(
+        is_delete
+        ? "This is a recurring appointment.\nDelete only this occurrence or all occurrences?"
+        : "This is a recurring appointment.\nApply changes to only this occurrence or all occurrences?");
+    XmString ok_lbl = XmStringCreateLocalized("This Occurrence");
+    XmString all_lbl = XmStringCreateLocalized("All Occurrences");
+    XmString cancel_lbl = XmStringCreateLocalized("Cancel");
+    XmString title = XmStringCreateLocalized(
+        is_delete ? "Delete Recurring Appointment" : "Edit Recurring Appointment");
+    Widget dlg = XmCreateQuestionDialog(c->frame, "inspRecurDlg", nullptr, 0);
+    XtVaSetValues(dlg,
+        XmNdialogTitle, title,
+        XmNmessageString, msg,
+        XmNokLabelString, ok_lbl,
+        XmNhelpLabelString, all_lbl,
+        XmNcancelLabelString, cancel_lbl,
+        XmNdialogStyle, XmDIALOG_PRIMARY_APPLICATION_MODAL,
+        nullptr);
+    XtAddCallback(dlg, XmNokCallback, insp_recur_response_cb, ctx);
+    XtAddCallback(dlg, XmNhelpCallback, insp_recur_response_cb, ctx);
+    XtAddCallback(dlg, XmNcancelCallback, insp_recur_response_cb, ctx);
+    XtAddCallback(dlg, XmNdestroyCallback, insp_recur_destroy_cb, ctx);
+    XtVaSetValues(XtParent(dlg), XmNdeleteResponse, XmDESTROY, nullptr);
+    XmStringFree(msg);
+    XmStringFree(ok_lbl);
+    XmStringFree(all_lbl);
+    XmStringFree(cancel_lbl);
+    XmStringFree(title);
+    XtManageChild(dlg);
+}
+
 static void
 insp_save_cb(Widget w, XtPointer cd, XtPointer call_data)
 {
@@ -344,6 +500,10 @@ insp_save_cb(Widget w, XtPointer cd, XtPointer call_data)
     Calendar *c = g_insp_cal;
     if (!c || c->cal_handle == 0)
         return;
+    if (!dtcm_calendar_is_writable(c)) {
+        insp_set_status("Read-only calendar.");
+        return;
+    }
 
     char *raw_sum = XmTextFieldGetString(g_insp_summary_tf);
     char *date_s  = XmTextFieldGetString(g_insp_date_tf);
@@ -360,112 +520,89 @@ insp_save_cb(Widget w, XtPointer cd, XtPointer call_data)
     if (new_end <= new_start)
         new_end = new_start + 15 * 60;
 
-    char final_sum[1024];
+    char final_sum[2048];
     const char *trimmed = raw_sum ? raw_sum : "";
     while (*trimmed == ' ') trimmed++;
     if (!trimmed[0]) trimmed = "Untitled Event";
-    if (g_insp_cat != DTCM_CAT_NONE) {
-        snprintf(final_sum, sizeof(final_sum), "[%s] %s",
-                 dtcm_category_name(g_insp_cat), trimmed);
-    } else {
-        snprintf(final_sum, sizeof(final_sum), "%s", trimmed);
+
+    DtcmIcsEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    snprintf(ev.summary, sizeof(ev.summary), "%s", trimmed);
+    snprintf(ev.location, sizeof(ev.location), "%s", g_orig_location);
+    if (g_insp_cat != DTCM_CAT_NONE)
+        snprintf(ev.category, sizeof(ev.category), "%s", dtcm_category_name(g_insp_cat));
+    snprintf(ev.description, sizeof(ev.description), "%s", g_orig_desc);
+    dtcm_ics_compose_what(&ev, final_sum, sizeof(final_sum));
+
+    XtFree(raw_sum); XtFree(date_s); XtFree(start_s); XtFree(end_s);
+
+    if (g_insp_edit_mode) {
+        CSA_entry_handle *list = nullptr;
+        Boolean is_recurring = False;
+        CSA_entry_handle target = insp_find_csa_entry(c, g_orig_start, g_orig_summary,
+                                                      &list, &is_recurring);
+        if (target == 0) {
+            insp_set_status("Event not found.");
+            return;
+        }
+        if (is_recurring) {
+            insp_prompt_recurring(c, target, list, new_start, new_end, final_sum, False);
+            return;
+        }
+        insp_commit_edit(c, target, list, CSA_SCOPE_ONE, new_start, new_end, final_sum);
+        return;
     }
 
     char start_iso[BUFSIZ], end_iso[BUFSIZ];
     _csa_tick_to_iso8601(new_start, start_iso);
     _csa_tick_to_iso8601(new_end, end_iso);
 
-    CSA_return_code stat = CSA_E_FAILURE;
-    if (g_insp_edit_mode) {
-        CSA_entry_handle *list = nullptr;
-        CSA_entry_handle target = insp_find_csa_entry(c, g_orig_start, g_orig_summary, &list);
-        if (target != 0) {
-            CSA_attribute_value vals[3];
-            CSA_attribute attrs[3];
-            memset(vals, 0, sizeof(vals));
-            memset(attrs, 0, sizeof(attrs));
-            vals[0].type = CSA_VALUE_DATE_TIME;
-            vals[0].item.date_time_value = start_iso;
-            attrs[0].name = CSA_ENTRY_ATTR_START_DATE;
-            attrs[0].value = &vals[0];
+    CSA_attribute_value vals[5];
+    CSA_attribute attrs[5];
+    memset(vals, 0, sizeof(vals));
+    memset(attrs, 0, sizeof(attrs));
 
-            vals[1].type = CSA_VALUE_DATE_TIME;
-            vals[1].item.date_time_value = end_iso;
-            attrs[1].name = CSA_ENTRY_ATTR_END_DATE;
-            attrs[1].value = &vals[1];
+    vals[0].type = CSA_VALUE_DATE_TIME;
+    vals[0].item.date_time_value = start_iso;
+    attrs[0].name = CSA_ENTRY_ATTR_START_DATE;
+    attrs[0].value = &vals[0];
 
-            vals[2].type = CSA_VALUE_STRING;
-            vals[2].item.string_value = final_sum;
-            attrs[2].name = CSA_ENTRY_ATTR_SUMMARY;
-            attrs[2].value = &vals[2];
+    vals[1].type = CSA_VALUE_DATE_TIME;
+    vals[1].item.date_time_value = end_iso;
+    attrs[1].name = CSA_ENTRY_ATTR_END_DATE;
+    attrs[1].value = &vals[1];
 
-            CSA_entry_handle updated = 0;
-            stat = csa_update_entry_attributes(c->cal_handle, target, CSA_SCOPE_ONE,
-                                               CSA_FALSE, 3, attrs, &updated, nullptr);
-            if (updated) csa_free((CSA_buffer)(uintptr_t)updated);
-            if (list) csa_free(list);
-            if (stat == CSA_SUCCESS) {
-                dtcm_undo_push_reschedule(g_orig_start, g_orig_end,
-                                          new_start, new_end,
-                                          g_orig_show_time, final_sum);
-                g_orig_start = new_start;
-                g_orig_end = new_end;
-                snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", final_sum);
-            }
-        }
-    } else {
-        CSA_attribute_value vals[5];
-        CSA_attribute attrs[5];
-        memset(vals, 0, sizeof(vals));
-        memset(attrs, 0, sizeof(attrs));
+    vals[2].type = CSA_VALUE_STRING;
+    vals[2].item.string_value = final_sum;
+    attrs[2].name = CSA_ENTRY_ATTR_SUMMARY;
+    attrs[2].value = &vals[2];
 
-        vals[0].type = CSA_VALUE_DATE_TIME;
-        vals[0].item.date_time_value = start_iso;
-        attrs[0].name = CSA_ENTRY_ATTR_START_DATE;
-        attrs[0].value = &vals[0];
+    vals[3].type = CSA_VALUE_UINT32;
+    vals[3].item.uint32_value = CSA_TYPE_EVENT;
+    attrs[3].name = CSA_ENTRY_ATTR_TYPE;
+    attrs[3].value = &vals[3];
 
-        vals[1].type = CSA_VALUE_DATE_TIME;
-        vals[1].item.date_time_value = end_iso;
-        attrs[1].name = CSA_ENTRY_ATTR_END_DATE;
-        attrs[1].value = &vals[1];
+    vals[4].type = CSA_VALUE_SINT32;
+    vals[4].item.sint32_value = 1;
+    attrs[4].name = CSA_X_DT_ENTRY_ATTR_SHOWTIME;
+    attrs[4].value = &vals[4];
 
-        vals[2].type = CSA_VALUE_STRING;
-        vals[2].item.string_value = final_sum;
-        attrs[2].name = CSA_ENTRY_ATTR_SUMMARY;
-        attrs[2].value = &vals[2];
-
-        vals[3].type = CSA_VALUE_UINT32;
-        vals[3].item.uint32_value = CSA_TYPE_EVENT;
-        attrs[3].name = CSA_ENTRY_ATTR_TYPE;
-        attrs[3].value = &vals[3];
-
-        vals[4].type = CSA_VALUE_SINT32;
-        vals[4].item.sint32_value = 1;
-        attrs[4].name = CSA_X_DT_ENTRY_ATTR_SHOWTIME;
-        attrs[4].value = &vals[4];
-
-        CSA_entry_handle added = 0;
-        stat = csa_add_entry(c->cal_handle, 5, attrs, &added, nullptr);
-        if (added) csa_free((CSA_buffer)(uintptr_t)added);
-        if (stat == CSA_SUCCESS) {
-            g_insp_edit_mode = True;
-            g_orig_start = new_start;
-            g_orig_end = new_end;
-            g_orig_show_time = 1;
-            snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", final_sum);
-            if (g_insp_del_btn) XtSetSensitive(g_insp_del_btn, True);
-            XmString hdr = XmStringCreateLocalized("Event Inspector");
-            XtVaSetValues(g_insp_title_lbl, XmNlabelString, hdr, nullptr);
-            XmStringFree(hdr);
-        }
-    }
-
-    XtFree(raw_sum); XtFree(date_s); XtFree(start_s); XtFree(end_s);
-
+    CSA_entry_handle added = 0;
+    CSA_return_code stat = csa_add_entry(c->cal_handle, 5, attrs, &added, nullptr);
+    if (added) csa_free((CSA_buffer)(uintptr_t)added);
     if (stat == CSA_SUCCESS) {
-        invalidate_cache(c);
-        insp_repaint_active(c);
-        dtcm_overlay_sync_minical(c);
+        dtcm_undo_push_add(new_start, new_end, 1, final_sum);
+        g_insp_edit_mode = True;
+        g_orig_start = new_start;
+        g_orig_end = new_end;
+        g_orig_show_time = 1;
+        snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", final_sum);
+        if (g_insp_del_btn) XtSetSensitive(g_insp_del_btn, True);
+        XmString hdr = XmStringCreateLocalized("Event Inspector");
+        XtVaSetValues(g_insp_title_lbl, XmNlabelString, hdr, nullptr);
+        XmStringFree(hdr);
+        dtcm_selected_appt_set(-1, new_start, new_end, 1, final_sum);
+        dtcm_after_mutation(c);
         insp_set_status("Saved.");
         if (c->message_text)
             set_message(c->message_text, "Event saved.");
@@ -481,25 +618,37 @@ insp_delete_cb(Widget w, XtPointer cd, XtPointer call_data)
     Calendar *c = g_insp_cal;
     if (!c || c->cal_handle == 0 || !g_insp_edit_mode)
         return;
+    if (!dtcm_calendar_is_writable(c)) {
+        insp_set_status("Read-only calendar.");
+        return;
+    }
 
     CSA_entry_handle *list = nullptr;
-    CSA_entry_handle target = insp_find_csa_entry(c, g_orig_start, g_orig_summary, &list);
+    Boolean is_recurring = False;
+    CSA_entry_handle target = insp_find_csa_entry(c, g_orig_start, g_orig_summary,
+                                                  &list, &is_recurring);
     if (target == 0) {
         insp_set_status("Event not found.");
         return;
     }
-    CSA_return_code stat = csa_delete_entry(c->cal_handle, target, CSA_SCOPE_ONE, nullptr);
-    if (list) csa_free(list);
-    if (stat == CSA_SUCCESS) {
-        dtcm_selected_appt_clear();
-        invalidate_cache(c);
-        insp_repaint_active(c);
-        dtcm_overlay_sync_minical(c);
-        if (c->message_text)
-            set_message(c->message_text, "Event deleted.");
-        dtcm_inspector_close(c);
-    } else {
-        insp_set_status("Delete failed.");
+    if (is_recurring) {
+        insp_prompt_recurring(c, target, list, 0, 0, nullptr, True);
+        return;
+    }
+    insp_commit_delete(c, target, list, CSA_SCOPE_ONE);
+}
+
+static void
+insp_key_cb(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
+{
+    (void)w; (void)cd; (void)cont;
+    if (ev && ev->type == KeyPress) {
+        KeySym ks = XLookupKeysym(&ev->xkey, 0);
+        if (ks == XK_Escape) {
+            dtcm_inspector_close(g_insp_cal);
+            if (g_insp_cal && g_insp_cal->canvas)
+                XmProcessTraversal(g_insp_cal->canvas, XmTRAVERSE_CURRENT);
+        }
     }
 }
 
@@ -803,6 +952,20 @@ ensure_inspector_widget(Calendar *c)
         XmNrightAttachment, XmATTACH_FORM,
         nullptr);
     XmStringFree(st_s);
+
+    XtAddEventHandler(g_insp_form, KeyPressMask, False, insp_key_cb, nullptr);
+    XtAddEventHandler(g_insp_summary_tf, KeyPressMask, False, insp_key_cb, nullptr);
+    XtAddEventHandler(g_insp_date_tf, KeyPressMask, False, insp_key_cb, nullptr);
+    XtAddEventHandler(g_insp_start_tf, KeyPressMask, False, insp_key_cb, nullptr);
+    XtAddEventHandler(g_insp_end_tf, KeyPressMask, False, insp_key_cb, nullptr);
+    for (int i = 0; i < DTCM_CAT_COUNT; i++) {
+        if (g_insp_cat_btns[i])
+            XtAddEventHandler(g_insp_cat_btns[i], KeyPressMask, False, insp_key_cb, nullptr);
+    }
+    if (g_insp_save_btn)
+        XtAddEventHandler(g_insp_save_btn, KeyPressMask, False, insp_key_cb, nullptr);
+    if (g_insp_del_btn)
+        XtAddEventHandler(g_insp_del_btn, KeyPressMask, False, insp_key_cb, nullptr);
 }
 
 static void
@@ -823,6 +986,7 @@ insp_show_drawer(Calendar *c)
         dtcm_agenda_set_right_widget(anchor);
         dtcm_year_set_right_widget(c, anchor);
         g_insp_visible = True;
+        dtcm_relayout_top_bars(c);
         insp_repaint_active(c);
     }
 }
@@ -836,9 +1000,16 @@ insp_populate_fields(Tick start_t, Tick end_t, const char *summary, Boolean edit
     if (summary != g_orig_summary)
         snprintf(g_orig_summary, sizeof(g_orig_summary), "%s", summary ? summary : "");
 
-    char clean_sum[1024];
-    DtcmCategory cat = DTCM_CAT_NONE;
-    insp_strip_cat_prefix(summary ? summary : "", clean_sum, sizeof(clean_sum), &cat);
+    char clean_sum[512] = "";
+    char cat_buf[64] = "";
+    g_orig_location[0] = '\0';
+    g_orig_desc[0] = '\0';
+    dtcm_ics_decompose_what_ex(summary ? summary : "",
+                               clean_sum, sizeof(clean_sum),
+                               g_orig_location, sizeof(g_orig_location),
+                               cat_buf, sizeof(cat_buf),
+                               g_orig_desc, sizeof(g_orig_desc));
+    DtcmCategory cat = dtcm_category_from_name(cat_buf);
     g_insp_cat = cat;
 
     XmString hdr = XmStringCreateLocalized(edit_mode ? "Event Inspector" : "New Event");
@@ -863,13 +1034,22 @@ insp_populate_fields(Tick start_t, Tick end_t, const char *summary, Boolean edit
     XmTextFieldSetString(g_insp_start_tf, sbuf);
     XmTextFieldSetString(g_insp_end_tf, ebuf);
 
+    Boolean writable = dtcm_calendar_is_writable(g_insp_cal);
     for (int i = 0; i < DTCM_CAT_COUNT; i++) {
-        if (g_insp_cat_btns[i])
+        if (g_insp_cat_btns[i]) {
             XmToggleButtonSetState(g_insp_cat_btns[i], (i == (int)cat) ? True : False, False);
+            XtSetSensitive(g_insp_cat_btns[i], writable);
+        }
     }
+    if (g_insp_summary_tf) XtVaSetValues(g_insp_summary_tf, XmNeditable, writable, nullptr);
+    if (g_insp_date_tf) XtVaSetValues(g_insp_date_tf, XmNeditable, writable, nullptr);
+    if (g_insp_start_tf) XtVaSetValues(g_insp_start_tf, XmNeditable, writable, nullptr);
+    if (g_insp_end_tf) XtVaSetValues(g_insp_end_tf, XmNeditable, writable, nullptr);
+    if (g_insp_save_btn)
+        XtSetSensitive(g_insp_save_btn, writable);
     if (g_insp_del_btn)
-        XtSetSensitive(g_insp_del_btn, edit_mode ? True : False);
-    insp_set_status("");
+        XtSetSensitive(g_insp_del_btn, (edit_mode && writable) ? True : False);
+    insp_set_status(writable ? "" : "Read-only calendar.");
 }
 
 void
@@ -895,6 +1075,8 @@ dtcm_inspector_open_event(Calendar *c, int cache_idx)
     insp_show_drawer(c);
     insp_populate_fields(pc->start_time, pc->end_time,
                          pc->summary ? pc->summary : "", True);
+    if (g_insp_summary_tf)
+        XmProcessTraversal(g_insp_summary_tf, XmTRAVERSE_CURRENT);
 }
 
 void
@@ -902,12 +1084,22 @@ dtcm_inspector_notify_rescheduled(Calendar *c, Tick old_start,
                                   Tick new_start, Tick new_end,
                                   const char *summary)
 {
+    dtcm_inspector_notify_reverted(c, old_start, summary,
+                                   new_start, new_end, summary);
+}
+
+void
+dtcm_inspector_notify_reverted(Calendar *c, Tick prev_start,
+                               const char *prev_summary,
+                               Tick new_start, Tick new_end,
+                               const char *new_summary)
+{
     (void)c;
     if (!g_insp_visible || !g_insp_edit_mode)
         return;
-    if (g_orig_start == old_start &&
-        strcmp(g_orig_summary, summary ? summary : "") == 0) {
-        insp_populate_fields(new_start, new_end, summary ? summary : "", True);
+    if (g_orig_start == prev_start &&
+        strcmp(g_orig_summary, prev_summary ? prev_summary : "") == 0) {
+        insp_populate_fields(new_start, new_end, new_summary ? new_summary : "", True);
     }
 }
 

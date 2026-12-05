@@ -20,6 +20,9 @@ int dtcm_quick_add_parse(const char *input, time_t now, DtcmQuickAddEvent *out);
 
 #ifndef DTCM_QUICK_ADD_NO_GUI
 void dtcm_quick_add_toggle(Calendar *c, Boolean show_and_focus);
+Boolean dtcm_quick_add_is_visible(void);
+Widget dtcm_quick_add_widget(void);
+void dtcm_quick_add_set_top_widget(Widget top_w);
 #endif
 
 #endif /* DTCM_QUICK_ADD_H */

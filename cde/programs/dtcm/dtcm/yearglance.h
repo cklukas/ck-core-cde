@@ -66,7 +66,9 @@ typedef struct year {
 } Year;
 
 extern void	cleanup_after_yearview(Calendar *);
+extern void	dtcm_year_set_left_widget(Calendar *, Widget);
 extern void	dtcm_year_set_right_widget(Calendar *, Widget);
+extern void	dtcm_year_set_top_widget(Calendar *, Widget);
 extern void	year_button(Widget, XtPointer, XtPointer);
 extern CSA_return_code paint_year(Calendar*);
 extern void print_std_year_range(int, int);

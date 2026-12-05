@@ -93,6 +93,7 @@ static  char sccsid[] = "@(#)calendarA.c 1.196 95/04/12 Copyr 1991 Sun Microsyst
 #include <Xm/RowColumn.h>
 #include <Xm/SeparatoG.h>
 #include <Xm/Text.h>
+#include <Xm/TextF.h>
 #include <Xm/CascadeBG.h>
 #include <Xm/CascadeB.h>
 #include <Dt/HourGlass.h>
@@ -306,6 +307,14 @@ allocate_paint_cache(CSA_entry_handle *list, int num_entries, Paint_cache **retu
 				    CSA_ENTRY_ATTR_END_DATE_I,
 				    CSA_ENTRY_ATTR_SUMMARY_I,
 				    CSA_X_DT_ENTRY_ATTR_SHOWTIME_I,
+				    CSA_X_DT_ENTRY_ATTR_REPEAT_TYPE_I,
+				    CSA_ENTRY_ATTR_RECURRENCE_RULE_I,
+				    CSA_ENTRY_ATTR_AUDIO_REMINDER_I,
+				    CSA_ENTRY_ATTR_FLASHING_REMINDER_I,
+				    CSA_ENTRY_ATTR_MAIL_REMINDER_I,
+				    CSA_ENTRY_ATTR_POPUP_REMINDER_I,
+				    CSA_ENTRY_ATTR_CLASSIFICATION_I,
+				    CSA_ENTRY_ATTR_STATUS_I,
 				    nullptr);
 
 	/* loop thru the list of appointments twice, first displaying 
@@ -337,6 +346,27 @@ allocate_paint_cache(CSA_entry_handle *list, int num_entries, Paint_cache **retu
 			return(CSA_E_INSUFFICIENT_MEMORY);
 		}
 		cache[i].show_time = showtime_set(appt);
+		if ((appt->repeat_type && appt->repeat_type->value &&
+		     appt->repeat_type->value->item.sint32_value != CSA_X_DT_REPEAT_ONETIME) ||
+		    (appt->recurrence_rule && appt->recurrence_rule->value &&
+		     appt->recurrence_rule->value->item.string_value &&
+		     appt->recurrence_rule->value->item.string_value[0]))
+			cache[i].has_repeat = 1;
+		if ((appt->beep && appt->beep->value) ||
+		    (appt->flash && appt->flash->value) ||
+		    (appt->mail && appt->mail->value) ||
+		    (appt->popup && appt->popup->value))
+			cache[i].has_alarm = 1;
+		if (appt->private && appt->private->value &&
+		    (appt->private->value->item.uint32_value == CSA_CLASS_CONFIDENTIAL ||
+		     appt->private->value->item.uint32_value == CSA_CLASS_PRIVATE))
+			cache[i].is_private = 1;
+		if (appt->state && appt->state->value &&
+		    appt->state->value->item.uint32_value == CSA_STATUS_TENTATIVE)
+			cache[i].is_tentative = 1;
+		if (cache[i].summary &&
+		    (strstr(cache[i].summary, "Attendees:") || strstr(cache[i].summary, "Organizer:")))
+			cache[i].has_attendees = 1;
 	}
 
 	free_appt_struct(&appt);
@@ -432,6 +462,7 @@ resize_proc(
 		XtMapWidget(c->canvas);
                 break;
         case yearGlance:
+        case agendaGlance:
 		return;
         case weekGlance: {
 		Boundary	b;
@@ -801,6 +832,15 @@ prev_button(Widget w, XtPointer client_data, XtPointer cbs)
 				calendar_select(c, hourSelect, nullptr);
 			}
 			break;
+		case agendaGlance:
+			date = last_ndays(c->view->date, dtcm_agenda_days());
+			if (timeok(date)) {
+				c->view->olddate = c->view->date;
+				c->view->date = date;
+				c->view->nwks = numwks(c->view->date);
+				paint_agendaview(c);
+			}
+			break;
 		default:
 			break;
 	}
@@ -883,6 +923,15 @@ next_button(Widget w, XtPointer client_data, XtPointer cbs)
 				}
 			}
 			break;
+		case agendaGlance:
+			date = next_ndays(c->view->date, dtcm_agenda_days());
+			if (timeok(date)) {
+				c->view->olddate = c->view->date;
+				c->view->date = date;
+				c->view->nwks = numwks(c->view->date);
+				paint_agendaview(c);
+			}
+			break;
 		default:
 			break;
 	}
@@ -940,8 +989,10 @@ today_button(Widget w, XtPointer client_data, XtPointer cbs)
 	case dayGlance:
 		if (mo_da != mo_to || dom(date) != dom(today) ||
 				year(date) != year(today)) {
-			if (mo_to < month(((Day *)(c->view->day_info))->month1) ||
-				mo_to > month(((Day *)(c->view->day_info))->month3)) {
+			Day *day_info = (Day *)(c->view->day_info);
+			if (!day_info ||
+			    today < lowerbound(first_dom(day_info->month1)) ||
+			    today > upperbound(last_dom(day_info->month3))) {
                 		calendar_deselect(c);
 				init_mo(c);
 				init_dayview(c);
@@ -956,6 +1007,9 @@ today_button(Widget w, XtPointer client_data, XtPointer cbs)
 			}
 		}
 		calendar_select(c, hourSelect,(caddr_t)nullptr);
+		break;
+	case agendaGlance:
+		paint_agendaview(c);
 		break;
 	default:
 		break;
@@ -1003,6 +1057,8 @@ set_default_view(Calendar *c)
 			calendar->view->glance = monthGlance;
 		else if (!strcmp(calendar->app_data->default_view, "week"))
 			calendar->view->glance = weekGlance;
+		else if (!strcmp(calendar->app_data->default_view, "agenda"))
+			calendar->view->glance = agendaGlance;
 		else if (!strcmp(calendar->app_data->default_view, "day")) 
 			calendar->view->glance = dayGlance;
 		else
@@ -1040,18 +1096,51 @@ void view_year_cb( Widget w, XtPointer data, XtPointer cbs)
 		(void) year_button(w, data, cbs);
 }
 
+static Widget g_view_day_mi = nullptr;
+static Widget g_view_week_mi = nullptr;
+static Widget g_view_month_mi = nullptr;
+static Widget g_view_year_mi = nullptr;
+static Widget g_view_agenda_mi = nullptr;
+static Widget g_view_filter_mi = nullptr;
+static Widget g_view_sidebar_mi = nullptr;
+
+static Widget g_edit_appt_mi = nullptr;
+static Widget g_edit_quick_add_mi = nullptr;
+static Widget g_edit_undo_mi = nullptr;
+static Widget g_edit_copy_mi = nullptr;
+static Widget g_edit_paste_mi = nullptr;
+static Widget g_edit_del_mi = nullptr;
+
+static void
+view_radio_cb(Widget w, XtPointer client_data, XtPointer call_data)
+{
+	XmToggleButtonCallbackStruct *cbs = (XmToggleButtonCallbackStruct *)call_data;
+	if (cbs && !cbs->set)
+		return;
+	Glance target = (Glance)(intptr_t)client_data;
+	switch (target) {
+	case dayGlance:    day_button(w, nullptr, nullptr); break;
+	case weekGlance:   week_button(w, nullptr, nullptr); break;
+	case monthGlance:  month_button(w, nullptr, nullptr); break;
+	case yearGlance:   year_button(w, nullptr, nullptr); break;
+	case agendaGlance: agenda_button(w, nullptr, nullptr); break;
+	}
+	dtcm_sync_menus(calendar);
+}
+
 static void quick_filter_menu_cb(Widget, XtPointer, XtPointer);
 static void calendars_sidebar_menu_cb(Widget, XtPointer, XtPointer);
 static void overlaid_calendars_menu_cb(Widget, XtPointer, XtPointer);
+static void quick_add_menu_cb(Widget, XtPointer, XtPointer);
 
 static void
 make_view_menu(Calendar *c)
 {
-        Widget view_menu, day, week, month, year, appt_list, tz,
+        Widget view_menu, appt_list, tz,
 		view_btn, sep, find, go_to;
         XmString day_str, week_str, month_str, year_str, tz_str, apptlist_str,
 		todo_str, view_str, findappts, gotodate;
-	Arg al[10];
+	Arg al[12];
 	int ac;
 
         day_str = XmStringCreateLocalized(CATGETS(c->DT_catd, 1, 33, "Day"));
@@ -1075,40 +1164,57 @@ make_view_menu(Calendar *c)
 
         ac = 0;
         XtSetArg(al[ac], XmNlabelString, day_str); ac++;
-        day = XmCreatePushButtonGadget(view_menu, "day", al, ac);
-        XtAddCallback(day, XmNactivateCallback, day_button, nullptr);
+        XtSetArg(al[ac], XmNindicatorType, XmONE_OF_MANY); ac++;
+        XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
+        g_view_day_mi = XmCreateToggleButtonGadget(view_menu, "day", al, ac);
+        XtAddCallback(g_view_day_mi, XmNvalueChangedCallback, view_radio_cb, (XtPointer)(intptr_t)dayGlance);
 
         ac = 0;
         XtSetArg(al[ac], XmNlabelString, week_str); ac++;
-        week = XmCreatePushButtonGadget(view_menu, "week", al, ac);
-        XtAddCallback(week, XmNactivateCallback, week_button, nullptr);
+        XtSetArg(al[ac], XmNindicatorType, XmONE_OF_MANY); ac++;
+        XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
+        g_view_week_mi = XmCreateToggleButtonGadget(view_menu, "week", al, ac);
+        XtAddCallback(g_view_week_mi, XmNvalueChangedCallback, view_radio_cb, (XtPointer)(intptr_t)weekGlance);
 
         ac = 0;
         XtSetArg(al[ac], XmNlabelString, month_str); ac++;
-        month = XmCreatePushButtonGadget(view_menu, "month", al, ac);
-        XtAddCallback(month, XmNactivateCallback, month_button, nullptr);
+        XtSetArg(al[ac], XmNindicatorType, XmONE_OF_MANY); ac++;
+        XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
+        g_view_month_mi = XmCreateToggleButtonGadget(view_menu, "month", al, ac);
+        XtAddCallback(g_view_month_mi, XmNvalueChangedCallback, view_radio_cb, (XtPointer)(intptr_t)monthGlance);
 
         ac = 0;
         XtSetArg(al[ac], XmNlabelString, year_str); ac++;
-        year = XmCreatePushButtonGadget(view_menu, "year", al, ac);
-        XtAddCallback(year, XmNactivateCallback, year_button, nullptr);
+        XtSetArg(al[ac], XmNindicatorType, XmONE_OF_MANY); ac++;
+        XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
+        g_view_year_mi = XmCreateToggleButtonGadget(view_menu, "year", al, ac);
+        XtAddCallback(g_view_year_mi, XmNvalueChangedCallback, view_radio_cb, (XtPointer)(intptr_t)yearGlance);
 
         {
                 XmString agenda_str = XmStringCreateLocalized("Agenda");
+                XmString agenda_acc = XmStringCreateLocalized("Ctrl+G");
                 ac = 0;
                 XtSetArg(al[ac], XmNlabelString, agenda_str); ac++;
-                Widget agenda_mi = XmCreatePushButtonGadget(view_menu, "agenda", al, ac);
-                XtAddCallback(agenda_mi, XmNactivateCallback, agenda_button, nullptr);
+                XtSetArg(al[ac], XmNmnemonic, 'g'); ac++;
+                XtSetArg(al[ac], XmNacceleratorText, agenda_acc); ac++;
+                XtSetArg(al[ac], XmNindicatorType, XmONE_OF_MANY); ac++;
+                XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
+                g_view_agenda_mi = XmCreateToggleButtonGadget(view_menu, "agenda", al, ac);
+                XtAddCallback(g_view_agenda_mi, XmNvalueChangedCallback, view_radio_cb, (XtPointer)(intptr_t)agendaGlance);
                 XmStringFree(agenda_str);
+                XmStringFree(agenda_acc);
+
+                XmCreateSeparatorGadget(view_menu, "viewPanelsSep", nullptr, 0);
 
                 XmString filter_str = XmStringCreateLocalized("Quick Filter");
                 XmString filter_acc = XmStringCreateLocalized("Ctrl+/");
                 ac = 0;
                 XtSetArg(al[ac], XmNlabelString, filter_str); ac++;
-                XtSetArg(al[ac], XmNaccelerator, "Ctrl<Key>slash"); ac++;
+                XtSetArg(al[ac], XmNmnemonic, 'Q'); ac++;
                 XtSetArg(al[ac], XmNacceleratorText, filter_acc); ac++;
-                Widget filter_mi = XmCreatePushButtonGadget(view_menu, "quickFilter", al, ac);
-                XtAddCallback(filter_mi, XmNactivateCallback,
+                XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
+                g_view_filter_mi = XmCreateToggleButtonGadget(view_menu, "quickFilter", al, ac);
+                XtAddCallback(g_view_filter_mi, XmNvalueChangedCallback,
                               quick_filter_menu_cb, (XtPointer)c);
                 XmStringFree(filter_str);
                 XmStringFree(filter_acc);
@@ -1117,10 +1223,11 @@ make_view_menu(Calendar *c)
                 XmString sb_acc = XmStringCreateLocalized("Ctrl+B");
                 ac = 0;
                 XtSetArg(al[ac], XmNlabelString, sb_str); ac++;
-                XtSetArg(al[ac], XmNaccelerator, "Ctrl<Key>b"); ac++;
+                XtSetArg(al[ac], XmNmnemonic, 'C'); ac++;
                 XtSetArg(al[ac], XmNacceleratorText, sb_acc); ac++;
-                Widget sb_mi = XmCreatePushButtonGadget(view_menu, "calendarsSidebarMenu", al, ac);
-                XtAddCallback(sb_mi, XmNactivateCallback,
+                XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
+                g_view_sidebar_mi = XmCreateToggleButtonGadget(view_menu, "calendarsSidebarMenu", al, ac);
+                XtAddCallback(g_view_sidebar_mi, XmNvalueChangedCallback,
                               calendars_sidebar_menu_cb, (XtPointer)c);
                 XmStringFree(sb_str);
                 XmStringFree(sb_acc);
@@ -1131,6 +1238,7 @@ make_view_menu(Calendar *c)
                 XmString ovl_str = XmStringCreateLocalized("Overlaid Calendars...");
                 ac = 0;
                 XtSetArg(al[ac], XmNlabelString, ovl_str); ac++;
+                XtSetArg(al[ac], XmNmnemonic, 'O'); ac++;
                 Widget ovl_mi = XmCreatePushButtonGadget(view_menu, "overlaidCalendars", al, ac);
                 XtAddCallback(ovl_mi, XmNactivateCallback,
                               overlaid_calendars_menu_cb, (XtPointer)c);
@@ -1170,11 +1278,11 @@ make_view_menu(Calendar *c)
         {
                 static const struct {
                         const char *name; int set, msg; const char *text;
-                        const char *acc; XtCallbackProc proc;
+                        char mnem; const char *acc; XtCallbackProc proc;
                 } go[] = {
-                        { "goPrevious", 3, 7, "Previous", "Page Up", prev_button },
-                        { "goToday", 1, 88, "Today", "Home", today_button },
-                        { "goNext", 3, 11, "Next", "Page Down", next_button },
+                        { "goPrevious", 3, 7, "Previous", 'P', "Page Up", prev_button },
+                        { "goToday", 1, 88, "Today", 'y', "Home", today_button },
+                        { "goNext", 3, 11, "Next", 'N', "Page Down", next_button },
                 };
                 for (size_t i = 0; i < XtNumber(go); i++) {
                         XmString l = XmStringCreateLocalized(
@@ -1182,6 +1290,7 @@ make_view_menu(Calendar *c)
                         XmString a = XmStringCreateLocalized((char *)go[i].acc);
                         ac = 0;
                         XtSetArg(al[ac], XmNlabelString, l); ac++;
+                        XtSetArg(al[ac], XmNmnemonic, go[i].mnem); ac++;
                         XtSetArg(al[ac], XmNacceleratorText, a); ac++;
                         Widget mi = XmCreatePushButtonGadget(view_menu,
                                 (char *)go[i].name, al, ac);
@@ -1218,9 +1327,19 @@ make_view_menu(Calendar *c)
 	XmStringFree(gotodate);
 }
 
+static Boolean
+menu_cb_from_text_accel(Calendar *c, XtPointer call_data)
+{
+	XmAnyCallbackStruct *acs = (XmAnyCallbackStruct *)call_data;
+	return (acs && acs->event && acs->event->type == KeyPress &&
+		dtcm_text_widget_focused(c)) ? True : False;
+}
+
 extern void
 print_cb(Widget ignore1, XtPointer ignore2, XtPointer ignore3)
 {
+  if (menu_cb_from_text_accel(calendar, ignore3))
+    return;
   _DtTurnOnHourGlass(calendar->frame);
   post_print_dialog(calendar);
   _DtTurnOffHourGlass(calendar->frame);
@@ -1253,6 +1372,8 @@ find_cb(Widget w, XtPointer item_no, XtPointer cbs)
 {
 	Calendar *c = calendar;
 
+	if (menu_cb_from_text_accel(c, cbs))
+		return;
 	_DtTurnOnHourGlass(c->frame);
         show_find(calendar);
 	_DtTurnOffHourGlass(c->frame);
@@ -1303,6 +1424,8 @@ appt_cb(Widget w, XtPointer item_no, XtPointer cbs)
 {
 	Calendar *c = calendar;
 
+	if (menu_cb_from_text_accel(c, cbs))
+		return;
 	_DtTurnOnHourGlass(c->frame);
 	switch((intptr_t) item_no) {
 	case 0:
@@ -1458,16 +1581,21 @@ make_file_menu(Calendar *c)
 static void
 quick_filter_menu_cb(Widget w, XtPointer client_data, XtPointer call_data)
 {
-        (void)w; (void)call_data;
-        dtcm_filter_bar_toggle((Calendar *)client_data, True);
+        (void)w;
+        Calendar *c = (Calendar *)client_data;
+        XmToggleButtonCallbackStruct *cbs = (XmToggleButtonCallbackStruct *)call_data;
+        Boolean show = cbs ? cbs->set : !dtcm_filter_bar_is_visible();
+        dtcm_filter_bar_toggle(c, show);
 }
 
 static void
 calendars_sidebar_menu_cb(Widget w, XtPointer client_data, XtPointer call_data)
 {
-        (void)w; (void)call_data;
+        (void)w;
         Calendar *c = (Calendar *)client_data;
-        dtcm_overlay_sidebar_toggle(c, !dtcm_overlay_sidebar_is_visible());
+        XmToggleButtonCallbackStruct *cbs = (XmToggleButtonCallbackStruct *)call_data;
+        Boolean show = cbs ? cbs->set : !dtcm_overlay_sidebar_is_visible();
+        dtcm_overlay_sidebar_toggle(c, show);
 }
 
 static void
@@ -1475,6 +1603,14 @@ overlaid_calendars_menu_cb(Widget w, XtPointer client_data, XtPointer call_data)
 {
         (void)w; (void)call_data;
         dtcm_overlay_show_dialog((Calendar *)client_data);
+}
+
+static void
+quick_add_menu_cb(Widget w, XtPointer client_data, XtPointer call_data)
+{
+        (void)w; (void)call_data;
+        Calendar *c = (Calendar *)client_data;
+        dtcm_quick_add_toggle(c, !dtcm_quick_add_is_visible());
 }
 
 static void
@@ -1510,7 +1646,6 @@ static void
 make_edit_menu(Calendar *c)
 {
 	Widget edit_menu, edit_button;
-	Widget appt, props;
 	XmString edit_str, appt_str, todo_str;
 	Arg al[10];
 	int ac;
@@ -1526,8 +1661,21 @@ make_edit_menu(Calendar *c)
 
 	ac = 0;
 	XtSetArg(al[ac], XmNlabelString, appt_str); ac++;
-	appt = XmCreatePushButtonGadget(edit_menu, "appt", al, ac);
-	XtAddCallback(appt, XmNactivateCallback, appt_cb, (XtPointer) 0);
+	g_edit_appt_mi = XmCreatePushButtonGadget(edit_menu, "appt", al, ac);
+	XtAddCallback(g_edit_appt_mi, XmNactivateCallback, appt_cb, (XtPointer) 0);
+
+	{
+		XmString qa_str = XmStringCreateLocalized("Quick Add...");
+		XmString qa_acc = XmStringCreateLocalized("Ctrl+N");
+		ac = 0;
+		XtSetArg(al[ac], XmNlabelString, qa_str); ac++;
+		XtSetArg(al[ac], XmNmnemonic, 'Q'); ac++;
+		XtSetArg(al[ac], XmNacceleratorText, qa_acc); ac++;
+		g_edit_quick_add_mi = XmCreatePushButtonGadget(edit_menu, "quickAdd", al, ac);
+		XtAddCallback(g_edit_quick_add_mi, XmNactivateCallback, quick_add_menu_cb, (XtPointer)c);
+		XmStringFree(qa_str);
+		XmStringFree(qa_acc);
+	}
 
 	ac = 0;
 	XtSetArg(al[ac], XmNlabelString, todo_str); ac++;
@@ -1538,14 +1686,18 @@ make_edit_menu(Calendar *c)
 	{
 		XmCreateSeparatorGadget(edit_menu, "editUndoSep", nullptr, 0);
 
+		/* Keep acceleratorText on Undo/Copy/Paste/Delete so text fields in
+		 * Quick Add, Quick Filter and Event Inspector are never hijacked
+		 * by menu accelerators while focused; canvas_key_handler dispatches
+		 * these shortcuts when the schedule view has focus. */
 		XmString undo_str = XmStringCreateLocalized("Undo");
 		XmString undo_acc = XmStringCreateLocalized("Ctrl+Z");
 		ac = 0;
 		XtSetArg(al[ac], XmNlabelString, undo_str); ac++;
-		XtSetArg(al[ac], XmNaccelerator, "Ctrl<Key>z"); ac++;
+		XtSetArg(al[ac], XmNmnemonic, 'U'); ac++;
 		XtSetArg(al[ac], XmNacceleratorText, undo_acc); ac++;
-		Widget undo_mi = XmCreatePushButtonGadget(edit_menu, "undo", al, ac);
-		XtAddCallback(undo_mi, XmNactivateCallback, undo_menu_cb, (XtPointer)c);
+		g_edit_undo_mi = XmCreatePushButtonGadget(edit_menu, "undo", al, ac);
+		XtAddCallback(g_edit_undo_mi, XmNactivateCallback, undo_menu_cb, (XtPointer)c);
 		XmStringFree(undo_str);
 		XmStringFree(undo_acc);
 
@@ -1553,10 +1705,10 @@ make_edit_menu(Calendar *c)
 		XmString copy_acc = XmStringCreateLocalized("Ctrl+C");
 		ac = 0;
 		XtSetArg(al[ac], XmNlabelString, copy_str); ac++;
-		XtSetArg(al[ac], XmNaccelerator, "Ctrl<Key>c"); ac++;
+		XtSetArg(al[ac], XmNmnemonic, 'C'); ac++;
 		XtSetArg(al[ac], XmNacceleratorText, copy_acc); ac++;
-		Widget copy_mi = XmCreatePushButtonGadget(edit_menu, "copyAppt", al, ac);
-		XtAddCallback(copy_mi, XmNactivateCallback, copy_appt_menu_cb, (XtPointer)c);
+		g_edit_copy_mi = XmCreatePushButtonGadget(edit_menu, "copyAppt", al, ac);
+		XtAddCallback(g_edit_copy_mi, XmNactivateCallback, copy_appt_menu_cb, (XtPointer)c);
 		XmStringFree(copy_str);
 		XmStringFree(copy_acc);
 
@@ -1564,10 +1716,10 @@ make_edit_menu(Calendar *c)
 		XmString paste_acc = XmStringCreateLocalized("Ctrl+V");
 		ac = 0;
 		XtSetArg(al[ac], XmNlabelString, paste_str); ac++;
-		XtSetArg(al[ac], XmNaccelerator, "Ctrl<Key>v"); ac++;
+		XtSetArg(al[ac], XmNmnemonic, 'P'); ac++;
 		XtSetArg(al[ac], XmNacceleratorText, paste_acc); ac++;
-		Widget paste_mi = XmCreatePushButtonGadget(edit_menu, "pasteAppt", al, ac);
-		XtAddCallback(paste_mi, XmNactivateCallback, paste_appt_menu_cb, (XtPointer)c);
+		g_edit_paste_mi = XmCreatePushButtonGadget(edit_menu, "pasteAppt", al, ac);
+		XtAddCallback(g_edit_paste_mi, XmNactivateCallback, paste_appt_menu_cb, (XtPointer)c);
 		XmStringFree(paste_str);
 		XmStringFree(paste_acc);
 
@@ -1575,10 +1727,10 @@ make_edit_menu(Calendar *c)
 		XmString del_acc = XmStringCreateLocalized("Del");
 		ac = 0;
 		XtSetArg(al[ac], XmNlabelString, del_str); ac++;
-		XtSetArg(al[ac], XmNaccelerator, "<Key>osfDelete"); ac++;
+		XtSetArg(al[ac], XmNmnemonic, 'D'); ac++;
 		XtSetArg(al[ac], XmNacceleratorText, del_acc); ac++;
-		Widget del_mi = XmCreatePushButtonGadget(edit_menu, "deleteAppt", al, ac);
-		XtAddCallback(del_mi, XmNactivateCallback, delete_appt_menu_cb, (XtPointer)c);
+		g_edit_del_mi = XmCreatePushButtonGadget(edit_menu, "deleteAppt", al, ac);
+		XtAddCallback(g_edit_del_mi, XmNactivateCallback, delete_appt_menu_cb, (XtPointer)c);
 		XmStringFree(del_str);
 		XmStringFree(del_acc);
 	}
@@ -1665,8 +1817,6 @@ make_help_menu(Calendar *c)
         w_about = XmCreatePushButtonGadget(help_menu, "about", al, ac);
         XtAddCallback(w_about, XmNactivateCallback, show_about, 
 			(XtPointer)nullptr);
-        XtAddCallback(w_about, XmNactivateCallback, show_main_help, 
-			(XtPointer)HELP_ABOUTCALENDAR);
 
 	ManageChildren(help_menu);
 
@@ -2495,11 +2645,173 @@ dtcm_add_event_tip(Calendar *c, int x, int y, int w, int h, Tick start,
         dtcm_tiptest_add(x, y, w, h, tip);
 }
 
+extern Boolean
+dtcm_calendar_is_writable(Calendar *c)
+{
+        if (!c || !c->view || !c->view->current_calendar || !c->calname)
+                return True;
+        if (dtcm_calendar_is_own(c->view->current_calendar, c->calname))
+                return True;
+        if (c->general && c->general->version < DATAVER4)
+                return (c->user_access & (CSA_X_DT_INSERT_ACCESS |
+                        CSA_OWNER_RIGHTS)) ? True : False;
+        return (c->user_access & (CSA_INSERT_PUBLIC_ENTRIES |
+                CSA_INSERT_CONFIDENTIAL_ENTRIES | CSA_INSERT_PRIVATE_ENTRIES |
+                CSA_OWNER_RIGHTS)) ? True : False;
+}
+
+extern Boolean
+dtcm_text_widget_focused(Calendar *c)
+{
+        if (!c || !c->frame)
+                return False;
+        Widget fw = XmGetFocusWidget(c->frame);
+        if (!fw)
+                return False;
+        return (XmIsTextField(fw) || XmIsText(fw)) ? True : False;
+}
+
+extern void
+dtcm_sync_menus(Calendar *c)
+{
+        if (!c)
+                return;
+        Glance g = c->view ? c->view->glance : dayGlance;
+        if (g_view_day_mi)
+                XmToggleButtonGadgetSetState(g_view_day_mi, g == dayGlance, False);
+        if (g_view_week_mi)
+                XmToggleButtonGadgetSetState(g_view_week_mi, g == weekGlance, False);
+        if (g_view_month_mi)
+                XmToggleButtonGadgetSetState(g_view_month_mi, g == monthGlance, False);
+        if (g_view_year_mi)
+                XmToggleButtonGadgetSetState(g_view_year_mi, g == yearGlance, False);
+        if (g_view_agenda_mi)
+                XmToggleButtonGadgetSetState(g_view_agenda_mi, g == agendaGlance, False);
+        if (g_view_filter_mi)
+                XmToggleButtonGadgetSetState(g_view_filter_mi, dtcm_filter_bar_is_visible(), False);
+        if (g_view_sidebar_mi)
+                XmToggleButtonGadgetSetState(g_view_sidebar_mi, dtcm_overlay_sidebar_is_visible(), False);
+
+        Boolean writable = dtcm_calendar_is_writable(c);
+        Boolean has_sel = dtcm_selected_appt_is_set() ? True : False;
+        Boolean has_clip = dtcm_clipboard_has_item() ? True : False;
+        Boolean has_undo = dtcm_undo_can_undo() ? True : False;
+        Boolean todo_ok = (c->general && c->general->version &&
+                           c->general->version < DATAVER2) ? False : True;
+
+        if (g_edit_appt_mi)
+                XtSetSensitive(g_edit_appt_mi, writable);
+        if (g_edit_quick_add_mi)
+                XtSetSensitive(g_edit_quick_add_mi, writable);
+        if (c->todo_edit_menu)
+                XtSetSensitive(c->todo_edit_menu, (writable && todo_ok) ? True : False);
+        if (g_edit_undo_mi)
+                XtSetSensitive(g_edit_undo_mi, (writable && has_undo) ? True : False);
+        if (g_edit_copy_mi)
+                XtSetSensitive(g_edit_copy_mi, has_sel);
+        if (g_edit_paste_mi)
+                XtSetSensitive(g_edit_paste_mi, (writable && has_clip) ? True : False);
+        if (g_edit_del_mi)
+                XtSetSensitive(g_edit_del_mi, (writable && has_sel) ? True : False);
+}
+
+extern void
+dtcm_relayout_top_bars(Calendar *c)
+{
+        if (!c || !c->toolbar)
+                return;
+        Widget cur_top = c->toolbar;
+        Widget qa = dtcm_quick_add_widget();
+        Widget flt = dtcm_filter_bar_widget();
+
+        if (qa) {
+                dtcm_quick_add_set_top_widget(cur_top);
+                cur_top = qa;
+        }
+        if (flt) {
+                dtcm_filter_bar_set_top_widget(cur_top);
+                cur_top = flt;
+        }
+        if (c->canvas) {
+                XtVaSetValues(c->canvas,
+                        XmNtopAttachment, XmATTACH_WIDGET,
+                        XmNtopWidget, cur_top,
+                        XmNtopOffset, (cur_top == c->toolbar) ? 0 : 4,
+                        nullptr);
+        }
+        dtcm_overlay_set_top_widget(cur_top);
+        dtcm_inspector_set_top_widget(cur_top);
+        dtcm_agenda_set_top_widget(cur_top);
+        dtcm_year_set_top_widget(c, cur_top);
+}
+
+extern void
+dtcm_repaint_current_view(Calendar *c)
+{
+        if (!c || !c->view)
+                return;
+        switch (c->view->glance) {
+        case monthGlance:
+                prepare_to_paint_monthview(c, nullptr);
+                break;
+        case weekGlance:
+                paint_weekview(c, nullptr);
+                break;
+        case dayGlance:
+                paint_dayview(c, True, nullptr, False);
+                break;
+        case yearGlance:
+                paint_year(c);
+                break;
+        case agendaGlance:
+                paint_agendaview(c);
+                break;
+        }
+}
+
+extern void
+dtcm_after_mutation(Calendar *c)
+{
+        if (!c)
+                return;
+        invalidate_cache(c);
+        dtcm_repaint_current_view(c);
+        dtcm_overlay_sync_minical(c);
+        dtcm_caldav_trigger_writeback(c);
+        dtcm_toolbar_update(c);
+        dtcm_sync_menus(c);
+}
+
+extern void
+dtcm_format_status_badges(const Paint_cache *pc, char *out, size_t cap)
+{
+        if (!out || cap == 0)
+                return;
+        out[0] = '\0';
+        if (!pc)
+                return;
+        size_t off = 0;
+        if (pc->has_repeat && off + 4 < cap)
+                off += (size_t)snprintf(out + off, cap - off, "[R]");
+        if (pc->has_alarm && off + 4 < cap)
+                off += (size_t)snprintf(out + off, cap - off, "[!]");
+        if (pc->is_private && off + 4 < cap)
+                off += (size_t)snprintf(out + off, cap - off, "[P]");
+        if (pc->is_tentative && off + 4 < cap)
+                off += (size_t)snprintf(out + off, cap - off, "[?]");
+        if (pc->has_attendees && off + 4 < cap)
+                (void)snprintf(out + off, cap - off, "[@]");
+}
+
 extern void
 dtcm_perform_undo(Calendar *c)
 {
         if (!c || c->cal_handle == 0)
                 return;
+        if (!dtcm_calendar_is_writable(c)) {
+                set_message(c->message_text, "This calendar is read-only.");
+                return;
+        }
         DtcmUndoEntry u;
         if (!dtcm_undo_pop(&u)) {
                 set_message(c->message_text, "Nothing to undo.");
@@ -2526,15 +2838,61 @@ dtcm_perform_undo(Calendar *c)
                 if (new_h) csa_free((CSA_buffer)(uintptr_t)new_h);
                 free_appt_struct(&appt);
                 if (stat == CSA_SUCCESS) {
-                        invalidate_cache(c);
-                        if (c->view->glance == monthGlance) prepare_to_paint_monthview(c, nullptr);
-                        else if (c->view->glance == weekGlance) paint_weekview(c, nullptr);
-                        else if (c->view->glance == dayGlance) paint_dayview(c, True, nullptr, False);
-                        else if (c->view->glance == agendaGlance) paint_agendaview(c);
+                        dtcm_after_mutation(c);
                         set_message(c->message_text, "Restored deleted appointment.");
                 } else {
                         set_message(c->message_text, "Could not restore deleted appointment.");
                 }
+        } else if (u.kind == DTCM_UNDO_ADD) {
+                Tick day_start = lowerbound(u.new_start);
+                Tick day_stop = next_ndays(day_start, 1) - 1;
+                CSA_attribute *range_attrs = nullptr;
+                CSA_enum *ops = nullptr;
+                int rcount = 0;
+                CSA_uint32 n_entries = 0;
+                CSA_entry_handle *list = nullptr;
+                setup_range(&range_attrs, &ops, &rcount, day_start, day_stop, CSA_TYPE_EVENT,
+                            0, B_FALSE, c->general->version);
+                CSA_return_code stat = csa_list_entries(c->cal_handle, rcount, range_attrs, ops,
+                                                        &n_entries, &list, nullptr);
+                free_range(&range_attrs, &ops, rcount);
+                CSA_entry_handle target = 0;
+                if (stat == CSA_SUCCESS && list && n_entries > 0) {
+                        Dtcm_appointment *appt = allocate_appt_struct(appt_read,
+                                c->general->version,
+                                CSA_ENTRY_ATTR_START_DATE_I,
+                                CSA_ENTRY_ATTR_SUMMARY_I,
+                                nullptr);
+                        for (CSA_uint32 i = 0; i < n_entries; i++) {
+                                if (query_appt_struct(c->cal_handle, list[i], appt) == CSA_SUCCESS) {
+                                        Tick st = 0;
+                                        if (appt->time && appt->time->value && appt->time->value->item.date_time_value)
+                                                _csa_iso8601_to_tick(appt->time->value->item.date_time_value, &st);
+                                        const char *sum = (appt->what && appt->what->value && appt->what->value->item.string_value)
+                                                          ? appt->what->value->item.string_value : "";
+                                        if (st == u.new_start && strcmp(sum, u.summary) == 0) {
+                                                target = list[i];
+                                                break;
+                                        }
+                                }
+                        }
+                        free_appt_struct(&appt);
+                }
+                if (target != 0) {
+                        stat = csa_delete_entry(c->cal_handle, target, CSA_SCOPE_ONE, nullptr);
+                        if (stat == CSA_SUCCESS) {
+                                dtcm_selected_appt_clear();
+                                if (dtcm_inspector_is_visible())
+                                        dtcm_inspector_close(c);
+                                dtcm_after_mutation(c);
+                                set_message(c->message_text, "Removed newly added appointment.");
+                        } else {
+                                set_message(c->message_text, "Could not undo added appointment.");
+                        }
+                } else {
+                        set_message(c->message_text, "Could not locate appointment to undo.");
+                }
+                if (list) csa_free(list);
         } else if (u.kind == DTCM_UNDO_RESCHEDULE) {
                 Tick day_start = lowerbound(u.new_start);
                 Tick day_stop = next_ndays(day_start, 1) - 1;
@@ -2574,25 +2932,37 @@ dtcm_perform_undo(Calendar *c)
                         char start_iso[BUFSIZ], end_iso[BUFSIZ];
                         _csa_tick_to_iso8601(u.old_start, start_iso);
                         _csa_tick_to_iso8601(u.old_end > u.old_start ? u.old_end : u.old_start, end_iso);
-                        CSA_attribute_value vals[2];
-                        CSA_attribute attrs[2];
+                        CSA_attribute_value vals[3];
+                        CSA_attribute attrs[3];
                         memset(vals, 0, sizeof(vals));
                         memset(attrs, 0, sizeof(attrs));
+                        int nattrs = 2;
                         vals[0].type = CSA_VALUE_DATE_TIME; vals[0].item.date_time_value = start_iso;
                         attrs[0].name = CSA_ENTRY_ATTR_START_DATE; attrs[0].value = &vals[0];
                         vals[1].type = CSA_VALUE_DATE_TIME; vals[1].item.date_time_value = end_iso;
                         attrs[1].name = CSA_ENTRY_ATTR_END_DATE; attrs[1].value = &vals[1];
+                        if (u.old_summary[0] && strcmp(u.old_summary, u.summary) != 0) {
+                                vals[2].type = CSA_VALUE_STRING;
+                                vals[2].item.string_value = u.old_summary;
+                                attrs[2].name = CSA_ENTRY_ATTR_SUMMARY;
+                                attrs[2].value = &vals[2];
+                                nattrs = 3;
+                        }
                         CSA_entry_handle upd = 0;
                         stat = csa_update_entry_attributes(c->cal_handle, target, CSA_SCOPE_ONE,
-                                                           CSA_FALSE, 2, attrs, &upd, nullptr);
+                                                           CSA_FALSE, (CSA_uint32)nattrs, attrs, &upd, nullptr);
                         if (upd) csa_free((CSA_buffer)(uintptr_t)upd);
                         if (stat == CSA_SUCCESS) {
-                                invalidate_cache(c);
-                                if (c->view->glance == monthGlance) prepare_to_paint_monthview(c, nullptr);
-                                else if (c->view->glance == weekGlance) paint_weekview(c, nullptr);
-                                else if (c->view->glance == dayGlance) paint_dayview(c, True, nullptr, False);
-                                else if (c->view->glance == agendaGlance) paint_agendaview(c);
-                                set_message(c->message_text, "Reverted appointment move/resize.");
+                                const char *restored_sum = u.old_summary[0] ? u.old_summary : u.summary;
+                                Tick restored_end = (u.old_end > u.old_start) ? u.old_end : u.old_start;
+                                if (dtcm_selected_appt_matches(u.new_start, u.summary)) {
+                                        dtcm_selected_appt_set(-1, u.old_start, restored_end,
+                                                               u.show_time, restored_sum);
+                                }
+                                dtcm_inspector_notify_reverted(c, u.new_start, u.summary,
+                                                               u.old_start, restored_end, restored_sum);
+                                dtcm_after_mutation(c);
+                                set_message(c->message_text, "Reverted appointment change.");
                         }
                 } else {
                         set_message(c->message_text, "Could not locate appointment to undo.");
@@ -2601,17 +2971,17 @@ dtcm_perform_undo(Calendar *c)
         }
 }
 
-static void
-canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont)
+extern void
+dtcm_handle_view_key(Calendar *c, XKeyEvent *kev)
 {
-        (void)w;
-        (void)cont;
-        Calendar *c = (Calendar *)client_data;
-        if (!c || !event || event->type != KeyPress)
+        if (!c || !kev)
+                return;
+        if (dtcm_text_widget_focused(c))
                 return;
 
-        KeySym ks = XLookupKeysym(&event->xkey, 0);
-        Boolean ctrl = (event->xkey.state & ControlMask) != 0;
+        KeySym ks = XLookupKeysym(kev, 0);
+        Boolean ctrl = (kev->state & ControlMask) != 0;
+        Boolean alt  = (kev->state & Mod1Mask) != 0;
 
         if (ctrl && (ks == XK_z || ks == XK_Z)) {
                 dtcm_perform_undo(c);
@@ -2625,6 +2995,22 @@ canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont
                 dtcm_paste_appt(c, c->view->date);
                 return;
         }
+        if (ctrl && (ks == XK_n || ks == XK_N)) {
+                dtcm_quick_add_toggle(c, !dtcm_quick_add_is_visible());
+                return;
+        }
+        if (ctrl && (ks == XK_g || ks == XK_G)) {
+                agenda_button(c->canvas, nullptr, nullptr);
+                return;
+        }
+        if (ctrl && (ks == XK_b || ks == XK_B)) {
+                dtcm_overlay_sidebar_toggle(c, !dtcm_overlay_sidebar_is_visible());
+                return;
+        }
+        if (ctrl && ks == XK_slash) {
+                dtcm_filter_bar_toggle(c, !dtcm_filter_bar_is_visible());
+                return;
+        }
         if (ks == XK_Delete || ks == XK_BackSpace) {
                 if (dtcm_selected_appt_is_set()) {
                         dtcm_delete_selected_appt(c);
@@ -2634,23 +3020,28 @@ canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont
         if (ks == XK_Escape) {
                 if (dtcm_selected_appt_is_set()) {
                         dtcm_selected_appt_clear();
-                        if (c->view->glance == dayGlance)
-                                paint_dayview(c, False, nullptr, False);
-                        else if (c->view->glance == monthGlance)
-                                prepare_to_paint_monthview(c, nullptr);
+                        dtcm_repaint_current_view(c);
                         set_message(c->message_text, " ");
                         return;
                 }
+                if (dtcm_quick_add_is_visible()) {
+                        dtcm_quick_add_toggle(c, False);
+                        return;
+                }
+                if (dtcm_filter_bar_is_visible()) {
+                        dtcm_filter_bar_toggle(c, False);
+                        return;
+                }
+                if (dtcm_inspector_is_visible()) {
+                        dtcm_inspector_close(c);
+                        return;
+                }
         }
-        if (ks == XK_slash || (ctrl && (ks == XK_f || ks == XK_F))) {
+        if (!ctrl && !alt && ks == XK_slash) {
                 dtcm_filter_bar_toggle(c, True);
                 return;
         }
-        if (ctrl && (ks == XK_n || ks == XK_N)) {
-                dtcm_quick_add_toggle(c, True);
-                return;
-        }
-        if (ks == XK_Home || (!ctrl && (ks == XK_t || ks == XK_T))) {
+        if (ks == XK_Home || (!ctrl && !alt && (ks == XK_t || ks == XK_T))) {
                 today_button(c->canvas, nullptr, nullptr);
                 return;
         }
@@ -2662,7 +3053,7 @@ canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont
                 next_button(c->canvas, nullptr, nullptr);
                 return;
         }
-        if (!ctrl && !(event->xkey.state & Mod1Mask)) {
+        if (!ctrl && !alt) {
                 if (ks == XK_d || ks == XK_D) {
                         day_button(c->canvas, nullptr, nullptr);
                         return;
@@ -2675,11 +3066,22 @@ canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont
                         month_button(c->canvas, nullptr, nullptr);
                         return;
                 }
+                if (ks == XK_y || ks == XK_Y) {
+                        year_button(c->canvas, nullptr, nullptr);
+                        return;
+                }
                 if (ks == XK_a || ks == XK_A) {
                         agenda_button(c->canvas, nullptr, nullptr);
                         return;
                 }
+                if (ks == XK_n || ks == XK_N) {
+                        dtcm_quick_add_toggle(c, True);
+                        return;
+                }
         }
+        if (c->view && (c->view->glance == agendaGlance || c->view->glance == yearGlance))
+                return;
+
         if (ks == XK_Return || ks == XK_KP_Enter) {
                 time_t st = 0, en = 0;
                 int show_t = 1;
@@ -2727,6 +3129,17 @@ canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont
                         }
                 }
         }
+}
+
+static void
+canvas_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont)
+{
+        (void)w;
+        (void)cont;
+        Calendar *c = (Calendar *)client_data;
+        if (!c || !event || event->type != KeyPress)
+                return;
+        dtcm_handle_view_key(c, &event->xkey);
 }
 
 /*
@@ -3475,6 +3888,9 @@ init_calendar(int argc, char **argv)
         XtAddCallback(calendar->canvas, XmNexposeCallback, repaint_proc, nullptr);
         XtAddEventHandler(calendar->canvas, KeyPressMask, False,
                           canvas_key_handler, (XtPointer)calendar);
+        if (calendar->form)
+                XtAddEventHandler(calendar->form, KeyPressMask, False,
+                                  canvas_key_handler, (XtPointer)calendar);
         XtAddEventHandler(calendar->canvas, PointerMotionMask, False,
                           canvas_hover_handler, (XtPointer)calendar);
         XtAddEventHandler(calendar->canvas,
@@ -3576,6 +3992,11 @@ init_calendar(int argc, char **argv)
 	setup_new_day_handler(calendar);
 	dtcm_ics_publish_state(calendar);
 	dtcm_overlay_sync_minical(calendar);
+	dtcm_sync_menus(calendar);
+	if (calendar->view->glance == agendaGlance) {
+		XtUnmapWidget(calendar->canvas);
+		paint_agendaview(calendar);
+	}
 
 	/* Twiddle controls for old versions */
 
@@ -3684,6 +4105,9 @@ paint_canvas(
                 break;
         case dayGlance:
 		paint_day(c);
+                break;
+        case agendaGlance:
+                paint_agendaview(c);
                 break;
         default:
 		stat = CSA_SUCCESS;

@@ -7,7 +7,7 @@ EXTRA_DIST = tests/check-temp-file-create.py tests/check-temp-file-create.c \
              tests/check-ics-io.py tests/ics-io-test.c \
              tests/check-caldav.py tests/check-notify-desktop.py \
              tests/check-ux-helpers.py tests/check-undo-stack.py \
-             tests/check-overlay-store.py \
+             tests/check-overlay-store.py tests/check-quick-add.py \
              tests/check-toolbar-catalogue.py
 
 check-local:

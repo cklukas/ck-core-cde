@@ -775,6 +775,20 @@ void dtcm_ics_compose_what(const DtcmIcsEvent *ev, char *out_what, size_t out_le
         (void)snprintf(out_what + off, out_len - off, "\n%s", ev->description);
 }
 
+static int match_legacy_category(const char *tag, char *canon, size_t cap)
+{
+    static const char *const k_cats[] = { "Work", "Personal", "Important", "Travel" };
+    if (!tag || !tag[0]) return 0;
+    for (size_t i = 0; i < sizeof(k_cats) / sizeof(k_cats[0]); i++) {
+        if (strcasecmp(tag, k_cats[i]) == 0) {
+            if (canon && cap > 0)
+                snprintf(canon, cap, "%s", k_cats[i]);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void dtcm_ics_decompose_what_ex(const char *what,
                                 char *out_summary, size_t sum_len,
                                 char *out_location, size_t loc_len,
@@ -787,46 +801,80 @@ void dtcm_ics_decompose_what_ex(const char *what,
     if (out_desc && desc_len > 0) out_desc[0] = '\0';
     if (!what || !what[0]) return;
 
+    char parsed_cat[64] = "";
     const char *nl1 = strchr(what, '\n');
     size_t slen = nl1 ? (size_t)(nl1 - what) : strlen(what);
-    if (out_summary && sum_len > 0) {
-        if (slen >= sum_len) slen = sum_len - 1;
-        memcpy(out_summary, what, slen);
-        out_summary[slen] = '\0';
-    }
-    if (!nl1) return;
+    char raw_sum[512];
+    size_t copy_len = slen < sizeof(raw_sum) - 1 ? slen : sizeof(raw_sum) - 1;
+    memcpy(raw_sum, what, copy_len);
+    raw_sum[copy_len] = '\0';
 
-    const char *rest = nl1 + 1;
-    for (;;) {
-        while (*rest == '\t') rest++;
-        if (strncmp(rest, "Location: ", 10) == 0) {
-            const char *vstart = rest + 10;
-            const char *nl = strchr(vstart, '\n');
-            size_t vlen = nl ? (size_t)(nl - vstart) : strlen(vstart);
-            if (out_location && loc_len > 0) {
-                if (vlen >= loc_len) vlen = loc_len - 1;
-                memcpy(out_location, vstart, vlen);
-                out_location[vlen] = '\0';
+    if (nl1) {
+        const char *rest = nl1 + 1;
+        for (;;) {
+            while (*rest == '\t') rest++;
+            if (strncmp(rest, "Location: ", 10) == 0) {
+                const char *vstart = rest + 10;
+                const char *nl = strchr(vstart, '\n');
+                size_t vlen = nl ? (size_t)(nl - vstart) : strlen(vstart);
+                if (out_location && loc_len > 0) {
+                    if (vlen >= loc_len) vlen = loc_len - 1;
+                    memcpy(out_location, vstart, vlen);
+                    out_location[vlen] = '\0';
+                }
+                if (!nl) {
+                    rest = "";
+                    break;
+                }
+                rest = nl + 1;
+            } else if (strncmp(rest, "Category: ", 10) == 0) {
+                const char *vstart = rest + 10;
+                const char *nl = strchr(vstart, '\n');
+                size_t vlen = nl ? (size_t)(nl - vstart) : strlen(vstart);
+                size_t cl = vlen < sizeof(parsed_cat) - 1 ? vlen : sizeof(parsed_cat) - 1;
+                memcpy(parsed_cat, vstart, cl);
+                parsed_cat[cl] = '\0';
+                if (!nl) {
+                    rest = "";
+                    break;
+                }
+                rest = nl + 1;
+            } else {
+                break;
             }
-            if (!nl) return;
-            rest = nl + 1;
-        } else if (strncmp(rest, "Category: ", 10) == 0) {
-            const char *vstart = rest + 10;
-            const char *nl = strchr(vstart, '\n');
-            size_t vlen = nl ? (size_t)(nl - vstart) : strlen(vstart);
-            if (out_category && cat_len > 0) {
-                if (vlen >= cat_len) vlen = cat_len - 1;
-                memcpy(out_category, vstart, vlen);
-                out_category[vlen] = '\0';
-            }
-            if (!nl) return;
-            rest = nl + 1;
-        } else {
-            break;
+        }
+        if (out_desc && desc_len > 0 && rest[0]) {
+            snprintf(out_desc, desc_len, "%s", rest);
         }
     }
-    if (out_desc && desc_len > 0 && rest[0]) {
-        snprintf(out_desc, desc_len, "%s", rest);
+
+    /* Fallback for legacy "[Category] Title" entries when no Category: line exists */
+    const char *sum_ptr = raw_sum;
+    if (!parsed_cat[0] && raw_sum[0] == '[') {
+        const char *rb = strchr(raw_sum, ']');
+        if (rb && rb > raw_sum + 1 && (size_t)(rb - raw_sum) < 32) {
+            char tag[32];
+            size_t tlen = (size_t)(rb - raw_sum - 1);
+            memcpy(tag, raw_sum + 1, tlen);
+            tag[tlen] = '\0';
+            if (match_legacy_category(tag, parsed_cat, sizeof(parsed_cat))) {
+                sum_ptr = rb + 1;
+                while (*sum_ptr == ' ') sum_ptr++;
+            }
+        }
+    }
+
+    if (out_summary && sum_len > 0) {
+        if (sum_ptr != raw_sum) {
+            snprintf(out_summary, sum_len, "%s", sum_ptr);
+        } else {
+            size_t flen = slen < sum_len - 1 ? slen : sum_len - 1;
+            memcpy(out_summary, what, flen);
+            out_summary[flen] = '\0';
+        }
+    }
+    if (out_category && cat_len > 0 && parsed_cat[0]) {
+        snprintf(out_category, cat_len, "%s", parsed_cat);
     }
 }
 

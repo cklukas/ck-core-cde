@@ -194,6 +194,7 @@ paint_year(Calendar *c)
 		return(CSA_E_INVALID_PARAMETER);
 
 	dtcm_toolbar_sync_view(c, "viewYear");
+	dtcm_sync_menus(c);
 	
 /*
  * Do memory allocation if necessary
@@ -212,35 +213,17 @@ paint_year(Calendar *c)
  * swap in year form if it's not already there
  */
 	{
-		Widget left_w = dtcm_overlay_sidebar_widget();
-		if (left_w) {
-			XtVaSetValues(y->label_form,
-				XmNleftAttachment, XmATTACH_WIDGET,
-				XmNleftWidget, left_w,
-				XmNleftOffset, 2,
-				nullptr);
-			XtVaSetValues(y->form,
-				XmNleftAttachment, XmATTACH_WIDGET,
-				XmNleftWidget, left_w,
-				XmNleftOffset, 2,
-				nullptr);
-		} else {
-			XtVaSetValues(y->label_form,
-				XmNleftAttachment, XmATTACH_FORM,
-				XmNleftOffset, 1,
-				nullptr);
-			XtVaSetValues(y->form,
-				XmNleftAttachment, XmATTACH_FORM,
-				XmNleftOffset, 1,
-				nullptr);
-		}
+		dtcm_year_set_left_widget(c, dtcm_overlay_sidebar_widget());
 		dtcm_year_set_right_widget(c, dtcm_inspector_widget());
+		dtcm_relayout_top_bars(c);
 	}
 	XtUnmapWidget(c->canvas);
 	XtManageChild(y->label_form);
 	XtMapWidget(y->label_form);
 	XtManageChild(y->form);
 	XtMapWidget(y->form);
+	if (!dtcm_text_widget_focused(c) && y->month_panels[0])
+		XmProcessTraversal(y->month_panels[0], XmTRAVERSE_CURRENT);
 
 	return(CSA_SUCCESS);
 }
@@ -363,6 +346,33 @@ update_year(Calendar *c)
  * make up the year view.
  */
 static void
+year_key_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *cont)
+{
+	(void)w;
+	(void)cont;
+	Calendar *c = (Calendar *)client_data;
+	if (!c || !event || event->type != KeyPress)
+		return;
+	dtcm_handle_view_key(c, &event->xkey);
+}
+
+static void
+attach_year_key_recursive(Widget w, Calendar *c)
+{
+	if (!w)
+		return;
+	XtAddEventHandler(w, KeyPressMask, False,
+			  year_key_handler, (XtPointer)c);
+	if (XtIsComposite(w)) {
+		WidgetList kids = nullptr;
+		Cardinal nkids = 0;
+		XtVaGetValues(w, XmNchildren, &kids, XmNnumChildren, &nkids, nullptr);
+		for (Cardinal k = 0; k < nkids; k++)
+			attach_year_key_recursive(kids[k], c);
+	}
+}
+
+static void
 create_month_panels(Calendar *c) {
         Year *y = (Year *)c->view->year_info;
 	Arg al[20];
@@ -469,7 +479,12 @@ static int anchors[] = {
 		y->month_panels[i] = XmCreateMonthPanel(y->form, name, al, ac);
 		XtAddCallback(y->month_panels[i], XmNactivateCallback,
 				year_btn_cb, (XtPointer) c);
+		attach_year_key_recursive(y->month_panels[i], c);
 	}
+	XtAddEventHandler(y->form, KeyPressMask, False,
+			year_key_handler, (XtPointer) c);
+	XtAddEventHandler(y->label_form, KeyPressMask, False,
+			year_key_handler, (XtPointer) c);
 	XtManageChildren(y->month_panels, 12);
 }
 
@@ -521,6 +536,52 @@ year_btn_cb(Widget w, XtPointer client, XtPointer call)
 		XtMapWidget(c->canvas);
 		paint_day(c);
 	}
+}
+
+extern void
+dtcm_year_set_left_widget(Calendar *c, Widget left_w)
+{
+	if (!c || !c->view || !c->view->year_info)
+		return;
+	Year *y = (Year *)c->view->year_info;
+	if (!y->form || !y->label_form)
+		return;
+	if (left_w) {
+		XtVaSetValues(y->label_form,
+			XmNleftAttachment, XmATTACH_WIDGET,
+			XmNleftWidget, left_w,
+			XmNleftOffset, 2,
+			nullptr);
+		XtVaSetValues(y->form,
+			XmNleftAttachment, XmATTACH_WIDGET,
+			XmNleftWidget, left_w,
+			XmNleftOffset, 2,
+			nullptr);
+	} else {
+		XtVaSetValues(y->label_form,
+			XmNleftAttachment, XmATTACH_FORM,
+			XmNleftOffset, 1,
+			nullptr);
+		XtVaSetValues(y->form,
+			XmNleftAttachment, XmATTACH_FORM,
+			XmNleftOffset, 1,
+			nullptr);
+	}
+}
+
+extern void
+dtcm_year_set_top_widget(Calendar *c, Widget top_w)
+{
+	if (!c || !c->view || !c->view->year_info || !top_w)
+		return;
+	Year *y = (Year *)c->view->year_info;
+	if (!y->label_form)
+		return;
+	XtVaSetValues(y->label_form,
+		XmNtopAttachment, XmATTACH_WIDGET,
+		XmNtopWidget, top_w,
+		XmNtopOffset, 2,
+		nullptr);
 }
 
 extern void

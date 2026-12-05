@@ -330,6 +330,44 @@ int main(void)
     assert(dtcm_tiptest_find(20, 12, NULL) == NULL);
     printf("ok    event-tooltips\n");
 
+    /* Midnight-crossing duration & multi-day timed clipping */
+    struct tm d1 = {0}, d2 = {0}, d3 = {0};
+    d1.tm_year = 2026 - 1900; d1.tm_mon = 11; d1.tm_mday = 5; d1.tm_isdst = -1;
+    d2.tm_year = 2026 - 1900; d2.tm_mon = 11; d2.tm_mday = 6; d2.tm_isdst = -1;
+    d3.tm_year = 2026 - 1900; d3.tm_mon = 11; d3.tm_mday = 7; d3.tm_isdst = -1;
+    time_t t_day1 = mktime(&d1);
+    time_t t_day2 = mktime(&d2);
+    time_t t_day3 = mktime(&d3);
+
+    int sm = 0, em = 0;
+    /* 23:00 on day1 -> 01:00 on day2 */
+    time_t ev_cross_s = t_day1 + 23 * 3600;
+    time_t ev_cross_e = t_day2 + 1 * 3600;
+    assert(dtcm_day_event_minutes(ev_cross_s, ev_cross_e, t_day1, t_day2, &sm, &em) == 1);
+    assert(sm == 23 * 60 && em == 24 * 60);
+    assert(dtcm_day_event_minutes(ev_cross_s, ev_cross_e, t_day2, t_day3, &sm, &em) == 1);
+    assert(sm == 0 && em == 60);
+    /* Non-overlapping day */
+    assert(dtcm_day_event_minutes(t_day1 + 9 * 3600, t_day1 + 10 * 3600, t_day2, t_day3, &sm, &em) == 0);
+    printf("ok    midnight-crossing-duration\n");
+
+    /* Multi-day lookup lookback */
+    time_t widened = dtcm_multiday_lookup_start(t_day1, 31);
+    assert(widened < t_day1);
+    assert(t_day1 - widened >= 30 * 86400 && t_day1 - widened <= 32 * 86400);
+    assert(dtcm_multiday_lookup_start(t_day1, 0) == t_day1);
+    printf("ok    multiday-lookup-start\n");
+
+    /* Half-open event range overlap (midnight exclusive-end must not bleed into next day) */
+    assert(dtcm_event_overlaps_range(t_day1, t_day2, t_day1, t_day2) == 1);
+    assert(dtcm_event_overlaps_range(t_day1, t_day2, t_day2, t_day3) == 0);
+    assert(dtcm_event_overlaps_range(t_day1 + 22 * 3600, t_day2, t_day2, t_day3) == 0);
+    assert(dtcm_event_overlaps_range(t_day1, t_day3, t_day2, t_day3) == 1);
+    /* Zero-duration point event at midnight belongs to day2 only */
+    assert(dtcm_event_overlaps_range(t_day2, t_day2, t_day1, t_day2) == 0);
+    assert(dtcm_event_overlaps_range(t_day2, t_day2, t_day2, t_day3) == 1);
+    printf("ok    event-overlaps-range\n");
+
     return 0;
 }
 """

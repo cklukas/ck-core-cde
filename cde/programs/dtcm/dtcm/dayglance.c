@@ -271,12 +271,21 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 	curr_line = last_hr = 0;
 
 	/* loop thru, getting out the "no time" appointments */
+	Tick cur_day_lo = lowerbound(c->view->date);
+	Tick cur_day_hi = next_ndays(cur_day_lo, 1);
 
         for (i = 0; i < a_total; i++) {
 		if (i != a_total)
 			last_hr = hr;
 		hr = begin_time;
 		if (cache[i].show_time == 0) {
+			if (!dtcm_event_overlaps_range((time_t)cache[i].start_time,
+						       (time_t)cache[i].end_time,
+						       (time_t)cur_day_lo,
+						       (time_t)cur_day_hi))
+				continue;
+			if (!dtcm_filter_matches(cache[i].summary))
+				continue;
 			if (last_hr != hr) curr_line = 0;
 			y = c->view->topoffset + 2 + pfy;
 			if (curr_line < maxlines) {
@@ -371,6 +380,10 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 	{
 		DtcmDayBlock *blocks = nullptr;
 		int bcount = 0, bcap = 0;
+		int earlier_cnt = 0, later_cnt = 0;
+		Tick day_lo = lowerbound(c->view->date);
+		Tick day_hi = next_ndays(day_lo, 1);
+		time_t cur_now = now();
 
 		for (i = 0; i < a_total; i++) {
 			if (!dtcm_filter_matches(cache[i].summary))
@@ -379,17 +392,18 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 			end_tick = cache[i].end_time;
 			if (!cache[i].show_time || magic_time(start_tick))
 				continue;
-			struct tm ts, te;
-			localtime_r(&start_tick, &ts);
-			int smin = ts.tm_hour * 60 + ts.tm_min;
-			int emin = smin + 60;
-			if (end_tick > start_tick) {
-				int dur_min = (int)((end_tick - start_tick) / 60);
-				if (dur_min < 15) dur_min = 15;
-				emin = smin + dur_min;
-			}
-			if (emin <= begin_time * 60 || smin >= end_time * 60)
+			int smin = 0, emin = 0;
+			if (!dtcm_day_event_minutes((time_t)start_tick, (time_t)end_tick,
+						    (time_t)day_lo, (time_t)day_hi, &smin, &emin))
 				continue;
+			if (emin <= begin_time * 60) {
+				earlier_cnt++;
+				continue;
+			}
+			if (smin >= end_time * 60) {
+				later_cnt++;
+				continue;
+			}
 			if (bcount == bcap) {
 				int ncap = bcap ? bcap * 2 : 32;
 				DtcmDayBlock *nb = (DtcmDayBlock *)realloc(blocks, (size_t)ncap * sizeof(DtcmDayBlock));
@@ -406,10 +420,8 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 		}
 
 		/* Merge enabled overlaid calendar occurrences for this day */
-		Tick day_lo = lowerbound(c->view->date);
-		Tick day_hi = next_ndays(day_lo, 1) - 1;
 		DtcmOverlayOccurrence ovl[64];
-		int novl = dtcm_overlay_query_range((time_t)day_lo, (time_t)day_hi, ovl, 64);
+		int novl = dtcm_overlay_query_range((time_t)day_lo, (time_t)(day_hi - 1), ovl, 64);
 		for (int oi = 0; oi < novl; oi++) {
 			if (!dtcm_filter_matches(ovl[oi].summary))
 				continue;
@@ -444,13 +456,18 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 				}
 				continue;
 			}
-			int smin = hour((Tick)ovl[oi].start_utc) * 60 + minute((Tick)ovl[oi].start_utc);
-			int emin = (ovl[oi].end_utc > ovl[oi].start_utc)
-				   ? (hour((Tick)ovl[oi].end_utc) * 60 + minute((Tick)ovl[oi].end_utc))
-				   : (smin + 60);
-			if (emin <= smin) emin = smin + 30;
-			if (emin <= begin_time * 60 || smin >= end_time * 60)
+			int smin = 0, emin = 0;
+			if (!dtcm_day_event_minutes(ovl[oi].start_utc, ovl[oi].end_utc,
+						    (time_t)day_lo, (time_t)day_hi, &smin, &emin))
 				continue;
+			if (emin <= begin_time * 60) {
+				earlier_cnt++;
+				continue;
+			}
+			if (smin >= end_time * 60) {
+				later_cnt++;
+				continue;
+			}
 			if (bcount == bcap) {
 				int ncap = bcap ? bcap * 2 : 32;
 				DtcmDayBlock *nb = (DtcmDayBlock *)realloc(blocks, (size_t)ncap * sizeof(DtcmDayBlock));
@@ -496,8 +513,9 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 			int blk_w = col_w - 3;
 			if (blk_w < 24) blk_w = 24;
 
-			char clean_sum[256] = "", loc_buf[128] = "", cat_buf[64] = "";
+			char clean_sum[256] = "", loc_buf[128] = "", cat_buf[64] = "", badges[32] = "";
 			DtcmCategory cat = DTCM_CAT_NONE;
+			Boolean is_past = False;
 			if (idx >= 0) {
 				dtcm_ics_decompose_what_ex(cache[idx].summary,
 					clean_sum, sizeof(clean_sum),
@@ -505,16 +523,31 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 					cat_buf, sizeof(cat_buf),
 					nullptr, 0);
 				cat = dtcm_category_from_name(cat_buf);
+				dtcm_format_status_badges(&cache[idx], badges, sizeof(badges));
+				Tick eff_e = (cache[idx].end_time > cache[idx].start_time)
+					     ? cache[idx].end_time : cache[idx].start_time;
+				if (eff_e > 0 && eff_e < (Tick)cur_now)
+					is_past = True;
 			} else {
 				int oi = -idx - 1;
 				snprintf(clean_sum, sizeof(clean_sum), "%s (%s)", ovl[oi].summary, ovl[oi].source_name);
 				snprintf(loc_buf, sizeof(loc_buf), "%s", ovl[oi].location);
 				cat = ovl[oi].color;
+				if (ovl[oi].end_utc > 0 && ovl[oi].end_utc < cur_now)
+					is_past = True;
 			}
 
 			unsigned short pr, pg, pb, ar, ag, ab;
 			dtcm_category_pastel_rgb(cat, &pr, &pg, &pb);
 			dtcm_category_rgb(cat, &ar, &ag, &ab);
+			if (is_past) {
+				pr = (unsigned short)((pr * 3 + 0xe800) / 4);
+				pg = (unsigned short)((pg * 3 + 0xe800) / 4);
+				pb = (unsigned short)((pb * 3 + 0xe800) / 4);
+				ar = (unsigned short)((ar + 0x9000) / 2);
+				ag = (unsigned short)((ag + 0x9000) / 2);
+				ab = (unsigned short)((ab + 0x9000) / 2);
+			}
 
 			XColor pcol = { .red = pr, .green = pg, .blue = pb, .flags = DoRed | DoGreen | DoBlue };
 			XColor acol = { .red = ar, .green = ag, .blue = ab, .flags = DoRed | DoGreen | DoBlue };
@@ -553,11 +586,16 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 			XSetForeground(xc->display, xc->gc, xc->foreground);
 			XSetClipMask(xc->display, xc->gc, None);
 
-			/* Format line 1: time + clean summary */
-			char line1[320];
+			/* Format line 1: time + clean summary + status badges */
+			char line1[360];
 			if (idx >= 0) {
-				char *s_txt = clean_sum[0] ? clean_sum : (cache[idx].summary ? cache[idx].summary : "");
-				format_line(cache[idx].start_time, s_txt, line1, cache[idx].end_time,
+				char title_with_badges[300];
+				const char *s_txt = clean_sum[0] ? clean_sum : (cache[idx].summary ? cache[idx].summary : "");
+				if (badges[0])
+					snprintf(title_with_badges, sizeof(title_with_badges), "%s %s", s_txt, badges);
+				else
+					snprintf(title_with_badges, sizeof(title_with_badges), "%s", s_txt);
+				format_line(cache[idx].start_time, title_with_badges, line1, cache[idx].end_time,
 					    cache[idx].show_time, disp_t);
 			} else {
 				int oi = -idx - 1;
@@ -590,6 +628,47 @@ paint_dayview_appts(Calendar *c, Paint_cache *cache, int a_total, void *rect)
 					(Tick)ovl[oi].start_utc, (Tick)ovl[oi].end_utc,
 					1, ovl[oi].summary, ovl[oi].location,
 					ovl[oi].source_name);
+			}
+		}
+
+		/* Off-hours indicators so events outside CP_DAYBEGIN..CP_DAYEND never vanish silently */
+		if (earlier_cnt > 0 || later_cnt > 0) {
+			Colormap cmap = DefaultColormap(xc->display, DefaultScreen(xc->display));
+			XColor bgc = { .red = 0xd800, .green = 0xe200, .blue = 0xf000,
+				       .flags = DoRed | DoGreen | DoBlue };
+			Pixel pbg = XAllocColor(xc->display, cmap, &bgc) ? bgc.pixel : xc->background;
+			int pill_h = pfy + 4;
+			if (earlier_cnt > 0) {
+				char ebuf[32];
+				snprintf(ebuf, sizeof(ebuf), "Earlier (+%d)", earlier_cnt);
+				int tw = 0, dummy = 0;
+				CalTextExtents(pf, ebuf, (int)strlen(ebuf), &dummy, &dummy, &tw, &dummy);
+				int px = area_x + area_w - tw - 10;
+				if (px < area_x + 2) px = area_x + 2;
+				int py = grid_top + 2;
+				XSetForeground(xc->display, xc->gc, pbg);
+				XFillRectangle(xc->display, xc->xid, xc->gc,
+					       px, py, (unsigned int)(tw + 8), (unsigned int)pill_h);
+				XSetForeground(xc->display, xc->gc, xc->foreground);
+				XDrawRectangle(xc->display, xc->xid, xc->gc,
+					       px, py, (unsigned int)(tw + 8), (unsigned int)pill_h);
+				gr_text(xc, px + 4, py + pfy + 1, pf, ebuf, rect);
+			}
+			if (later_cnt > 0) {
+				char lbuf[32];
+				snprintf(lbuf, sizeof(lbuf), "Later (+%d)", later_cnt);
+				int tw = 0, dummy = 0;
+				CalTextExtents(pf, lbuf, (int)strlen(lbuf), &dummy, &dummy, &tw, &dummy);
+				int px = area_x + area_w - tw - 10;
+				if (px < area_x + 2) px = area_x + 2;
+				int py = grid_bot - pill_h - 2;
+				XSetForeground(xc->display, xc->gc, pbg);
+				XFillRectangle(xc->display, xc->xid, xc->gc,
+					       px, py, (unsigned int)(tw + 8), (unsigned int)pill_h);
+				XSetForeground(xc->display, xc->gc, xc->foreground);
+				XDrawRectangle(xc->display, xc->xid, xc->gc,
+					       px, py, (unsigned int)(tw + 8), (unsigned int)pill_h);
+				gr_text(xc, px + 4, py + pfy + 1, pf, lbuf, rect);
 			}
 		}
 		free(blocks);
@@ -909,9 +988,10 @@ paint_dayview(Calendar *c, Boolean repaint, XRectangle *rect, Boolean update_mon
 
 	num_hrs = end - beg + 1;
 	if (c->paint_cache == nullptr) {
-		start = (time_t) lower_bound(0, c->view->date);
-        	stop = (time_t) next_nhours(start, end+1) - 1;
-		setup_range(&range_attrs, &ops, &j, start, stop, CSA_TYPE_EVENT, 0,
+		start = (time_t)lowerbound(c->view->date);
+        	stop = (time_t)next_ndays((Tick)start, 1) - 1;
+		time_t lookup_start = dtcm_multiday_lookup_start(start, 31);
+		setup_range(&range_attrs, &ops, &j, lookup_start, stop, CSA_TYPE_EVENT, 0,
 		    	B_FALSE, c->general->version);
         	csa_list_entries(c->cal_handle, j, range_attrs, ops, &a_total, &list, nullptr);
 	
@@ -1581,8 +1661,7 @@ day_event(XEvent *event)
                                 if (new_end < pc->start_time + 15 * 60)
                                         new_end = pc->start_time + 15 * 60;
                                 if (day_update_appt_times(c, day_drag_idx, pc->start_time, new_end)) {
-                                        invalidate_cache(c);
-                                        paint_dayview(c, True, nullptr, False);
+                                        dtcm_after_mutation(c);
                                         dtcm_inspector_notify_rescheduled(c, old_start, old_start, new_end, sum_copy);
                                         set_message(c->message_text, "Appointment duration updated (Ctrl+Z to undo).");
                                 }
@@ -1596,8 +1675,7 @@ day_event(XEvent *event)
                                 Tick new_start = day_base + (Tick)cur_min * 60;
                                 Tick new_end = new_start + dur;
                                 if (day_update_appt_times(c, day_drag_idx, new_start, new_end)) {
-                                        invalidate_cache(c);
-                                        paint_dayview(c, True, nullptr, False);
+                                        dtcm_after_mutation(c);
                                         dtcm_inspector_notify_rescheduled(c, old_start, new_start, new_end, sum_copy);
                                         set_message(c->message_text, "Appointment moved (Ctrl+Z to undo).");
                                 }

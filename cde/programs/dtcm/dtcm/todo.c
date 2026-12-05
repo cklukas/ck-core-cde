@@ -2469,7 +2469,7 @@ todo_insert(Dtcm_appointment *appt, CSA_entry_handle *new_a, Calendar *c) {
 	ToDo		*t = (ToDo *)c->todo;
 	Props_pu	*p = (Props_pu *)c->properties_pu;
 	CSA_enum		scope;
-	static int		answer=0;
+	int			answer = 0;
 
 	/* the gui does not support specifying the sequence end date */
 	if (appt->sequence_end_date && appt->sequence_end_date->name) {
@@ -2492,7 +2492,7 @@ todo_insert(Dtcm_appointment *appt, CSA_entry_handle *new_a, Calendar *c) {
 				BUTTON_IDENT, 4, ident4,
 				DIALOG_IMAGE, p->xm_question_pixmap,
 				nullptr);
-		XtFree(ident4);
+		XtFree(ident1);
 		XtFree(ident4);
 		XtFree(text);
 		XtFree(title);

@@ -255,10 +255,15 @@ while preserving the classic Motif look and 100% CSA storage compatibility:
   the stock ISO 8859-1 font sets get `...` and `-`, which they can draw.
 - **Navigation & context menu**: mouse-wheel (`Button4`/`Button5`) paging,
   keyboard navigation (`Left`/`Right`/`Up`/`Down`, `Home`/`T` for Today,
-  `Enter` and `Ctrl+N` for New Appointment), and a right-click (`Button3`)
-  context menu on day cells and appointments (*New Appointment...*, *New To
-  Do...*, *Switch to Day View*, *Jump to Today*, plus *Edit Appointment...* and
-  *Delete Appointment* when clicking an appointment).
+  `D`/`W`/`M`/`Y`/`A` for views, `Escape` to clear selection or close Quick
+  Add / Quick Filter / Event Inspector, `Enter` to open the Appointment Editor,
+  and `Ctrl+N` for **Edit → Quick Add...**), and a right-click (`Button3`)
+  context menu on day cells, appointments, and Agenda rows (*New
+  Appointment...*, *New To Do...*, *Switch to Day/Month View*, *Jump to Today*,
+  plus *Edit Appointment...*, *Duplicate Appointment*, *Quick Reschedule*
+  (`+1 Hour`, `Tomorrow`, `+1 Week`), *Category* submenu, *Copy/Paste
+  Appointment*, *Delete Appointment*, and *Undo*, gated on selection,
+  clipboard, undo history, and calendar writability).
 - **Appointment Editor**: quick duration chips (`15m`, `30m`, `1h`, `All Day`),
   a dedicated `Location:` field, and a `Category:` dropdown (`None`, `Work`,
   `Personal`, `Important`, `Travel`) mapped to RFC 5545 `LOCATION:` and
@@ -274,27 +279,42 @@ while preserving the classic Motif look and 100% CSA storage compatibility:
   duration.
 - **Unified 7-column Week View, toolbar, persistent sidebar, and
   Event Inspector drawer**: Week view uses a unified 7-column proportional
-  Mon–Sun time grid (`1060x760` default window) with an All-Day band,
-  category-colored cards, subtle weekend shading, live red **Now** line, muted
-  gridlines (`gr_draw_muted_line()`), drag-to-move/resize across both days and
-  hours, and drag-to-create on empty time slots. The toolbar (see
+  Mon–Sun time grid (`1060x760` default window) with a DPI-aware All-Day band
+  (showing `+N more` overflow when multiple all-day events share a day),
+  category-colored cards with compact status badges (`[R]` repeat, `[!]`
+  alarm, `[P]` private, `[?]` tentative, `[@]` attendees) and muted styling for
+  past events, `"Earlier (+N)"` / `"Later (+N)"` off-hours indicators in Day
+  and Week views when events fall outside `CP_DAYBEGIN..CP_DAYEND`,
+  midnight-crossing duration handling, subtle weekend shading, live red **Now**
+  line, muted gridlines (`gr_draw_muted_line()`), drag-to-move/resize across
+  both days and hours, and drag-to-create on empty time slots. The toolbar (see
   [Toolbar](#toolbar) below) carries the view switcher (**Day | Week | Month |
   Year | Agenda**) and the most used commands; the left **Calendars** sidebar
-  (with an embedded mini-calendar using clean accent busy underlines instead
-  of `*`) persists across all views; and a collapsible right-hand **Event
-  Inspector** drawer (`inspector_drawer.c`) docks beside the schedule canvas so
-  events can be created and edited without covering the grid.
-- **Agenda view & inline Quick Filter**: a 5th **Agenda** view displays upcoming
-  events chronologically (14 / 30 / 90 days) with double-click to edit, and a
-  collapsible inline filter bar (`/` or `Ctrl+F`) filters live by text and
-  category.
+  (with an embedded mini-calendar featuring `<` / `>` month steppers, 12h/24h
+  hover tooltips, and clean accent busy underlines instead of `*`) persists
+  across all views; and a collapsible right-hand **Event Inspector** drawer
+  (`inspector_drawer.c`) docks beside the schedule canvas so events can be
+  created and edited without covering the grid, preserving `Location`,
+  `Category`, and `Description` fields and prompting for single vs. series
+  scope on recurring entries.
+- **Agenda view & inline Quick Filter**: a 5th **Agenda** view (`Ctrl+G`, `A`,
+  or `-v agenda`) displays upcoming events chronologically (14 / 30 / 90 days)
+  with day-group headers, 12h/24h time formatting, single-click selection,
+  right-click context menu, double-click to edit, and Previous/Next/Today
+  navigation; a collapsible inline filter bar (`/` or `Ctrl+/`, while `Ctrl+F`
+  opens **View → Find...**) filters live by text and category and stacks
+  cleanly with Quick Add.
 - **Undo & Reminder Snooze**: a 10-entry Undo ring buffer (`Ctrl+Z` or
-  **Edit → Undo**) restores deleted appointments and reverts drag-moves/resizes
-  (`tests/check-undo-stack.py`); alarm popups include a **Snooze 10m** action.
+  **Edit → Undo**) restores deleted appointments, removes newly pasted/added
+  appointments, and reverts drag-moves/resizes and Event Inspector edits
+  including summary changes (`tests/check-undo-stack.py`); alarm popups include
+  a **Snooze 10m** action.
 - **Multi-day spanning bars**: events spanning multiple days render as
   continuous horizontal pastel-tinted bars with category accent caps across
   week rows in Month view (`dtcm_compute_multiday_spans()`), reserving top
-  lanes so single-day entries appear cleanly below.
+  lanes so single-day entries appear cleanly below; CSA range queries widen
+  their lookback window by 31 days so multi-day events crossing month, week,
+  or day boundaries remain visible.
 - **Multiple overlaid calendars**: subscribe to read-only `.ics` / `webcal://`
   feeds or remote calendars via **View → Overlaid Calendars...** and toggle
   visibility from the **View → Calendars Sidebar** (`Ctrl+B`) checklist strip.
@@ -343,26 +363,26 @@ All buttons that **Customize Toolbar...** offers:
 | --- | --- | --- |
 | New Appointment | opens the Event Inspector for a new appointment at 9:00 on the selected day | Edit > Appointment... (`Ctrl+A`) for the full editor |
 | New To Do | opens the To Do editor | Edit > To Do... (`Ctrl+T`) |
-| Quick Add | opens the one-line Quick Add bar | `Ctrl+N` in the view |
-| Previous, Next | show the previous or next day, week, month or year | View > Previous, View > Next; `Page Up`, `Page Down` in the view |
+| Quick Add | opens the one-line Quick Add bar | Edit > Quick Add... (`Ctrl+N`) |
+| Previous, Next | show the previous or next day, week, month, year or agenda window | View > Previous, View > Next; `Page Up`, `Page Down` in the view |
 | Today | goes to today | View > Today; `Home` or `T` in the view |
 | Go to Date | asks for a date to show | View > Go to Date... |
-| Day, Week, Month, Year, Agenda | switch the view (one is always pressed) | View menu; `Ctrl+D`, `Ctrl+W`, `Ctrl+M`, `Ctrl+Y`; `D`, `W`, `M`, `A` in the view |
+| Day, Week, Month, Year, Agenda | switch the view (one is always pressed) | View menu; `Ctrl+D`, `Ctrl+W`, `Ctrl+M`, `Ctrl+Y`, `Ctrl+G`; `D`, `W`, `M`, `Y`, `A` in the view |
 | Appointment List | lists the appointments of the current view | View > Appointment List... |
 | To Do List | lists pending to-do items | View > To Do List... |
-| Find | finds appointments by text | View > Find... |
+| Find | finds appointments by text | View > Find... (`Ctrl+F`) |
 | Filter | opens the Quick Filter bar | View > Quick Filter (`Ctrl+/`) |
 | Calendars | shows or hides the Calendars sidebar (pressed while shown) | View > Calendars Sidebar (`Ctrl+B`) |
 | Print | prints the current view | File > Print Current View |
-| Undo | undoes the last delete or move | Edit > Undo (`Ctrl+Z`) |
+| Undo | undoes the last delete, add, move/resize or edit | Edit > Undo (`Ctrl+Z`) |
 | Delete | deletes the selected appointment | Edit > Delete Appointment (`Del`) |
 | Time Zone | shows the calendar in another time zone | View > Time Zone... |
 
-Buttons are dimmed when they cannot act: **New Appointment**, **Quick Add**
-and **Delete** while browsing a calendar you cannot add to, **New To Do** and
-**To Do List** for calendars whose data version has no to-do items, **Undo**
-when there is nothing to undo, and **Delete** when no appointment is
-selected. Toolbar buttons do not take keyboard focus; every command above
+Buttons are dimmed when they cannot act: **New Appointment**, **New To Do**,
+**Quick Add**, **Undo** and **Delete** while browsing a calendar you cannot add
+to, **New To Do** and **To Do List** for calendars whose data version has no
+to-do items, **Undo** when there is nothing to undo, and **Delete** when no
+appointment is selected. Toolbar buttons do not take keyboard focus; every command above
 stays reachable from the menus or keys. **Help > On Item** on a button opens
 the Calendar help on the toolbar.
 

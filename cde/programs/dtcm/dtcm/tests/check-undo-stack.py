@@ -100,6 +100,23 @@ int main(void)
     dtcm_undo_clear();
     printf("ok    undo-change-notify\n");
 
+    /* Summary + time edit undo and add undo */
+    dtcm_undo_push_edit(1000, 4600, 2000, 5600, 1,
+                        "Old Title\nLocation: Room 1\nCategory: Work",
+                        "New Title\nLocation: Room 1\nCategory: Important");
+    dtcm_undo_push_add(3000, 6600, 1, "Pasted Event");
+    assert(dtcm_undo_count() == 2);
+    assert(dtcm_undo_pop(&e) == 1);
+    assert(e.kind == DTCM_UNDO_ADD);
+    assert(e.new_start == 3000 && e.new_end == 6600);
+    assert(strcmp(e.summary, "Pasted Event") == 0);
+    assert(dtcm_undo_pop(&e) == 1);
+    assert(e.kind == DTCM_UNDO_RESCHEDULE);
+    assert(e.old_start == 1000 && e.new_start == 2000);
+    assert(strcmp(e.old_summary, "Old Title\nLocation: Room 1\nCategory: Work") == 0);
+    assert(strcmp(e.summary, "New Title\nLocation: Room 1\nCategory: Important") == 0);
+    printf("ok    undo-edit-and-add\n");
+
     return 0;
 }
 """

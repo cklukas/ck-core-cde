@@ -238,6 +238,42 @@ int main(void)
     dtcm_ics_free_events(rep);
     dtcm_ics_free_events(iev);
 
+    /* Unified category encoding + legacy [Category] fallback */
+    {
+        DtcmIcsEvent cev;
+        memset(&cev, 0, sizeof(cev));
+        snprintf(cev.summary, sizeof(cev.summary), "Design Review");
+        snprintf(cev.location, sizeof(cev.location), "Studio B");
+        snprintf(cev.category, sizeof(cev.category), "Work");
+        snprintf(cev.description, sizeof(cev.description), "Bring prototypes\nLine 2");
+        char composed[1024];
+        dtcm_ics_compose_what(&cev, composed, sizeof(composed));
+
+        char sum[128], loc[128], cat[64], desc[256];
+        dtcm_ics_decompose_what_ex(composed, sum, sizeof(sum), loc, sizeof(loc),
+                                   cat, sizeof(cat), desc, sizeof(desc));
+        assert(strcmp(sum, "Design Review") == 0);
+        assert(strcmp(loc, "Studio B") == 0);
+        assert(strcmp(cat, "Work") == 0);
+        assert(strcmp(desc, "Bring prototypes\nLine 2") == 0);
+
+        /* Legacy [Category] prefix fallback */
+        dtcm_ics_decompose_what_ex("[Travel] Flight to Berlin\nLocation: BER\nSeat 12A",
+                                   sum, sizeof(sum), loc, sizeof(loc),
+                                   cat, sizeof(cat), desc, sizeof(desc));
+        assert(strcmp(sum, "Flight to Berlin") == 0);
+        assert(strcmp(loc, "BER") == 0);
+        assert(strcmp(cat, "Travel") == 0);
+        assert(strcmp(desc, "Seat 12A") == 0);
+
+        /* Unknown bracketed prefix must NOT be stripped */
+        dtcm_ics_decompose_what_ex("[Q4] Budget Review",
+                                   sum, sizeof(sum), loc, sizeof(loc),
+                                   cat, sizeof(cat), desc, sizeof(desc));
+        assert(strcmp(sum, "[Q4] Budget Review") == 0);
+        assert(cat[0] == '\0');
+    }
+
     printf("ics-io-test: all assertions passed\n");
     return 0;
 }

@@ -68,6 +68,8 @@
 #ifdef SVR4
 #include <sys/param.h>
 #endif /* SVR4 */
+#include "overlay_ui.h"
+#include "caldav_ui.h"
 
 static void e_build_expand(Editor *);
 static void clear_flag_on_modify(Widget, XtPointer, XtPointer);
@@ -1613,6 +1615,8 @@ editor_change(Dtcm_appointment *new_a, CSA_entry_handle old_a, CSA_entry_handle 
 	reset_alarm(c);
 	invalidate_cache(c);
 	paint_canvas(c, nullptr, RENDER_CLEAR_FIRST);
+	dtcm_overlay_sync_minical(c);
+	dtcm_caldav_trigger_writeback(c);
 
 	if (c->browser)
 		br_display(c);
@@ -1730,6 +1734,8 @@ editor_delete(CSA_entry_handle entry, Calendar *c) {
 	reset_alarm(c);
 	invalidate_cache(c);
 	paint_canvas(c, nullptr, RENDER_CLEAR_FIRST);
+	dtcm_overlay_sync_minical(c);
+	dtcm_caldav_trigger_writeback(c);
 
 	if (c->browser)
 		br_display(c);
@@ -1810,6 +1816,8 @@ editor_insert(Dtcm_appointment *appt, CSA_entry_handle *new_a, Calendar *c) {
 	reset_alarm(c);
 	invalidate_cache(c);
 	paint_canvas(c, nullptr, RENDER_CLEAR_FIRST);
+	dtcm_overlay_sync_minical(c);
+	dtcm_caldav_trigger_writeback(c);
 
 	if (c->browser)
 		br_display(c);

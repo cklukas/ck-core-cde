@@ -326,7 +326,39 @@ sidebar_toggle_item_cb(Widget w, XtPointer cd, XtPointer call_data)
     dtcm_overlay_set_enabled(idx, cbs->set ? 1 : 0);
     persist_overlays();
     rebuild_dialog_list();
+    dtcm_overlay_sync_minical(g_ovl_cal);
     repaint_active_view(g_ovl_cal);
+}
+
+static void
+sidebar_minical_step_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)w; (void)call_data;
+    if (!g_ovl_cal || !g_ovl_cal->view || !g_sidebar_mini_cal)
+        return;
+    int delta = (int)(intptr_t)cd; /* -1 = prev month, +1 = next month */
+    Tick cur = g_ovl_cal->view->date ? g_ovl_cal->view->date : now();
+    Tick next_d = (delta < 0) ? previousmonth(cur) : nextmonth(cur);
+    if (!timeok(next_d))
+        return;
+    g_ovl_cal->view->olddate = g_ovl_cal->view->date;
+    g_ovl_cal->view->date = next_d;
+    g_ovl_cal->view->nwks = numwks(next_d);
+    invalidate_cache(g_ovl_cal);
+    dtcm_overlay_sync_minical(g_ovl_cal);
+    repaint_active_view(g_ovl_cal);
+}
+
+static void
+sidebar_minical_fmt_time(char *out, size_t cap, int h, int m, DisplayType dt)
+{
+    if (dt == HOUR12) {
+        int h12 = h % 12;
+        if (h12 == 0) h12 = 12;
+        snprintf(out, cap, "%d:%02d%s", h12, m, h >= 12 ? "p" : "a");
+    } else {
+        snprintf(out, cap, "%02d:%02d", h, m);
+    }
 }
 
 static void
@@ -505,8 +537,57 @@ ensure_sidebar_widget(Calendar *c)
         EnterWindowMask | ButtonPressMask | ButtonReleaseMask | Button1MotionMask,
         False, sidebar_sash_event_cb, nullptr);
 
-    /* Compact Mini-Calendar at top of Persistent Left Sidebar */
+    /* Compact Mini-Calendar at top of Persistent Left Sidebar with < / > month steppers */
     {
+        Widget nav_form = XtVaCreateManagedWidget("sidebarMiniNav",
+            xmFormWidgetClass, g_sidebar_form,
+            XmNtopAttachment, XmATTACH_FORM,
+            XmNleftAttachment, XmATTACH_FORM,
+            XmNrightAttachment, XmATTACH_FORM,
+            XmNmarginWidth, 0,
+            XmNmarginHeight, 0,
+            nullptr);
+
+        XmString prev_s = XmStringCreateLocalized("<");
+        Widget prev_btn = XtVaCreateManagedWidget("sidebarMiniPrev",
+            xmPushButtonWidgetClass, nav_form,
+            XmNlabelString, prev_s,
+            XmNtopAttachment, XmATTACH_FORM,
+            XmNbottomAttachment, XmATTACH_FORM,
+            XmNleftAttachment, XmATTACH_FORM,
+            XmNmarginWidth, 6,
+            XmNmarginHeight, 1,
+            nullptr);
+        XmStringFree(prev_s);
+        XtAddCallback(prev_btn, XmNactivateCallback, sidebar_minical_step_cb, (XtPointer)(intptr_t)-1);
+
+        XmString next_s = XmStringCreateLocalized(">");
+        Widget next_btn = XtVaCreateManagedWidget("sidebarMiniNext",
+            xmPushButtonWidgetClass, nav_form,
+            XmNlabelString, next_s,
+            XmNtopAttachment, XmATTACH_FORM,
+            XmNbottomAttachment, XmATTACH_FORM,
+            XmNrightAttachment, XmATTACH_FORM,
+            XmNmarginWidth, 6,
+            XmNmarginHeight, 1,
+            nullptr);
+        XmStringFree(next_s);
+        XtAddCallback(next_btn, XmNactivateCallback, sidebar_minical_step_cb, (XtPointer)(intptr_t)1);
+
+        XmString nav_lbl_s = XmStringCreateLocalized("Month");
+        XtVaCreateManagedWidget("sidebarMiniLbl",
+            xmLabelGadgetClass, nav_form,
+            XmNlabelString, nav_lbl_s,
+            XmNalignment, XmALIGNMENT_CENTER,
+            XmNtopAttachment, XmATTACH_FORM,
+            XmNbottomAttachment, XmATTACH_FORM,
+            XmNleftAttachment, XmATTACH_WIDGET,
+            XmNleftWidget, prev_btn,
+            XmNrightAttachment, XmATTACH_WIDGET,
+            XmNrightWidget, next_btn,
+            nullptr);
+        XmStringFree(nav_lbl_s);
+
         Tick dt = (c->view && c->view->date) ? c->view->date : now();
         Arg mal[16];
         int mac = 0;
@@ -515,7 +596,9 @@ ensure_sidebar_widget(Calendar *c)
         XtSetArg(mal[mac], XmNactiveDays, True); mac++;
         XtSetArg(mal[mac], XmNshowPanelHeader, True); mac++;
         XtSetArg(mal[mac], XmNshowSeparator, True); mac++;
-        XtSetArg(mal[mac], XmNtopAttachment, XmATTACH_FORM); mac++;
+        XtSetArg(mal[mac], XmNtopAttachment, XmATTACH_WIDGET); mac++;
+        XtSetArg(mal[mac], XmNtopWidget, nav_form); mac++;
+        XtSetArg(mal[mac], XmNtopOffset, 2); mac++;
         XtSetArg(mal[mac], XmNleftAttachment, XmATTACH_FORM); mac++;
         XtSetArg(mal[mac], XmNrightAttachment, XmATTACH_FORM); mac++;
         XtSetArg(mal[mac], XmNheight, minical_h); mac++;
@@ -617,6 +700,7 @@ dtcm_overlay_sync_minical(Calendar *c)
     if (ndays < 28 || ndays > 31) ndays = 31;
     Tick m_end = next_ndays(m_start, ndays) - 1;
 
+    DisplayType disp_t = c->properties ? get_int_prop((Props *)c->properties, CP_DEFAULTDISP) : HOUR24;
     if (c->cal_handle != 0) {
         CSA_attribute *range_attrs = nullptr;
         CSA_enum *ops = nullptr;
@@ -661,9 +745,10 @@ dtcm_overlay_sync_minical(Calendar *c)
                                     snprintf(line, sizeof(line), "%sAll day  %s",
                                              day_tips[d][0] ? "\n" : "", sum);
                                 } else {
-                                    snprintf(line, sizeof(line), "%s%02d:%02d  %s",
-                                             day_tips[d][0] ? "\n" : "",
-                                             hour(st), minute(st), sum);
+                                    char tb[16];
+                                    sidebar_minical_fmt_time(tb, sizeof(tb), hour(st), minute(st), disp_t);
+                                    snprintf(line, sizeof(line), "%s%s  %s",
+                                             day_tips[d][0] ? "\n" : "", tb, sum);
                                 }
                                 size_t cur = strlen(day_tips[d]);
                                 if (cur + strlen(line) + 1 < sizeof(day_tips[d]))
@@ -702,9 +787,10 @@ dtcm_overlay_sync_minical(Calendar *c)
                             snprintf(line, sizeof(line), "%sAll day  %s",
                                      day_tips[d][0] ? "\n" : "", sum);
                         } else {
-                            snprintf(line, sizeof(line), "%s%02d:%02d  %s",
-                                     day_tips[d][0] ? "\n" : "",
-                                     hour(st), minute(st), sum);
+                            char tb[16];
+                            sidebar_minical_fmt_time(tb, sizeof(tb), hour(st), minute(st), disp_t);
+                            snprintf(line, sizeof(line), "%s%s  %s",
+                                     day_tips[d][0] ? "\n" : "", tb, sum);
                         }
                         size_t cur = strlen(day_tips[d]);
                         if (cur + strlen(line) + 1 < sizeof(day_tips[d]))
@@ -786,7 +872,9 @@ dtcm_overlay_sidebar_toggle(Calendar *c, Boolean show)
             XmNleftOffset, 0,
             nullptr);
         dtcm_agenda_set_left_widget(anchor);
+        dtcm_year_set_left_widget(c, anchor);
         g_sidebar_visible = True;
+        dtcm_relayout_top_bars(c);
         dtcm_overlay_sync_minical(c);
         repaint_active_view(c);
     } else if (!show && g_sidebar_visible) {
@@ -795,12 +883,15 @@ dtcm_overlay_sidebar_toggle(Calendar *c, Boolean show)
             XmNleftOffset, 1,
             nullptr);
         dtcm_agenda_set_left_widget(nullptr);
+        dtcm_year_set_left_widget(c, nullptr);
         if (g_sidebar_sash) XtUnmanageChild(g_sidebar_sash);
         XtUnmanageChild(g_sidebar_form);
         g_sidebar_visible = False;
+        dtcm_relayout_top_bars(c);
         repaint_active_view(c);
     }
     dtcm_toolbar_update(c);	/* the Calendars toggle */
+    dtcm_sync_menus(c);
 }
 
 /* --- Management Dialog --- */
@@ -888,6 +979,7 @@ dlg_toggle_cb(Widget w, XtPointer cd, XtPointer call_data)
     persist_overlays();
     rebuild_dialog_list();
     rebuild_sidebar_items();
+    dtcm_overlay_sync_minical(g_ovl_cal);
     repaint_active_view(g_ovl_cal);
 }
 
@@ -901,6 +993,7 @@ dlg_remove_cb(Widget w, XtPointer cd, XtPointer call_data)
     persist_overlays();
     rebuild_dialog_list();
     rebuild_sidebar_items();
+    dtcm_overlay_sync_minical(g_ovl_cal);
     repaint_active_view(g_ovl_cal);
 }
 

@@ -80,7 +80,7 @@ Dtcm*toDo.acceleratorText:    %|nls-42-#Ctrl+T#|
 Dtcm*find.acceleratorText:    %|nls-44-#Ctrl+F#|
 Dtcm*print.acceleratorText:   %|nls-46-#Ctrl+P#|
 Dtcm*exit.acceleratorText:    %|nls-48-#Alt+F4#|
-Dtcm*onItem.accelerator:	    %|nls-50-#F1#|
+Dtcm*onItem.acceleratorText:  %|nls-50-#F1#|
 
 !----------------------------------------------------
 ! Accelerators for selected commands with text above
@@ -94,7 +94,7 @@ Dtcm*appt.accelerator:    %|nls-41-#Ctrl<Key>A#|
 Dtcm*toDo.accelerator:    %|nls-43-#Ctrl<Key>T#|
 Dtcm*find.accelerator:    %|nls-45-#Ctrl<Key>F#|
 Dtcm*print.accelerator:   %|nls-47-#Ctrl<Key>P#|
-Dtcm*exit.accelerator:	%|nls-49-#Alt<key>F4#|
+Dtcm*exit.accelerator:	%|nls-49-#Alt<Key>F4#|
 Dtcm*onItem.accelerator:	%|nls-51-#<Key>F1#|
 
 Dtcm*fileMenu.tearOffModel: tear_off_disabled

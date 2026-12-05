@@ -71,6 +71,25 @@ void dtcm_selected_appt_set_change_notify(void (*fn)(void));
 void dtcm_clipboard_copy(time_t start_time, time_t end_time, int show_time, const char *summary);
 int dtcm_clipboard_has_item(void);
 int dtcm_clipboard_get(time_t *out_start, time_t *out_end, int *out_show_time, char *out_summary, size_t sum_len);
+void dtcm_clipboard_set_change_notify(void (*fn)(void));
+
+/* Clip a timed event [start_time, end_time] to a single day [day_start, day_end).
+ * Handles midnight-crossing and multi-day timed events accurately.
+ * Returns 1 if the event overlaps the day, writing [0..1440] minutes to out_*. */
+int dtcm_day_event_minutes(time_t start_time, time_t end_time,
+                           time_t day_start, time_t day_end,
+                           int *out_start_min, int *out_end_min);
+
+/* Widen a CSA range lookup start backward by lookback_days so multi-day
+ * spanning events starting before the visible boundary are included. */
+time_t dtcm_multiday_lookup_start(time_t view_start, int lookback_days);
+
+/* Half-open interval overlap test for an event [ev_start, ev_end) against
+ * [range_start, range_end). When ev_end <= ev_start (point event), checks
+ * ev_start in [range_start, range_end). Prevents midnight-ending events
+ * from bleeding into the following day. */
+int dtcm_event_overlaps_range(time_t ev_start, time_t ev_end,
+                              time_t range_start, time_t range_end);
 
 /* Locale has a UTF-8 codeset (so U+2026 / U+2013 may be used in UI text). */
 int dtcm_locale_is_utf8(void);

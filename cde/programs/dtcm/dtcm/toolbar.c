@@ -173,16 +173,7 @@ static DtToolbarCatalog	tb_catalog = nullptr;
 static Boolean
 tb_calendar_writable(Calendar *c)
 {
-	if (!c || !c->view || !c->view->current_calendar || !c->calname)
-		return True;
-	if (dtcm_calendar_is_own(c->view->current_calendar, c->calname))
-		return True;
-	if (c->general && c->general->version < DATAVER4)
-		return (c->user_access & (CSA_X_DT_INSERT_ACCESS |
-			CSA_OWNER_RIGHTS)) ? True : False;
-	return (c->user_access & (CSA_INSERT_PUBLIC_ENTRIES |
-		CSA_INSERT_CONFIDENTIAL_ENTRIES | CSA_INSERT_PRIVATE_ENTRIES |
-		CSA_OWNER_RIGHTS)) ? True : False;
+	return dtcm_calendar_is_writable(c);
 }
 
 /* To-do items need data version 2 or later (same test as the menus). */
@@ -313,9 +304,10 @@ tb_update_proc(DtToolbar tb, XtPointer instance_data)
 
 	DtToolbarSetSensitive(tb, "newAppointment", writable);
 	DtToolbarSetSensitive(tb, "quickAdd", writable);
-	DtToolbarSetSensitive(tb, "newTodo", todo);
+	DtToolbarSetSensitive(tb, "newTodo", (writable && todo) ? True : False);
 	DtToolbarSetSensitive(tb, "todoList", todo);
-	DtToolbarSetSensitive(tb, "undo", dtcm_undo_can_undo() ? True : False);
+	DtToolbarSetSensitive(tb, "undo",
+			      (writable && dtcm_undo_can_undo()) ? True : False);
 	DtToolbarSetSensitive(tb, "deleteAppointment",
 			      (writable && dtcm_selected_appt_is_set()) ? True : False);
 	DtToolbarSetState(tb, "calendars", dtcm_overlay_sidebar_is_visible());
@@ -324,6 +316,7 @@ tb_update_proc(DtToolbar tb, XtPointer instance_data)
 		if (v)
 			DtToolbarSetState(tb, v, True);
 	}
+	dtcm_sync_menus(c);
 }
 
 static void
@@ -346,8 +339,10 @@ tb_help_proc(DtToolbarCatalog cat, Widget w, const char *id,
 static void
 tb_model_changed(void)
 {
-	if (calendar)
+	if (calendar) {
 		dtcm_toolbar_update(calendar);
+		dtcm_sync_menus(calendar);
+	}
 }
 
 extern DtToolbarCatalog
@@ -389,6 +384,7 @@ dtcm_toolbar_catalog(Calendar *c)
 	}
 	dtcm_undo_set_change_notify(tb_model_changed);
 	dtcm_selected_appt_set_change_notify(tb_model_changed);
+	dtcm_clipboard_set_change_notify(tb_model_changed);
 	return tb_catalog;
 }
 
@@ -437,6 +433,8 @@ dtcm_toolbar_sync_view(Calendar *c, const char *id)
 {
 	if (c && c->main_toolbar && id)
 		DtToolbarSetState(c->main_toolbar, id, True);
+	if (c)
+		dtcm_sync_menus(c);
 }
 
 extern void

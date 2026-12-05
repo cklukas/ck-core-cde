@@ -158,6 +158,7 @@ handle_itip_decision(ItipDialogCtx *ctx, const char *partstat, Boolean add_to_ca
     if (add_to_calendar) {
         dtcm_ics_import_single_event(ctx->c, &ctx->ev);
         refresh_after_itip(ctx->c);
+        dtcm_after_mutation(ctx->c);
     }
 
     Boolean save_ics = XmToggleButtonGetState(ctx->save_ics_toggle);
