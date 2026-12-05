@@ -41,6 +41,10 @@ struct DtMailItipBanner {
     Widget label_w;
     Widget open_btn;
     int    visible;
+    DtMailItipInvite invite;
+    char   *ics;
+    size_t ics_len;
+    int    has_local_state;
 };
 #endif
 
@@ -276,10 +280,46 @@ int dtmail_itip_open_current_in_dtcm(void)
     return dtmail_itip_open_in_dtcm(g_cur_ics, g_cur_ics_len, NULL, 0);
 }
 
+void dtmail_itip_format_dtstart(const char *dtstart, char *out, size_t out_len)
+{
+    if (!out || out_len == 0) return;
+    out[0] = '\0';
+    if (!dtstart || !dtstart[0]) {
+        snprintf(out, out_len, "scheduled");
+        return;
+    }
+    /* Match YYYYMMDDTHHMMSS[Z] or YYYYMMDD */
+    size_t len = strlen(dtstart);
+    int digits_ok = (len >= 8);
+    for (int i = 0; i < 8 && digits_ok; i++) {
+        if (!isdigit((unsigned char)dtstart[i])) digits_ok = 0;
+    }
+    if (digits_ok) {
+        if (len >= 13 && (dtstart[8] == 'T' || dtstart[8] == 't') &&
+            isdigit((unsigned char)dtstart[9]) && isdigit((unsigned char)dtstart[10]) &&
+            isdigit((unsigned char)dtstart[11]) && isdigit((unsigned char)dtstart[12])) {
+            int is_utc = (dtstart[len - 1] == 'Z' || dtstart[len - 1] == 'z');
+            snprintf(out, out_len, "%.4s-%.2s-%.2s %.2s:%.2s%s",
+                     dtstart, dtstart + 4, dtstart + 6,
+                     dtstart + 9, dtstart + 11,
+                     is_utc ? " UTC" : "");
+            return;
+        }
+        snprintf(out, out_len, "%.4s-%.2s-%.2s", dtstart, dtstart + 4, dtstart + 6);
+        return;
+    }
+    snprintf(out, out_len, "%s", dtstart);
+}
+
 #ifndef DTMAIL_ITIP_NO_GUI
 static void on_itip_open_btn(Widget w, XtPointer cd, XtPointer call_data)
 {
-    (void)w; (void)cd; (void)call_data;
+    (void)w; (void)call_data;
+    DtMailItipBanner *b = (DtMailItipBanner *)cd;
+    if (b && b->has_local_state && b->invite.valid && b->ics && b->ics_len > 0) {
+        (void)dtmail_itip_open_in_dtcm(b->ics, b->ics_len, NULL, 0);
+        return;
+    }
     (void)dtmail_itip_open_current_in_dtcm();
 }
 
@@ -308,24 +348,80 @@ static void itip_banner_set_visible(DtMailItipBanner *b, int visible)
     }
 }
 
-void dtmail_itip_banner_refresh(DtMailItipBanner *b)
+static void itip_banner_render(DtMailItipBanner *b, const DtMailItipInvite *inv)
 {
     if (!b) return;
-    const DtMailItipInvite *inv = dtmail_itip_get_current();
-    if (!inv) {
+    if (!inv || !inv->valid) {
         itip_banner_set_visible(b, 0);
         return;
     }
+    char when[80];
+    dtmail_itip_format_dtstart(inv->dtstart, when, sizeof(when));
     char txt[640];
     snprintf(txt, sizeof(txt), "Meeting Invitation: %s  (%s%s%s)",
              inv->summary[0] ? inv->summary : "(Untitled)",
-             inv->dtstart[0] ? inv->dtstart : "scheduled",
+             when,
              inv->location[0] ? " @ " : "",
              inv->location);
     XmString s = XmStringCreateLocalized(txt);
     XtVaSetValues(b->label_w, XmNlabelString, s, NULL);
     XmStringFree(s);
     itip_banner_set_visible(b, 1);
+}
+
+void dtmail_itip_banner_set(DtMailItipBanner *b, const char *raw, size_t len)
+{
+    if (!b) return;
+    free(b->ics);
+    b->ics = NULL;
+    b->ics_len = 0;
+    memset(&b->invite, 0, sizeof(b->invite));
+    b->has_local_state = 1;
+
+    if (raw && len > 0 && dtmail_itip_parse(raw, len, &b->invite) == 0 && b->invite.valid) {
+        const char *start = (const char *)memmem(raw, len, "BEGIN:VCALENDAR", 15);
+        const char *end = start ? (const char *)memmem(start, (size_t)((raw + len) - start), "END:VCALENDAR", 13) : NULL;
+        if (start && end) {
+            size_t ilen = (size_t)(end + 13 - start);
+            b->ics = (char *)malloc(ilen + 1);
+            if (b->ics) {
+                memcpy(b->ics, start, ilen);
+                b->ics[ilen] = '\0';
+                b->ics_len = ilen;
+            }
+        }
+    }
+    itip_banner_render(b, b->invite.valid ? &b->invite : NULL);
+}
+
+int dtmail_itip_banner_has_invite(const DtMailItipBanner *b)
+{
+    if (!b) return 0;
+    if (b->has_local_state)
+        return (b->invite.valid && b->ics && b->ics_len > 0) ? 1 : 0;
+    return dtmail_itip_has_current();
+}
+
+int dtmail_itip_banner_open_in_dtcm(const DtMailItipBanner *b)
+{
+    if (b && b->has_local_state) {
+        if (!b->invite.valid || !b->ics || b->ics_len == 0) return -1;
+        return dtmail_itip_open_in_dtcm(b->ics, b->ics_len, NULL, 0);
+    }
+    return dtmail_itip_open_current_in_dtcm();
+}
+
+void dtmail_itip_banner_refresh(DtMailItipBanner *b)
+{
+    if (!b) return;
+    /* Snapshot the most recently parsed message's iTIP payload into this
+     * window's per-banner state so multiple windows remain isolated and
+     * clearing the banner never blocks subsequent messages from rendering. */
+    if (g_cur_invite.valid && g_cur_ics && g_cur_ics_len > 0) {
+        dtmail_itip_banner_set(b, g_cur_ics, g_cur_ics_len);
+    } else {
+        dtmail_itip_banner_set(b, NULL, 0);
+    }
 }
 
 DtMailItipBanner *dtmail_itip_banner_create(Widget parent_form,
@@ -409,6 +505,7 @@ DtMailItipBanner *dtmail_itip_banner_create(Widget parent_form,
 void dtmail_itip_banner_destroy(DtMailItipBanner *b)
 {
     if (!b) return;
+    free(b->ics);
     free(b);
 }
 #endif

@@ -2,6 +2,8 @@
 
 #if DTMAIL_BODY_INDEX_ENABLED
 #include "MailBodyIndex.h"
+#include "FolderSidebar.h"
+#include "MailAccountStore.h"
 #include "MailSession.hh"
 #include "MsgScrollingList.hh"
 #include "RoamApp.h"
@@ -78,8 +80,10 @@ void finish(XtPointer closure, XtIntervalId *)
     }
     dialog.hits = std::move(result.hits);
     for (const DtMailBodyHit &hit : dialog.hits) {
+        char folder_name[256];
+        dtmail_mailbox_display_name(hit.path.c_str(), folder_name, sizeof(folder_name));
         std::string label = (hit.subject.empty() ? "(No subject)" : hit.subject)
-                           + "  [" + hit.path + "]";
+                           + "  [" + (folder_name[0] ? folder_name : hit.path) + "]";
         XmString item = XmStringCreateLocalized(const_cast<char *>(label.c_str()));
         XmListAddItemUnselected(dialog.list, item, 0);
         XmStringFree(item);
@@ -262,31 +266,73 @@ Widget dtmail_create_body_search(Widget parent, RoamMenuWindow *owner)
     XtSetArg(args[0], XmNdialogTitle, title);
     XtSetArg(args[1], XmNautoUnmanage, False);
     dialog->form = XmCreateFormDialog(parent, (char *)"mailBodySearch", args, 2);
-    XtVaSetValues(XtParent(dialog->form), XmNdeleteResponse, XmUNMAP, NULL);
+    XtVaSetValues(dialog->form,
+        XmNmarginWidth, 10,
+        XmNmarginHeight, 10,
+        XmNwidth, 560,
+        XmNheight, 380,
+        NULL);
+    XtVaSetValues(XtParent(dialog->form),
+        XmNdeleteResponse, XmUNMAP,
+        XmNallowShellResize, True,
+        NULL);
     XmStringFree(title);
     XtAddCallback(dialog->form, XmNdestroyCallback, destroy, dialog);
 
-    Widget content = XtVaCreateManagedWidget("bodySearchContent", xmRowColumnWidgetClass,
-        dialog->form, XmNtopAttachment, XmATTACH_FORM, XmNbottomAttachment, XmATTACH_FORM,
-        XmNleftAttachment, XmATTACH_FORM, XmNrightAttachment, XmATTACH_FORM, NULL);
-    XtVaCreateManagedWidget("Search phrase", xmLabelWidgetClass, content,
-        XmNalignment, XmALIGNMENT_BEGINNING, NULL);
-    dialog->field = XtVaCreateManagedWidget("phrase", xmTextFieldWidgetClass, content,
-        XmNcolumns, 54, XmNmaxLength, 512, NULL);
-    XtSetArg(args[0], XmNvisibleItemCount, 12);
-    XtSetArg(args[1], XmNlistSizePolicy, XmCONSTANT);
-    XtSetArg(args[2], XmNselectionPolicy, XmBROWSE_SELECT);
-    dialog->list = XmCreateScrolledList(content, (char *)"matches", args, 3);
-    XtManageChild(dialog->list);
-    dialog->status = XtVaCreateManagedWidget("matchStatus", xmLabelWidgetClass, content,
-        XmNalignment, XmALIGNMENT_BEGINNING, NULL);
-    dialog->setStatus("");
-    Widget controls = XtVaCreateManagedWidget("controls", xmRowColumnWidgetClass, content,
-        XmNorientation, XmHORIZONTAL, NULL);
+    Widget phrase_lbl = XtVaCreateManagedWidget("Search phrase:", xmLabelWidgetClass, dialog->form,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNtopAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        NULL);
+    dialog->field = XtVaCreateManagedWidget("phrase", xmTextFieldWidgetClass, dialog->form,
+        XmNcolumns, 54, XmNmaxLength, 512,
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, phrase_lbl,
+        XmNtopOffset, 4,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        NULL);
+
+    Widget controls = XtVaCreateManagedWidget("controls", xmRowColumnWidgetClass, dialog->form,
+        XmNorientation, XmHORIZONTAL,
+        XmNspacing, 8,
+        XmNbottomAttachment, XmATTACH_FORM,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        NULL);
     dialog->search = XtVaCreateManagedWidget("Search", xmPushButtonWidgetClass, controls, NULL);
     dialog->open = XtVaCreateManagedWidget("Open Message", xmPushButtonWidgetClass, controls, NULL);
     Widget dismiss = XtVaCreateManagedWidget("Close", xmPushButtonWidgetClass, controls, NULL);
     XtSetSensitive(dialog->open, False);
+
+    dialog->status = XtVaCreateManagedWidget("matchStatus", xmLabelWidgetClass, dialog->form,
+        XmNalignment, XmALIGNMENT_BEGINNING,
+        XmNbottomAttachment, XmATTACH_WIDGET,
+        XmNbottomWidget, controls,
+        XmNbottomOffset, 6,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        NULL);
+    dialog->setStatus("");
+
+    XtSetArg(args[0], XmNvisibleItemCount, 12);
+    XtSetArg(args[1], XmNlistSizePolicy, XmCONSTANT);
+    XtSetArg(args[2], XmNselectionPolicy, XmBROWSE_SELECT);
+    dialog->list = XmCreateScrolledList(dialog->form, (char *)"matches", args, 3);
+    dtmail_list_apply_select_color(dialog->list);
+    XtVaSetValues(XtParent(dialog->list),
+        XmNtopAttachment, XmATTACH_WIDGET,
+        XmNtopWidget, dialog->field,
+        XmNtopOffset, 8,
+        XmNbottomAttachment, XmATTACH_WIDGET,
+        XmNbottomWidget, dialog->status,
+        XmNbottomOffset, 6,
+        XmNleftAttachment, XmATTACH_FORM,
+        XmNrightAttachment, XmATTACH_FORM,
+        NULL);
+    XtManageChild(dialog->list);
+
     XtAddCallback(dialog->field, XmNactivateCallback, start, dialog);
     XtAddCallback(dialog->search, XmNactivateCallback, start, dialog);
     XtAddCallback(dialog->list, XmNdefaultActionCallback, open_result, dialog);

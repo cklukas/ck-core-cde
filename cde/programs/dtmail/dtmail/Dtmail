@@ -108,8 +108,10 @@ Dtmail*find*Cc.columns: 1
 !#
 !#   The Compose Dialog accelerators and Text for those accelerators
 !#
-Dtmail*Send.acceleratorText: 					%|nls-1-#F3#|
-Dtmail*menubar*Send.accelerator:				%|nls-2-#<Key>F3#|
+Dtmail*Send.acceleratorText: 					Ctrl+Return
+Dtmail*menubar*Send.accelerator:				Ctrl<Key>Return
+Dtmail*ComposeDialog*menubar*File.Save_Draft.acceleratorText:	Ctrl+S
+Dtmail*ComposeDialog*menubar*File.Save_Draft.accelerator:	Ctrl<Key>S
 Dtmail*ComposeDialog*menubar*File.Close.acceleratorText: 	%|nls-3-#Alt+F4#|
 Dtmail*ComposeDialog*menubar*File.Close.accelerator: 		%|nls-4-#Alt<Key>F4#|
 Dtmail*ComposeDialog*menubar*Edit.Undo.acceleratorText:		%|nls-5-#Ctrl+Z#|
@@ -142,6 +144,10 @@ Dtmail*menubar*Edit.Copy.acceleratorText: 			%|nls-25-#Ctrl+C#|
 Dtmail*menubar*Edit.Copy.accelerator: 				%|nls-26-#Ctrl<Key>C#|
 Dtmail*menubar*Compose.New_Message.acceleratorText: 		%|nls-27-#Ctrl+N#|
 Dtmail*menubar*Compose.New_Message.accelerator: 		%|nls-28-#Ctrl<Key>N#|
+Dtmail*menubar*Message*Find.acceleratorText:			Ctrl+F
+Dtmail*menubar*Message*Find.accelerator:			Ctrl<Key>F
+Dtmail*menubar*Message*Undelete_Last.acceleratorText:		Ctrl+Z
+Dtmail*menubar*Message*Undelete_Last.accelerator:		Ctrl<Key>Z
 Dtmail*menubar*Compose.Reply_to_Sender.acceleratorText:		%|nls-29-#Ctrl+R#|
 Dtmail*menubar*Compose.Reply_to_Sender.accelerator: 		%|nls-30-#Ctrl<Key>R#|
 
@@ -196,8 +202,8 @@ Dtmail*menubar*Message*Copy_To.mnemonic: 			%|nls-66-#C#|
 Dtmail*menubar*Print.mnemonic: 					%|nls-67-#P#|
 Dtmail*RoamMsgsPopup*Print.mnemonic:				%|nls-67-#P#|
 Dtmail*menubar*Message*Find.mnemonic: 				%|nls-68-#F#|
-Dtmail**menubar*Undelete_Last.mnemonic:				%|nls-69-#L#|
-Dtmail*RoamMsgsPopup*Undelete_Last.menemonic:			%|nls-69-#L#|
+Dtmail*menubar*Undelete_Last.mnemonic:				%|nls-69-#L#|
+Dtmail*RoamMsgsPopup*Undelete_Last.mnemonic:			%|nls-69-#L#|
 Dtmail*menubar*Message*Undelete_From_List.mnemonic: 		%|nls-70-#U#|
 Dtmail*menubar*Edit.mnemonic: 					%|nls-71-#E#|
 Dtmail*menubar*Attachments.mnemonic:				%|nls-72-#A#|
@@ -276,20 +282,24 @@ Dtmail*menubar*tearOffModel:	TEAR_OFF_DISABLED
 !!Dtmail*menubar*Move.tearOffModel:	TEAR_OFF_ENABLED
 !!
 Dtmail*View*Separator*separatorType: SHADOW_ETCHED_IN
-Dtmail*ComposeDialog*menubar*File.Log_Message.indicatorType: XmONE_OF_MANY
+Dtmail*ComposeDialog*menubar*File.Log_Message.indicatorType: XmN_OF_MANY
 Dtmail*ComposeDialog*menubar*File.Log_Message.set: TRUE
 Dtmail*ComposeDialog*menubar*File.Log_Message.visibleWhenOff: TRUE
-Dtmail*ComposeDialog*menubar*Attachments.Show_List.indicatorType: XmONE_OF_MANY
+Dtmail*ComposeDialog*menubar*Attachments.Show_List.indicatorType: XmN_OF_MANY
 Dtmail*ComposeDialog*menubar*Attachments.Show_List.set: TRUE
 Dtmail*ComposeDialog*menubar*Attachments.Show_List.visibleWhenOff: TRUE
-Dtmail*ComposeDialog*menubar*Format.Word_Wrap.indicatorType: XmONE_OF_MANY
-!!Dtmail*ComposeDialog*menubar*Format.Word_Wrap.set: TRUE
-Dtmail*ComposeDialog*menubar*Format.Word_Wrap.set: False
+Dtmail*ComposeDialog*menubar*Format.Word_Wrap.indicatorType: XmN_OF_MANY
 Dtmail*ComposeDialog*menubar*Format.Word_Wrap.set: TRUE
 Dtmail*ComposeDialog*menubar*Format.Word_Wrap.visibleWhenOff: TRUE
-Dtmail*menubar*View.Abbreviated_Headers.indicatorType: XmONE_OF_MANY
+Dtmail*menubar*View.Abbreviated_Headers.indicatorType: XmN_OF_MANY
 Dtmail*menubar*View.Abbreviated_Headers.set: TRUE
 Dtmail*menubar*View.Abbreviated_Headers.visibleWhenOff: TRUE
+Dtmail*menubar*View.ToggleSidebar.indicatorType: XmN_OF_MANY
+Dtmail*menubar*View.ToggleSidebar.visibleWhenOff: TRUE
+Dtmail*menubar*View.ToggleQuickFilter.indicatorType: XmN_OF_MANY
+Dtmail*menubar*View.ToggleQuickFilter.visibleWhenOff: TRUE
+Dtmail*menubar*View.ToggleThreadMode.indicatorType: XmN_OF_MANY
+Dtmail*menubar*View.ToggleThreadMode.visibleWhenOff: TRUE
 *Message_View*Work_Area.width: 1060
 *Message_View*Work_Area.height: 740
 Dtmail*separateViewWindow*Work_Area.width: 600

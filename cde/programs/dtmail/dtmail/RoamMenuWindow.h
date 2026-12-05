@@ -244,6 +244,8 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     Boolean	inbox();
     SortBy	last_sorted_by(void) { return _last_sorted_by; }
     void	last_sorted_by(SortBy type);
+    Boolean	sortDescending(void) const { return _sort_descending; }
+    void	sortByColumn(SortBy col);
     void	message( char * );
     void	message_summary();
     void	message_summary(int msgn, int nmsgs, int nnew, int ndeleted);
@@ -411,6 +413,14 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     Cmd			*_msg_delete;
     Cmd			*_msg_undelete_last;
     UndeleteCmd		*_msg_undelete_from_list;
+    Cmd			*_msg_toggle_read;
+    Cmd			*_msg_toggle_star;
+    Cmd			*_msg_archive;
+    Cmd			*_msg_junk;
+    Cmd			*_msg_open_html;
+    Cmd			*_msg_open_invite;
+    Cmd			*_msg_body_search;
+    Widget		 _body_search_dialog;
     
     //
     // CopyTo Cascade Menu
@@ -437,6 +447,7 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     //
     CmdList		*_att_cmdlist;
     Cmd			*_att_save;
+    Cmd			*_att_save_all;
     Cmd			*_att_select_all;
     
     //
@@ -452,6 +463,9 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     Cmd			*_view_sortSubject;	
     Cmd			*_view_sortSize;	
     Cmd			*_view_sortStatus;
+    ToggleButtonCmd	*_view_toggle_sidebar;
+    ToggleButtonCmd	*_view_toggle_filter;
+    ToggleButtonCmd	*_view_toggle_thread;
     
     //
     // Compose Menu
@@ -578,12 +592,24 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     void	toggleReadUnreadSelected();
     void	archiveSelected();
     void	junkSelected();
+    void	saveAllAttachments();
+    void	openBodySearchDialog();
+    void	handleSidebarAction(int action, const char *mbox_path);
+    void	updateUndeleteSensitivity();
     void	scheduleAutoSync();
     void	refreshItipBanner();
+    void	clearItipBanner();
+    void	setItipData(const char *raw, size_t len);
+    int		openCurrentInviteInDtcm();
+    void	clearFilterSnapshot();
     void	refreshHtmlOpenButton(int has_html);
     void	refreshOnboardingBanner();
     void	dismissOnboardingBanner();
     void	handleFilteredSelection(int visible_pos);
+    Boolean	isViewMapped() const { return _filter_active; }
+    int		visiblePosToModelPos(int visible_pos) const;
+    int		modelPosToVisiblePos(int model_pos) const;
+    void	rebuildMessageListView();
 
     // Shared CDE toolbar (MailToolbar.C, catalogue "main")
     DtToolbar	toolbar() { return _toolbar; }
@@ -616,14 +642,19 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     Boolean		_onboarding_dismissed;
     XtIntervalId	_auto_sync_timer;
     Boolean		_thread_mode;
-    Widget		_msg_context_menu;
+    Boolean		_sort_descending;
     Boolean		_filter_active;
-    XmString		*_filter_saved_items;
-    int			_filter_saved_count;
+    char		_quick_filter_query[512];
+    int			_quick_filter_mode;
     int			*_filter_index_map;
     int			_filter_map_count;
+    XmString		_sender_key_desc_xms;
+    XmString		_subject_key_desc_xms;
+    XmString		_date_key_desc_xms;
+    XmString		_size_key_desc_xms;
     static void		autoSyncTimerCB(XtPointer, XtIntervalId *);
-    void		clearFilterSnapshot();
+    static void		columnHeaderClickCB(Widget, XtPointer, XtPointer);
+    void		syncRemoteMessageFlag(DtMail::Message *msg, const char *flag, int add_flag);
     
     static XtResource	_resources[];
     static char		*_supported[];

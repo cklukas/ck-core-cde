@@ -1,4 +1,50 @@
 2026-12-05
+- dtmail: comprehensive UX, data-integrity, mental-map, context-menu, and
+  visualization audit fixes:
+  - Replaced all XmStringGetLtoR row-scraping in RoamMenuWindow with direct
+    DtMail::Message metadata formatting, preserving unread, starred, and
+    attachment renditions; separated Quick Filter and Thread Mode state cleanly
+    and wired visible-to-model index mapping through deleteSelected(),
+    copySelected(), selected(), and next/prev navigation so actions always
+    target the intended message.
+  - Fixed empty-state lockout transitions in switch_mailbox_in_place(),
+    syncViewAndStore(DTMC_NEWMAIL), load_mailbox(), and deleteSelected() (clearing
+    header card, signature banner, iTIP banner, menus, and sidebar when deleting
+    the last message); fixed MsgScrollingList::updateListItems() to pass nmsgs
+    instead of session_message_number; stopped load_mailbox() from double-calling
+    display_message(1) or silently marking unread messages read on folder open.
+  - Persisted Star/Unstar (X-DtMail-Starred) and Mark Read/Unread
+    (DtMailMessageNew) across multi-selections with asynchronous IMAP/JMAP flag
+    sync (dtmail_imap_set_flag()); fixed Account 0 hardcoding in
+    resolve_special_folder() and SendMsgDialog::doAutoSave(); stopped duplicate
+    headerless 30s auto-save drafts by writing full headers and replacing the
+    active compose draft by X-DtMail-Draft-ID only when changed.
+  - Unified the two conflicting Message List popup menus into one pointer-
+    selecting, sensitivity-gated context menu; added a Folder Sidebar right-click
+    context menu (Mark All as Read, Sync Folder, Empty Trash/Junk, Open in New
+    Window), unread-only folder counts excluding deleted messages, and skipped
+    selecting [Account] headers.
+  - Masked password input in AccountSetupDialog, moved IMAP connection testing
+    and OAuth2 completion/error notifications off the UI thread, added Remove
+    confirmation, and refreshed sidebar/onboarding on account changes.
+  - Added descending sort, strcasecmp, and 64-bit time_t keys in Sort.C,
+    clickable column header buttons with direction indicators, UTF-8-safe column
+    truncation, bold unread / starred (*) / replied (R) / forwarded (F) /
+    attachment (+) cues (replacing legacy dtsymbol 0xA8), and a clean "--"
+    fallback for missing Date headers.
+  - Reorganized menus (moved Open HTML/Invite into Message with sensitivity
+    gating, added Mark Read/Unread, Star/Unstar, Archive, Move to Junk, Search
+    Mail Bodies..., Save All Attachments..., Save Draft Ctrl+S, ToggleButtonCmd
+    checkboxes in View, and deleted-count gating on Undelete); fixed Dtmail
+    app-defaults typos, accelerators (Ctrl+Return Send, Ctrl+F, Ctrl+Z, Ctrl+S),
+    and XmN_OF_MANY indicators; made keyboard shortcuts layout-aware with N/P
+    unread navigation and independent combinable Quick Filter chips with
+    Esc/Enter/Down handling.
+  - Fixed _undo_send_bar vs _from_acct_btn overlap, added Save Draft / Discard /
+    Cancel close confirmation and Esc/Up/Down/Enter/focus-out autocomplete
+    handling in SendMsgDialog, color-coded the signature banner, formatted iTIP
+    DTSTART human-readably with per-window banner state, and made
+    BodySearchDialog resizable with friendly folder names.
 - dtcm: comprehensive UX, data-integrity, menu, and visualization audit fixes:
   - Unified category encoding across Event Inspector, Day, Week, Month, Agenda,
     and Appointment Editor on dtcm_ics_compose_what / dtcm_ics_decompose_what_ex

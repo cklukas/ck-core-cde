@@ -91,6 +91,8 @@ class MsgScrollingList : public ScrollingList {
 
     void select_next_item();
     void select_prev_item();
+    void select_next_unread();
+    void select_prev_unread();
 
     DtMailMessageHandle msgno(int index);
     MsgStruct* get_message_struct(int index);
@@ -118,7 +120,15 @@ class MsgScrollingList : public ScrollingList {
     XmString formatHeader(DtMailHeaderLine & retrieved, 
 			  int sess_num,
 			  DtMailBoolean has_attachments,
-			  DtMailBoolean new_msg);
+			  DtMailBoolean new_msg,
+			  DtMailBoolean starred = DTM_FALSE,
+			  DtMailBoolean replied = DTM_FALSE,
+			  DtMailBoolean forwarded = DTM_FALSE,
+			  const char *thread_prefix = NULL);
+    XmString formatHeaderForMessage(int model_pos, const char *thread_prefix = NULL);
+    DtMailBoolean isMessageStarred(DtMail::Message *msg);
+    DtMailBoolean isMessageForwarded(DtMail::Message *msg);
+    void adjustNewCount(int delta);
 
     void visibleItems(int n_vis)
     {
@@ -137,7 +147,7 @@ class MsgScrollingList : public ScrollingList {
     DtMailBoolean show_with_attachments(DtMailMessageHandle);
     DtMailBoolean show_with_attachments(DtMail::Message * msg);
 
-    void	display_message( DtMailEnv &, DtMailMessageHandle );
+    void	display_message( DtMailEnv &, DtMailMessageHandle, Boolean mark_read = TRUE );
     void	display_and_select_message(DtMailEnv &, DtMailMessageHandle );
 
     // Select all of the messages in the list and display the last one.
@@ -155,6 +165,7 @@ class MsgScrollingList : public ScrollingList {
     void 	scroll_to_bottom();
     void	scroll_to_position( int );
     virtual void	extended_selection( DtMailEnv &, int );
+    void		extended_selection_ex( DtMailEnv &, int, Boolean mark_read );
     int		get_selected_item();
     int		get_displayed_item();
     int		get_num_new_messages() { return num_new_messages; }
@@ -175,7 +186,7 @@ class MsgScrollingList : public ScrollingList {
     void	undelete_messages(MsgHndArray *);
     void	undelete_last_deleted();
     void	display_message_summary();
-    void	display_message(DtMailEnv &, int a_position);
+    void	display_message(DtMailEnv &, int a_position, Boolean mark_read = TRUE);
 
     int		load_headers(DtMailEnv &);
     void	load_headers(DtMailEnv &, DtMailMessageHandle last);

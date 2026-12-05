@@ -37,6 +37,9 @@ int  dtmail_itip_has_current(void);
 const DtMailItipInvite *dtmail_itip_get_current(void);
 int  dtmail_itip_open_current_in_dtcm(void);
 
+/* Format an iCalendar DTSTART value (e.g. 20261205T143000Z) as human-readable text */
+void dtmail_itip_format_dtstart(const char *dtstart, char *out, size_t out_len);
+
 #ifndef DTMAIL_ITIP_NO_GUI
 typedef struct DtMailItipBanner DtMailItipBanner;
 DtMailItipBanner *dtmail_itip_banner_create(Widget parent_form,
@@ -44,6 +47,9 @@ DtMailItipBanner *dtmail_itip_banner_create(Widget parent_form,
                                             Widget below_widget);
 void dtmail_itip_banner_destroy(DtMailItipBanner *banner);
 void dtmail_itip_banner_refresh(DtMailItipBanner *banner);
+void dtmail_itip_banner_set(DtMailItipBanner *banner, const char *raw, size_t len);
+int  dtmail_itip_banner_has_invite(const DtMailItipBanner *banner);
+int  dtmail_itip_banner_open_in_dtcm(const DtMailItipBanner *banner);
 #endif
 
 #ifdef __cplusplus

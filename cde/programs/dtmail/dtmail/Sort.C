@@ -56,13 +56,14 @@
 int
 Sort::sortMessages(MsgScrollingList	*displayList,
 		   DtMail::MailBox	*mbox,
-		   sortBy		howToSort)
+		   sortBy		howToSort,
+		   Boolean		descending)
 {
   // TODO - CHECK ERROR !!!
   DtMailEnv		 error;
   char			*primary_key_str;
-  int			 primary_key_int;
-  int			 secondary_key_int;
+  long long		 primary_key_int;
+  long long		 secondary_key_int;
   DtMailValueSeq	value;
   int			numberMessages;
   MsgHndArray		*msgHandles;
@@ -169,7 +170,7 @@ Sort::sortMessages(MsgScrollingList	*displayList,
 	{
 	    DtMailValueDate ds;
 	    ds = (*(value[0])).toDate();
-	    secondary_key_int = (int)ds.dtm_date;
+	    secondary_key_int = (long long)ds.dtm_date;
 	}
 	value.clear();
 
@@ -227,15 +228,10 @@ Sort::sortMessages(MsgScrollingList	*displayList,
 		primary_key_str = strdup("");
 	      else if (addr->dtm_person)
 		primary_key_str = strdup(addr->dtm_person);
+	      else if (NULL != addr->dtm_address)
+		primary_key_str = strdup(addr->dtm_address);
 	      else
-	      {
-		char *str;
-		if (NULL != addr->dtm_address)
-		  str = strdup(addr->dtm_address);
-		else
-		  str = strdup("");
-		primary_key_str = strdup(str);
-	      }
+		primary_key_str = strdup("");
 	  }
 	  break;
 
@@ -276,7 +272,7 @@ Sort::sortMessages(MsgScrollingList	*displayList,
 			DTM_TRUE,
 			value);
 	  if (error.isNotSet())
-	    primary_key_int = (int) strtol(*(value[0]), NULL, 10);
+	    primary_key_int = strtoll(*(value[0]), NULL, 10);
 	  break;
 
 	case SortStatus:
@@ -320,6 +316,7 @@ Sort::sortMessages(MsgScrollingList	*displayList,
 	messages[offset].primary_key_str = primary_key_str;
 	messages[offset].primary_key_int = primary_key_int;
 	messages[offset].secondary_key_int = secondary_key_int;
+	messages[offset].descending = descending;
 
 	value.clear();
       }
@@ -510,29 +507,30 @@ Sort::_sortCmp(char ** one, char ** two)
   //
   messageRecord	* first = (messageRecord *) *one;
   messageRecord	* second = (messageRecord *) *two;
+  int dir = first->descending ? -1 : 1;
 
   if (first->primary_key_str == NULL)
   {
     if (first->primary_key_int < second->primary_key_int)
-      return -1;
+      return -1 * dir;
     else if (first->primary_key_int > second->primary_key_int)
-      return 2;
+      return 2 * dir;
     else if (first->secondary_key_int < second->secondary_key_int)
-      return -1;
+      return -1 * dir;
     else if (first->secondary_key_int > second->secondary_key_int)
-      return 2;
+      return 2 * dir;
     else 
       return 0;
   }
   else
   {
-    int retval = strcmp(first->primary_key_str, second->primary_key_str);
+    int retval = strcasecmp(first->primary_key_str, second->primary_key_str);
     if (retval)
-      return retval;
+      return retval * dir;
     else if (first->secondary_key_int < second->secondary_key_int)
-      return -1;
+      return -1 * dir;
     else if (first->secondary_key_int > second->secondary_key_int)
-      return 2;
+      return 2 * dir;
     else 
       return 0;
   }

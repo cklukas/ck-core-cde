@@ -44,20 +44,54 @@ can collect their own exit statuses.
 
 ## Signature status
 
-The message preview and separate message viewer indicate the result of
-verifying OpenPGP/MIME and detached or opaque S/MIME signatures. Verification
-uses the user's GnuPG keyring and local certificate trust settings. The result
-distinguishes trusted, invalid, missing-key and unverified signatures. The
-trust verdict concerns the signing key or certificate. Verification uses
-GMime and the installed `gpg` and `gpgsm` engines.
+The message preview and separate message viewer display a color-coded status
+banner (green for trusted, amber for untrusted/missing key/unverifiable, red for
+invalid) indicating the result of verifying OpenPGP/MIME and detached or opaque
+S/MIME signatures. Verification uses the user's GnuPG keyring and local
+certificate trust settings. The result distinguishes trusted, invalid,
+missing-key and unverified signatures. The trust verdict concerns the signing
+key or certificate. Verification uses GMime and the installed `gpg` and `gpgsm`
+engines.
+
+## Message list, filtering, threading, and compose ergonomics
+
+- **Message list status and sorting:** Unread messages render with bold accent
+  styling (`N`), starred messages (`*`) persist via `X-DtMail-Starred`, replied
+  (`R`) and forwarded (`F`) states are indicated alongside a UTF-8/ASCII-safe
+  attachment marker (`+`), and column truncation respects UTF-8 codepoint
+  boundaries. Column headers are clickable to sort ascending or descending
+  (using 64-bit timestamps and case-insensitive text comparisons), and messages
+  without a `Date:` header show `--`. Opening a folder previews the first message
+  without silently marking unread mail as read.
+- **Quick Filter and conversation threading:** The Quick Filter bar provides
+  independent combinable filter chips (`Unread`, `Starred`, `Attach`) alongside
+  text matching, `Esc` to clear and refocus the list, and `Enter`/`Down` to jump
+  to results. Quick Filter and Thread by Conversation maintain separate state
+  and map visible rows back to underlying message indices for multi-select
+  delete, copy/move, star, and read/unread operations.
+- **Context menus and Folder Sidebar:** The message list exposes a single
+  pointer-selecting, sensitivity-gated right-click context menu. The Folder
+  Sidebar displays unread counts (excluding deleted messages), skips selecting
+  account group headers, and provides a right-click menu (`Mark All as Read`,
+  `Sync Folder`, `Empty Trash`/`Empty Junk`, `Open in New Window`).
+- **Accounts, drafts, and compose:** Account Setup masks password entry, runs
+  IMAP connection tests and OAuth2 callbacks asynchronously off the UI thread,
+  confirms account removal, and refreshes the sidebar on save/remove. Compose
+  drafts save to the selected From account's `Drafts` folder with full headers
+  and per-draft deduplication (`Ctrl+S`), closing a dirty compose window offers
+  `Save Draft`, `Discard`, or `Cancel`, and `Ctrl+Return` sends. Calendar
+  invitations format `DTSTART` in human-readable form per window, and
+  **Attachments → Save All Attachments...** saves every attachment to a chosen
+  directory.
 
 ## Search mail bodies
 
-Choose **Message → Find… → Search Mail Bodies…** to look for a phrase across
+Choose **Message → Search Mail Bodies...** (or **Message → Find… → Search Mail Bodies…**) to look for a phrase across
 the open mailbox, the inbox and folders under `~/.dt/mail`, `~/Mail` and the
-configured mail folder. The search indexes decoded text and readable HTML
-without attachments. A double-click on a result opens the message in its
-folder. If the folder changes, run the search again before opening it.
+configured mail folder. The resizable dialog displays friendly folder names and
+indexes decoded text and readable HTML without attachments. A double-click on a
+result opens the message in its folder. If the folder changes, run the search
+again before opening it.
 
 The dialog keeps an in-memory SQLite FTS5 index and refreshes changed folders
 before each search. It lists up to 500 matching messages. The feature requires

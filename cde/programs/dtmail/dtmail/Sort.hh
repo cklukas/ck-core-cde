@@ -72,7 +72,8 @@ public:
   //
   int sortMessages(MsgScrollingList	*display_list,
   		    DtMail::MailBox	*mbox,
-		    sortBy		howToSort);
+		    sortBy		howToSort,
+		    Boolean		descending = FALSE);
 
 private:
 
@@ -90,8 +91,9 @@ private:
   struct messageRecord {
     int		 link;		// Needed by msort(). (see source).
     char	*primary_key_str;
-    int		 primary_key_int;
-    int		 secondary_key_int;
+    long long	 primary_key_int;
+    long long	 secondary_key_int;
+    Boolean	 descending;
     MsgStruct	*msg_struct;
   };
 

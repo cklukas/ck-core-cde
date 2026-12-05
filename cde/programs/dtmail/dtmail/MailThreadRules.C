@@ -32,6 +32,55 @@ ci_substr(const char *hay, const char *needle)
     return 0;
 }
 
+size_t
+dtmail_utf8_pad_or_trunc(const char *src, int max_cols, char *dst, size_t dst_size)
+{
+    if (!dst || dst_size == 0) return 0;
+    if (max_cols < 0) max_cols = 0;
+    size_t out = 0;
+    int cols = 0;
+    const unsigned char *p = (const unsigned char *)(src ? src : "");
+    while (*p && cols < max_cols) {
+        size_t clen = 1;
+        unsigned char c = *p;
+        if (c < 0x80) {
+            clen = 1;
+        } else if ((c & 0xE0) == 0xC0) {
+            clen = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            clen = 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            clen = 4;
+        } else {
+            /* Invalid/stray continuation byte: skip safely */
+            p++;
+            continue;
+        }
+        /* Verify full sequence is present before copying */
+        size_t avail = 1;
+        while (avail < clen && p[avail] && (p[avail] & 0xC0) == 0x80) {
+            avail++;
+        }
+        if (avail < clen) {
+            /* Truncated sequence in source: stop cleanly */
+            break;
+        }
+        if (out + clen >= dst_size) {
+            break;
+        }
+        memcpy(dst + out, p, clen);
+        out += clen;
+        p += clen;
+        cols++;
+    }
+    while (cols < max_cols && out + 1 < dst_size) {
+        dst[out++] = ' ';
+        cols++;
+    }
+    dst[out] = '\0';
+    return out;
+}
+
 void
 dtmail_normalize_subject(const char *subject, char *out, size_t out_len)
 {
@@ -144,9 +193,9 @@ dtmail_quick_filter_matches(const char *from,
                             const char *query,
                             DtMailFilterMode mode)
 {
-    if (mode == DTMAIL_FILTER_UNREAD && !is_unread) return 0;
-    if (mode == DTMAIL_FILTER_STARRED && !is_starred) return 0;
-    if (mode == DTMAIL_FILTER_HAS_ATTACH && !has_attach) return 0;
+    if ((mode & DTMAIL_FILTER_UNREAD) && !is_unread) return 0;
+    if ((mode & DTMAIL_FILTER_STARRED) && !is_starred) return 0;
+    if ((mode & DTMAIL_FILTER_HAS_ATTACH) && !has_attach) return 0;
     if (query && query[0]) {
         if (!ci_substr(from, query) &&
             !ci_substr(subject, query) &&

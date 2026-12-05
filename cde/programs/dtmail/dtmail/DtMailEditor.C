@@ -215,6 +215,7 @@ void
 DtMailEditor::showMessageSignature(DtMail::Message *message)
 {
     const char *label = NULL;
+    DtMailSignatureStatus status = DtMailSignatureStatus::Unsigned;
     if (message) {
         DtMailEnv error;
         DtMail::Envelope *envelope = message->getEnvelope(error);
@@ -232,6 +233,7 @@ DtMailEditor::showMessageSignature(DtMail::Message *message)
             message->toBuffer(error, raw);
             std::unique_ptr<char[]> data(static_cast<char *>(raw.buffer));
             auto signature = dtmail_verify_signature(data.get(), raw.size);
+            status = signature.status;
             switch (signature.status) {
             case DtMailSignatureStatus::Trusted:
                 label = signature.kind == DtMailSignatureKind::OpenPGP
@@ -267,9 +269,32 @@ DtMailEditor::showMessageSignature(DtMail::Message *message)
     if (!_signatureLabel) {
         _signatureLabel = XtVaCreateWidget("signatureStatus", xmLabelWidgetClass, _w,
             XmNalignment, XmALIGNMENT_BEGINNING,
+            XmNmarginWidth, 8,
+            XmNmarginHeight, 4,
             XmNtopAttachment, XmATTACH_FORM,
             XmNleftAttachment, XmATTACH_FORM, XmNleftOffset, 4,
             XmNrightAttachment, XmATTACH_FORM, XmNrightOffset, 4, NULL);
+    }
+    /* Color-code the verification banner: green = trusted, amber = warning, red = invalid */
+    {
+        const char *bg_name = "#fff3cd";
+        const char *fg_name = "#664d03";
+        if (status == DtMailSignatureStatus::Trusted) {
+            bg_name = "#d9f2dd";
+            fg_name = "#135d28";
+        } else if (status == DtMailSignatureStatus::Invalid) {
+            bg_name = "#f8d7da";
+            fg_name = "#842029";
+        }
+        Display *dpy = XtDisplay(_signatureLabel);
+        Colormap cmap = DefaultColormapOfScreen(XtScreen(_signatureLabel));
+        XColor bg_c, fg_c, exact;
+        if (dpy && XAllocNamedColor(dpy, cmap, bg_name, &bg_c, &exact)) {
+            XtVaSetValues(_signatureLabel, XmNbackground, bg_c.pixel, NULL);
+        }
+        if (dpy && XAllocNamedColor(dpy, cmap, fg_name, &fg_c, &exact)) {
+            XtVaSetValues(_signatureLabel, XmNforeground, fg_c.pixel, NULL);
+        }
     }
     XmString text = XmStringCreateLocalized((char *)label);
     XtVaSetValues(_signatureLabel, XmNlabelString, text, NULL);

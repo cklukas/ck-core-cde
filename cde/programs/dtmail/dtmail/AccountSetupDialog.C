@@ -18,14 +18,17 @@
 #include <Xm/Form.h>
 #include <Xm/LabelG.h>
 #include <Xm/List.h>
+#include <Xm/MessageB.h>
 #include <Xm/PushB.h>
 #include <Xm/RowColumn.h>
 #include <Xm/Separator.h>
 #include <Xm/TextF.h>
 #include <Xm/ToggleB.h>
+#include <X11/cursorfont.h>
 
 #include "AccountSetupDialog.h"
 #include "CurlMailEngine.h"
+#include "FolderSidebar.h"
 #include "MailAccountStore.h"
 
 static Widget g_acct_shell = NULL;
@@ -47,6 +50,60 @@ static Widget g_rb_auth_local = NULL;
 static DtMailSyncDoneCb g_sync_cb = NULL;
 static void *g_sync_ud = NULL;
 static int g_sync_in_flight = 0;
+static int g_test_in_flight = 0;
+static Widget g_test_btn = NULL;
+static char g_pass_real[512] = "";
+static int g_pass_suppress = 0;
+
+static void
+pass_clear_field(void)
+{
+    memset(g_pass_real, 0, sizeof(g_pass_real));
+    if (g_tf_pass) {
+        g_pass_suppress = 1;
+        XmTextFieldSetString(g_tf_pass, (char *)"");
+        g_pass_suppress = 0;
+    }
+}
+
+static void
+pass_modify_verify_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)w; (void)cd;
+    XmTextVerifyCallbackStruct *cbs = (XmTextVerifyCallbackStruct *)call_data;
+    if (!cbs || g_pass_suppress) return;
+
+    size_t cur_len = strlen(g_pass_real);
+    size_t start = (cbs->startPos >= 0) ? (size_t)cbs->startPos : 0;
+    size_t end   = (cbs->endPos   >= 0) ? (size_t)cbs->endPos   : 0;
+    if (start > cur_len) start = cur_len;
+    if (end > cur_len)   end   = cur_len;
+    if (end < start)     end   = start;
+
+    size_t ins_len = (cbs->text && cbs->text->ptr && cbs->text->length > 0)
+                     ? (size_t)cbs->text->length : 0;
+    size_t tail_len = cur_len - end;
+    if (start + ins_len + tail_len >= sizeof(g_pass_real)) {
+        cbs->doit = False;
+        return;
+    }
+    memmove(g_pass_real + start + ins_len, g_pass_real + end, tail_len + 1);
+    if (ins_len > 0) {
+        memcpy(g_pass_real + start, cbs->text->ptr, ins_len);
+        /* Mask echoed characters with '*' */
+        for (size_t i = 0; i < ins_len; i++) {
+            cbs->text->ptr[i] = '*';
+        }
+    }
+}
+
+static void
+notify_accounts_changed(void)
+{
+    if (g_sync_cb) {
+        g_sync_cb(0, NULL, g_sync_ud);
+    }
+}
 
 typedef struct {
     int pipe_fd[2];
@@ -239,6 +296,7 @@ populate_form_from_account(const DtMailAccount *a)
     XmToggleButtonSetState(g_rb_auth_pass, a->auth_mode == DTMAIL_AUTH_PASSWORD, False);
     XmToggleButtonSetState(g_rb_auth_oauth, a->auth_mode == DTMAIL_AUTH_OAUTH2, False);
     XmToggleButtonSetState(g_rb_auth_local, a->auth_mode == DTMAIL_AUTH_SENDMAIL_LOCAL, False);
+    pass_clear_field();
 }
 
 static void
@@ -248,7 +306,6 @@ read_account_from_form(DtMailAccount *a, char *pass_out, size_t pass_len)
     char *s_name  = XmTextFieldGetString(g_tf_name);
     char *s_email = XmTextFieldGetString(g_tf_email);
     char *s_user  = XmTextFieldGetString(g_tf_user);
-    char *s_pass  = XmTextFieldGetString(g_tf_pass);
     char *s_ihost = XmTextFieldGetString(g_tf_ihost);
     char *s_iport = XmTextFieldGetString(g_tf_iport);
     char *s_shost = XmTextFieldGetString(g_tf_shost);
@@ -283,12 +340,11 @@ read_account_from_form(DtMailAccount *a, char *pass_out, size_t pass_len)
     a->sync_interval_sec = 300;
 
     if (pass_out && pass_len > 0)
-        snprintf(pass_out, pass_len, "%s", s_pass ? s_pass : "");
+        snprintf(pass_out, pass_len, "%s", g_pass_real);
 
     if (s_name) XtFree(s_name);
     if (s_email) XtFree(s_email);
     if (s_user) XtFree(s_user);
-    if (s_pass) XtFree(s_pass);
     if (s_ihost) XtFree(s_ihost);
     if (s_iport) XtFree(s_iport);
     if (s_shost) XtFree(s_shost);
@@ -343,29 +399,107 @@ save_acct_cb(Widget w, XtPointer cd, XtPointer call_data)
     if (pass[0]) {
         const char *kind = (a.auth_mode == DTMAIL_AUTH_OAUTH2) ? "oauth_access" : "password";
         (void)dtmail_keyring_store(a.id, kind, pass);
-        XmTextFieldSetString(g_tf_pass, (char *)"");
+        pass_clear_field();
     }
     rebuild_acct_list();
     set_dlg_status("Account saved (credentials stored in desktop keyring).");
+    notify_accounts_changed();
+}
+
+typedef struct {
+    int pipe_fd[2];
+    XtInputId input_id;
+    DtMailAccount acct;
+    char pass[256];
+    int rc;
+    char err[256];
+} AsyncTestJob;
+
+static void *
+test_conn_worker(void *arg)
+{
+    AsyncTestJob *job = (AsyncTestJob *)arg;
+    job->rc = dtmail_imap_test_connection(&job->acct, job->pass, job->err, sizeof(job->err));
+    char done = '1';
+    (void)write(job->pipe_fd[1], &done, 1);
+    return NULL;
+}
+
+static void
+test_conn_ready_cb(XtPointer cd, int *fd, XtInputId *id)
+{
+    (void)fd;
+    AsyncTestJob *job = (AsyncTestJob *)cd;
+    if (!job) return;
+    char buf[8];
+    (void)read(job->pipe_fd[0], buf, sizeof(buf));
+    if (id) XtRemoveInput(*id);
+    close(job->pipe_fd[0]);
+    close(job->pipe_fd[1]);
+
+    if (g_acct_shell && XtIsRealized(g_acct_shell)) {
+        XUndefineCursor(XtDisplay(g_acct_shell), XtWindow(g_acct_shell));
+    }
+    if (g_test_btn) XtSetSensitive(g_test_btn, True);
+    g_test_in_flight = 0;
+
+    if (job->rc == 0) {
+        set_dlg_status("Connection succeeded! IMAP TLS login verified.");
+    } else {
+        set_dlg_status(job->err[0] ? job->err : "IMAP connection test failed.");
+    }
+    memset(job->pass, 0, sizeof(job->pass));
+    free(job);
 }
 
 static void
 test_conn_cb(Widget w, XtPointer cd, XtPointer call_data)
 {
-    (void)w; (void)cd; (void)call_data;
-    DtMailAccount a;
-    char pass[256] = "";
-    read_account_from_form(&a, pass, sizeof(pass));
-    if (!pass[0]) {
-        const char *kind = (a.auth_mode == DTMAIL_AUTH_OAUTH2) ? "oauth_access" : "password";
-        (void)dtmail_keyring_lookup(a.id, kind, pass, sizeof(pass));
+    (void)cd; (void)call_data;
+    if (g_test_in_flight) return;
+    AsyncTestJob *job = (AsyncTestJob *)calloc(1, sizeof(AsyncTestJob));
+    if (!job) return;
+    read_account_from_form(&job->acct, job->pass, sizeof(job->pass));
+    if (!job->pass[0]) {
+        const char *kind = (job->acct.auth_mode == DTMAIL_AUTH_OAUTH2) ? "oauth_access" : "password";
+        (void)dtmail_keyring_lookup(job->acct.id, kind, job->pass, sizeof(job->pass));
     }
-    char err[256] = "";
-    if (dtmail_imap_test_connection(&a, pass, err, sizeof(err)) == 0) {
-        set_dlg_status("Connection succeeded! IMAP TLS login verified.");
-    } else {
-        set_dlg_status(err[0] ? err : "IMAP connection test failed.");
+    if (pipe(job->pipe_fd) != 0) {
+        free(job);
+        set_dlg_status("Could not start connection test.");
+        return;
     }
+
+    g_test_in_flight = 1;
+    if (g_test_btn) XtSetSensitive(g_test_btn, False);
+    set_dlg_status("Testing connection...");
+    if (g_acct_shell && XtIsRealized(g_acct_shell)) {
+        Cursor watch = XCreateFontCursor(XtDisplay(g_acct_shell), XC_watch);
+        XDefineCursor(XtDisplay(g_acct_shell), XtWindow(g_acct_shell), watch);
+        XFreeCursor(XtDisplay(g_acct_shell), watch);
+        XFlush(XtDisplay(g_acct_shell));
+    }
+
+    job->input_id = XtAppAddInput(XtWidgetToApplicationContext(w),
+                                  job->pipe_fd[0], (XtPointer)XtInputReadMask,
+                                  test_conn_ready_cb, job);
+    pthread_t th;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&th, &attr, test_conn_worker, job) != 0) {
+        XtRemoveInput(job->input_id);
+        close(job->pipe_fd[0]);
+        close(job->pipe_fd[1]);
+        free(job);
+        g_test_in_flight = 0;
+        if (g_test_btn) XtSetSensitive(g_test_btn, True);
+        if (g_acct_shell && XtIsRealized(g_acct_shell)) {
+            XUndefineCursor(XtDisplay(g_acct_shell), XtWindow(g_acct_shell));
+        }
+        set_dlg_status("Could not start connection test thread.");
+    }
+    pthread_attr_destroy(&attr);
 }
 
 typedef struct {
@@ -373,6 +507,10 @@ typedef struct {
     DtMailPkcePair pkce;
     int listen_fd;
     int port;
+    int pipe_fd[2];
+    XtInputId input_id;
+    int ok;
+    char status_msg[320];
 } OAuth2ThreadCtx;
 
 static void *
@@ -392,17 +530,51 @@ oauth2_worker_thread(void *arg)
             if (tok.refresh_token[0]) {
                 (void)dtmail_keyring_store(ctx->acct.id, "oauth_refresh", tok.refresh_token);
             }
+            ctx->ok = 1;
+            snprintf(ctx->status_msg, sizeof(ctx->status_msg),
+                     "OAuth2 sign-in succeeded for %s.", ctx->acct.email);
+        } else {
+            ctx->ok = 0;
+            snprintf(ctx->status_msg, sizeof(ctx->status_msg),
+                     "OAuth2 token exchange failed: %s", err[0] ? err : "unknown error");
         }
+    } else {
+        ctx->ok = 0;
+        snprintf(ctx->status_msg, sizeof(ctx->status_msg),
+                 "OAuth2 sign-in timed out or was cancelled.");
     }
     close(ctx->listen_fd);
-    free(ctx);
+    char done = '1';
+    (void)write(ctx->pipe_fd[1], &done, 1);
     return NULL;
+}
+
+static void
+oauth2_pipe_ready_cb(XtPointer cd, int *fd, XtInputId *id)
+{
+    (void)fd;
+    OAuth2ThreadCtx *ctx = (OAuth2ThreadCtx *)cd;
+    if (!ctx) return;
+    char buf[8];
+    (void)read(ctx->pipe_fd[0], buf, sizeof(buf));
+    if (id) XtRemoveInput(*id);
+    close(ctx->pipe_fd[0]);
+    close(ctx->pipe_fd[1]);
+    set_dlg_status(ctx->status_msg);
+    if (ctx->ok) {
+        char path[1024];
+        if (dtmail_accounts_default_path(path, sizeof(path)) == 0)
+            (void)dtmail_accounts_save_file(path);
+        rebuild_acct_list();
+        notify_accounts_changed();
+    }
+    free(ctx);
 }
 
 static void
 oauth2_signin_cb(Widget w, XtPointer cd, XtPointer call_data)
 {
-    (void)w; (void)cd; (void)call_data;
+    (void)cd; (void)call_data;
     DtMailAccount a;
     char pass[256] = "";
     read_account_from_form(&a, pass, sizeof(pass));
@@ -432,16 +604,28 @@ oauth2_signin_cb(Widget w, XtPointer cd, XtPointer call_data)
     }
     OAuth2ThreadCtx *ctx = (OAuth2ThreadCtx *)calloc(1, sizeof(OAuth2ThreadCtx));
     if (!ctx) { close(lfd); return; }
+    if (pipe(ctx->pipe_fd) != 0) {
+        close(lfd);
+        free(ctx);
+        set_dlg_status("Could not initialize OAuth2 notification pipe.");
+        return;
+    }
     ctx->acct = a;
     ctx->pkce = pkce;
     ctx->listen_fd = lfd;
     ctx->port = port;
+    ctx->input_id = XtAppAddInput(XtWidgetToApplicationContext(w),
+                                  ctx->pipe_fd[0], (XtPointer)XtInputReadMask,
+                                  oauth2_pipe_ready_cb, ctx);
     pthread_t th;
     if (pthread_create(&th, NULL, oauth2_worker_thread, ctx) == 0) {
         pthread_detach(th);
         (void)dtmail_oauth2_open_browser(auth_url);
         set_dlg_status("Opened browser for OAuth2 sign-in (waiting on loopback callback)...");
     } else {
+        XtRemoveInput(ctx->input_id);
+        close(ctx->pipe_fd[0]);
+        close(ctx->pipe_fd[1]);
         close(lfd);
         free(ctx);
         set_dlg_status("Could not start OAuth2 sign-in thread.");
@@ -456,6 +640,35 @@ sync_now_cb(Widget w, XtPointer cd, XtPointer call_data)
 }
 
 static void
+remove_confirm_ok_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)call_data;
+    int idx = (int)(intptr_t)cd;
+    const DtMailAccount *a = dtmail_accounts_get(idx);
+    if (a) {
+        (void)dtmail_keyring_clear(a->id, "password");
+        (void)dtmail_keyring_clear(a->id, "oauth_access");
+        (void)dtmail_keyring_clear(a->id, "oauth_refresh");
+    }
+    dtmail_accounts_remove(idx);
+    char path[1024];
+    if (dtmail_accounts_default_path(path, sizeof(path)) == 0)
+        (void)dtmail_accounts_save_file(path);
+    pass_clear_field();
+    rebuild_acct_list();
+    set_dlg_status("Account removed.");
+    notify_accounts_changed();
+    XtDestroyWidget(XtParent(w));
+}
+
+static void
+remove_confirm_cancel_cb(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)cd; (void)call_data;
+    XtDestroyWidget(XtParent(w));
+}
+
+static void
 remove_acct_cb(Widget w, XtPointer cd, XtPointer call_data)
 {
     (void)w; (void)cd; (void)call_data;
@@ -465,17 +678,30 @@ remove_acct_cb(Widget w, XtPointer cd, XtPointer call_data)
         int idx = pos[0] - 1;
         XtFree((char *)pos);
         const DtMailAccount *a = dtmail_accounts_get(idx);
-        if (a) {
-            (void)dtmail_keyring_clear(a->id, "password");
-            (void)dtmail_keyring_clear(a->id, "oauth_access");
-            (void)dtmail_keyring_clear(a->id, "oauth_refresh");
-        }
-        dtmail_accounts_remove(idx);
-        char path[1024];
-        if (dtmail_accounts_default_path(path, sizeof(path)) == 0)
-            (void)dtmail_accounts_save_file(path);
-        rebuild_acct_list();
-        set_dlg_status("Account removed.");
+        if (!a) return;
+
+        char prompt[384];
+        snprintf(prompt, sizeof(prompt),
+                 "Remove account \"%s\" <%s> and clear its saved credentials?",
+                 a->name[0] ? a->name : a->id, a->email);
+        XmString msg = XmStringCreateLocalized(prompt);
+        XmString title = XmStringCreateLocalized((char *)"Confirm Account Removal");
+        XmString ok_lbl = XmStringCreateLocalized((char *)"Remove");
+        Arg al[6];
+        int ac = 0;
+        XtSetArg(al[ac], XmNmessageString, msg); ac++;
+        XtSetArg(al[ac], XmNdialogTitle, title); ac++;
+        XtSetArg(al[ac], XmNokLabelString, ok_lbl); ac++;
+        XtSetArg(al[ac], XmNdialogStyle, XmDIALOG_PRIMARY_APPLICATION_MODAL); ac++;
+        Widget dlg = XmCreateQuestionDialog(g_acct_shell, (char *)"confirmRemoveAcct", al, ac);
+        XmStringFree(msg);
+        XmStringFree(title);
+        XmStringFree(ok_lbl);
+        Widget help_b = XmMessageBoxGetChild(dlg, XmDIALOG_HELP_BUTTON);
+        if (help_b) XtUnmanageChild(help_b);
+        XtAddCallback(dlg, XmNokCallback, remove_confirm_ok_cb, (XtPointer)(intptr_t)idx);
+        XtAddCallback(dlg, XmNcancelCallback, remove_confirm_cancel_cb, NULL);
+        XtManageChild(dlg);
     }
 }
 
@@ -540,6 +766,7 @@ dtmail_show_accounts_dialog(Widget parent, DtMailSyncDoneCb on_sync_done, void *
         XtSetArg(al[ac], XmNvisibleItemCount, 4); ac++;
         XtSetArg(al[ac], XmNselectionPolicy, XmSINGLE_SELECT); ac++;
         g_acct_list = XmCreateScrolledList(form, "acctList", al, ac);
+        dtmail_list_apply_select_color(g_acct_list);
         XtVaSetValues(XtParent(g_acct_list),
             XmNtopAttachment, XmATTACH_FORM,
             XmNleftAttachment, XmATTACH_FORM,
@@ -577,6 +804,7 @@ dtmail_show_accounts_dialog(Widget parent, DtMailSyncDoneCb on_sync_done, void *
         Widget r2 = make_labeled_row(form, r1, "Email:", 32, &g_tf_email);
         Widget r3 = make_labeled_row(form, r2, "Username:", 32, &g_tf_user);
         Widget r4 = make_labeled_row(form, r3, "Password:", 32, &g_tf_pass);
+        XtAddCallback(g_tf_pass, XmNmodifyVerifyCallback, pass_modify_verify_cb, NULL);
         Widget r5 = make_labeled_row(form, r4, "IMAP Host:", 26, &g_tf_ihost);
         Widget r6 = make_labeled_row(form, r5, "IMAP Port:", 8, &g_tf_iport);
         Widget r7 = make_labeled_row(form, r6, "SMTP Host:", 26, &g_tf_shost);
@@ -650,6 +878,7 @@ dtmail_show_accounts_dialog(Widget parent, DtMailSyncDoneCb on_sync_done, void *
             XmString bs = XmStringCreateLocalized((char *)btns[i].lbl);
             Widget b = XtVaCreateManagedWidget("acctBtn", xmPushButtonWidgetClass, btn_rc,
                 XmNlabelString, bs, NULL);
+            if (btns[i].cb == test_conn_cb) g_test_btn = b;
             XtAddCallback(b, XmNactivateCallback, btns[i].cb, NULL);
             XmStringFree(bs);
         }

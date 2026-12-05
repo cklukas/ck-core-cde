@@ -10,10 +10,10 @@ extern "C" {
 #define DTMAIL_MAX_RULES 64
 
 typedef enum {
-    DTMAIL_FILTER_ALL = 0,
-    DTMAIL_FILTER_UNREAD,
-    DTMAIL_FILTER_STARRED,
-    DTMAIL_FILTER_HAS_ATTACH
+    DTMAIL_FILTER_ALL        = 0,
+    DTMAIL_FILTER_UNREAD     = 1 << 0,
+    DTMAIL_FILTER_STARRED    = 1 << 1,
+    DTMAIL_FILTER_HAS_ATTACH = 1 << 2
 } DtMailFilterMode;
 
 typedef enum {
@@ -51,6 +51,11 @@ typedef struct {
 
 /* Strips Re:/Fwd:/Fw:/Aw: prefixes and collapses whitespace */
 void dtmail_normalize_subject(const char *subject, char *out, size_t out_len);
+
+/* UTF-8-safe column truncation and space-padding: copies at most max_cols
+ * Unicode codepoints (never splitting a multi-byte UTF-8 sequence) and
+ * right-pads with ASCII spaces to max_cols. Returns bytes written (excluding NUL). */
+size_t dtmail_utf8_pad_or_trunc(const char *src, int max_cols, char *dst, size_t dst_size);
 
 /* Groups and sorts items into conversation threads by In-Reply-To / normalized Subject.
  * Returns number of distinct threads. */

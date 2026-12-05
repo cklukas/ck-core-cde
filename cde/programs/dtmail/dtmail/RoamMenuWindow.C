@@ -103,6 +103,8 @@
 #include "SelectFileCmd.h"
 #include "RoamMenuWindow.h"
 #include "AccountSetupDialog.h"
+#include "BodySearchDialog.h"
+#include "CurlMailEngine.h"
 #include "MailAccountStore.h"
 #include "FolderSidebar.h"
 #include "MailQuickFilter.h"
@@ -110,8 +112,11 @@
 #include "ItipBanner.h"
 #include "MailToolbar.h"
 #include <X11/keysym.h>
+#include <X11/Xutil.h>
+#include <Xm/FileSB.h>
 #include <Xm/RowColumn.h>
 #include <Xm/PushB.h>
+#include <pthread.h>
 
 extern "C" int dtmail_current_msg_has_html(void);
 extern "C" int dtmail_open_current_html_in_browser(void);
@@ -442,12 +447,28 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
     _onboarding_dismissed = FALSE;
     _auto_sync_timer = 0;
     _thread_mode = FALSE;
-    _msg_context_menu = NULL;
+    _sort_descending = FALSE;
     _filter_active = FALSE;
-    _filter_saved_items = NULL;
-    _filter_saved_count = 0;
+    _quick_filter_query[0] = '\0';
+    _quick_filter_mode = DTMAIL_FILTER_ALL;
     _filter_index_map = NULL;
     _filter_map_count = 0;
+    _sender_key_desc_xms = NULL;
+    _subject_key_desc_xms = NULL;
+    _date_key_desc_xms = NULL;
+    _size_key_desc_xms = NULL;
+    _msg_toggle_read = NULL;
+    _msg_toggle_star = NULL;
+    _msg_archive = NULL;
+    _msg_junk = NULL;
+    _msg_open_html = NULL;
+    _msg_open_invite = NULL;
+    _msg_body_search = NULL;
+    _body_search_dialog = NULL;
+    _att_save_all = NULL;
+    _view_toggle_sidebar = NULL;
+    _view_toggle_filter = NULL;
+    _view_toggle_thread = NULL;
 
     
     _mailbox    = NULL;
@@ -858,6 +879,13 @@ RoamMenuWindow::createWorkArea(Widget parent)
             if (r) r->openFolderFromSidebar(mbox_path);
         },
         this);
+    dtmail_folder_sidebar_set_action_cb(
+        _folder_sidebar,
+        [](DtMailFolderAction action, const char *mbox_path, void *ud) {
+            RoamMenuWindow *r = (RoamMenuWindow *)ud;
+            if (r) r->handleSidebarAction((int)action, mbox_path);
+        },
+        this);
     dtmail_folder_sidebar_set_top_widget(_folder_sidebar, NULL);
     if (_toolbar) {
         // Hiding the toolbar re-attaches these to the top of the form.
@@ -898,9 +926,18 @@ RoamMenuWindow::createWorkArea(Widget parent)
     /* Inline Quick-Filter bar (Ctrl+/ or /) above message list headers */
     _quick_filter = dtmail_quick_filter_create(
         form2, _rowOfLabels,
-        [](const char *query, DtMailFilterMode mode, void *ud) {
+        [](const char *query, int mode_mask, void *ud) {
             RoamMenuWindow *r = (RoamMenuWindow *)ud;
-            if (r) r->applyQuickFilter(query, (int)mode);
+            if (r) r->applyQuickFilter(query, mode_mask);
+        },
+        this);
+    dtmail_quick_filter_set_nav_cb(
+        _quick_filter,
+        [](int action, void *ud) {
+            RoamMenuWindow *r = (RoamMenuWindow *)ud;
+            if (!r) return;
+            (void)action;
+            r->focusMessageList();
         },
         this);
 
@@ -2496,24 +2533,28 @@ RoamMenuWindow::last_sorted_by(SortBy type)
     switch (_last_sorted_by)
     {
 	case SortTimeDate:
-	    XtVaSetValues(_date_lbl, XmNlabelString, _date_key_xms, NULL);
+	    XtVaSetValues(_date_lbl, XmNlabelString,
+		_sort_descending && _date_key_desc_xms ? _date_key_desc_xms : _date_key_xms, NULL);
 	    ((SortCmd*)_view_sortTD)->setButtonState(TRUE,FALSE);
 	    if (buffer) mailrc->removeValue(error, buffer);
 	    break;
         case SortSender:
-	    XtVaSetValues(_sender_lbl, XmNlabelString, _sender_key_xms, NULL);
+	    XtVaSetValues(_sender_lbl, XmNlabelString,
+		_sort_descending && _sender_key_desc_xms ? _sender_key_desc_xms : _sender_key_xms, NULL);
 	    ((SortCmd*)_view_sortSender)->setButtonState(TRUE,FALSE);
 	    sprintf(id, "%d", SortSender);
 	    if (buffer) mailrc->setValue(error, buffer, id);
 	    break;
         case SortSubject:
-	    XtVaSetValues(_subject_lbl, XmNlabelString, _subject_key_xms, NULL);
+	    XtVaSetValues(_subject_lbl, XmNlabelString,
+		_sort_descending && _subject_key_desc_xms ? _subject_key_desc_xms : _subject_key_xms, NULL);
 	    ((SortCmd*)_view_sortSubject)->setButtonState(TRUE,FALSE);
 	    sprintf(id, "%d", SortSubject);
 	    if (buffer) mailrc->setValue(error, buffer, id);
 	    break;
         case SortSize:	
-	    XtVaSetValues(_size_lbl, XmNlabelString, _size_key_xms, NULL);
+	    XtVaSetValues(_size_lbl, XmNlabelString,
+		_sort_descending && _size_key_desc_xms ? _size_key_desc_xms : _size_key_xms, NULL);
 	    ((SortCmd*)_view_sortSize)->setButtonState(TRUE,FALSE);
 	    sprintf(id, "%d", SortSize);
 	    if (buffer) mailrc->setValue(error, buffer, id);
@@ -2524,7 +2565,8 @@ RoamMenuWindow::last_sorted_by(SortBy type)
 	    if (buffer) mailrc->setValue(error, buffer, id);
 	    break;
         default:
-	    XtVaSetValues(_date_lbl, XmNlabelString, _date_key_xms, NULL);
+	    XtVaSetValues(_date_lbl, XmNlabelString,
+		_sort_descending && _date_key_desc_xms ? _date_key_desc_xms : _date_key_xms, NULL);
 	    ((SortCmd*)_view_sortTD)->setButtonState(TRUE,FALSE);
 	    if (buffer) mailrc->removeValue(error, buffer);
 	    break;
@@ -3219,9 +3261,34 @@ dtmail_label_font_draws_utf8(Widget label, Boolean utf8_locale)
 }
 
 void
+RoamMenuWindow::sortByColumn(SortBy col)
+{
+    if (_last_sorted_by == col) {
+        _sort_descending = !_sort_descending;
+    } else {
+        _last_sorted_by = col;
+        _sort_descending = (col == SortTimeDate) ? TRUE : FALSE;
+    }
+    if (_list) {
+        _list->sort_messages();
+    }
+}
+
+void
+RoamMenuWindow::columnHeaderClickCB(Widget w, XtPointer cd, XtPointer)
+{
+    RoamMenuWindow *self = (RoamMenuWindow *)cd;
+    if (!self || !w) return;
+    if (w == self->_sender_lbl)       self->sortByColumn(SortSender);
+    else if (w == self->_subject_lbl) self->sortByColumn(SortSubject);
+    else if (w == self->_date_lbl)    self->sortByColumn(SortTimeDate);
+    else if (w == self->_size_lbl)    self->sortByColumn(SortSize);
+}
+
+void
 RoamMenuWindow::addToRowOfLabels(MsgScrollingList *msglist)
 {
-    XmString		 arrow, basexms, spaces, spaces_arrow;
+    XmString		 arrow, arrow_desc, basexms, spaces, spaces_arrow, spaces_arrow_desc;
 
     spaces = XmStringCreateLocalized((char *)"  ");
 
@@ -3229,78 +3296,107 @@ RoamMenuWindow::addToRowOfLabels(MsgScrollingList *msglist)
     _sender_xms = XmStringConcat(basexms, spaces);
     XmStringFree(basexms);
     _sender_lbl = XtVaCreateManagedWidget(
-				"Sender", xmLabelGadgetClass,
+				"Sender", xmPushButtonWidgetClass,
 				_rowOfLabels,
 				XmNlabelString, _sender_xms,
 				XmNalignment, XmALIGNMENT_BEGINNING,
+				XmNshadowThickness, 1,
+				XmNhighlightThickness, 0,
+				XmNmarginHeight, 1,
+				XmNmarginWidth, 2,
+				XmNtraversalOn, False,
 				NULL);
+    XtAddCallback(_sender_lbl, XmNactivateCallback, &RoamMenuWindow::columnHeaderClickCB, this);
 
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 15, "Subject"));
     _subject_xms = XmStringConcat(basexms, spaces);
     XmStringFree(basexms);
     _subject_lbl = XtVaCreateManagedWidget(
-				"Subject", xmLabelGadgetClass,
+				"Subject", xmPushButtonWidgetClass,
 				_rowOfLabels,
 				XmNlabelString, _subject_xms,
 				XmNalignment, XmALIGNMENT_BEGINNING,
+				XmNshadowThickness, 1,
+				XmNhighlightThickness, 0,
+				XmNmarginHeight, 1,
+				XmNmarginWidth, 2,
+				XmNtraversalOn, False,
 				NULL);
+    XtAddCallback(_subject_lbl, XmNactivateCallback, &RoamMenuWindow::columnHeaderClickCB, this);
 
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 16,"Date and Time"));
     _date_xms = XmStringConcat(basexms, spaces);
     XmStringFree(basexms);
     _date_lbl = XtVaCreateManagedWidget(
-				"DateTime", xmLabelGadgetClass,
+				"DateTime", xmPushButtonWidgetClass,
 				_rowOfLabels,
 				XmNlabelString, _date_xms,
 				XmNalignment, XmALIGNMENT_BEGINNING,
+				XmNshadowThickness, 1,
+				XmNhighlightThickness, 0,
+				XmNmarginHeight, 1,
+				XmNmarginWidth, 2,
+				XmNtraversalOn, False,
 				NULL);
+    XtAddCallback(_date_lbl, XmNactivateCallback, &RoamMenuWindow::columnHeaderClickCB, this);
 
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 17, "Size"));
     _size_xms = XmStringConcat(basexms, spaces);
     XmStringFree(basexms);
     _size_lbl = XtVaCreateManagedWidget(
-				"Size", xmLabelGadgetClass,
+				"Size", xmPushButtonWidgetClass,
 				_rowOfLabels,
 				XmNlabelString, _size_xms,
 				XmNalignment, XmALIGNMENT_BEGINNING,
+				XmNshadowThickness, 1,
+				XmNhighlightThickness, 0,
+				XmNmarginHeight, 1,
+				XmNmarginWidth, 2,
+				XmNtraversalOn, False,
 				NULL);
+    XtAddCallback(_size_lbl, XmNactivateCallback, &RoamMenuWindow::columnHeaderClickCB, this);
     XmStringFree(spaces);
 
-    // The sort-column indicator is text in the header labels' own font.
-    // It used to be byte 209 drawn through a separate rendition naming the
-    // core X "dtsymbol" font; where that font is absent (Xft, Wayland) the
-    // byte fell back to the label font and showed as a Latin-1 "N with
-    // tilde".  The list is always sorted ascending: U+25B2 where the font
-    // can draw it, an ASCII caret otherwise.
     Boolean utf8_ok = dtmail_label_font_draws_utf8(
 				_sender_lbl, dtmail_locale_is_utf8());
     spaces = XmStringCreateLocalized((char *)" ");
-    if (utf8_ok)
+    if (utf8_ok) {
 	arrow = XmStringCreate((char *)dtmail_sort_indicator(1),
 			       XmFONTLIST_DEFAULT_TAG);
-    else
+	arrow_desc = XmStringCreate((char *)"\xE2\x96\xBC",
+				    XmFONTLIST_DEFAULT_TAG);
+    } else {
 	arrow = XmStringCreateLocalized((char *)dtmail_sort_indicator(0));
+	arrow_desc = XmStringCreateLocalized((char *)"v");
+    }
     spaces_arrow = XmStringConcat(spaces, arrow);
+    spaces_arrow_desc = XmStringConcat(spaces, arrow_desc);
     XmStringFree(spaces);
 
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 14, "Sender"));
     _sender_key_xms = XmStringConcat(basexms, spaces_arrow);
+    _sender_key_desc_xms = XmStringConcat(basexms, spaces_arrow_desc);
     XmStringFree(basexms);
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 15, "Subject"));
     _subject_key_xms = XmStringConcat(basexms, spaces_arrow);
+    _subject_key_desc_xms = XmStringConcat(basexms, spaces_arrow_desc);
     XmStringFree(basexms);
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 16,"Date and Time"));
     _date_key_xms = XmStringConcat(basexms, spaces_arrow);
+    _date_key_desc_xms = XmStringConcat(basexms, spaces_arrow_desc);
     XmStringFree(basexms);
     basexms = XmStringCreateLocalized(CATGETS(DT_catd, 1, 17, "Size"));
     _size_key_xms = XmStringConcat(basexms, spaces_arrow);
+    _size_key_desc_xms = XmStringConcat(basexms, spaces_arrow_desc);
     XmStringFree(basexms);
 
-    // Adjust labels so the align on the columns
+    // Adjust labels so they align on the columns
     msglist->layoutLabels(_sender_lbl, _subject_lbl, _date_lbl, _size_lbl);
 
     XmStringFree(arrow);
+    XmStringFree(arrow_desc);
     XmStringFree(spaces_arrow);
+    XmStringFree(spaces_arrow_desc);
     return;
 }
 
@@ -3597,37 +3693,100 @@ public:
     const char *const className() override { return "MailRulesCmd"; }
 };
 
-class ToggleSidebarCmd : public NoUndoCmd {
+class ToggleSidebarCmd : public ToggleButtonCmd {
     RoamMenuWindow *_rmw;
 public:
     ToggleSidebarCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
-        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+        : ToggleButtonCmd(name, label, active), _rmw(rmw) {}
     void doit() override {
+        if (_rmw) _rmw->toggleFolderSidebar();
+    }
+    void undoit() override {
         if (_rmw) _rmw->toggleFolderSidebar();
     }
     const char *const className() override { return "ToggleSidebarCmd"; }
 };
 
-class ToggleQuickFilterCmd : public NoUndoCmd {
+class ToggleQuickFilterCmd : public ToggleButtonCmd {
     RoamMenuWindow *_rmw;
 public:
     ToggleQuickFilterCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
-        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+        : ToggleButtonCmd(name, label, active), _rmw(rmw) {}
     void doit() override {
+        if (_rmw) _rmw->toggleQuickFilter();
+    }
+    void undoit() override {
         if (_rmw) _rmw->toggleQuickFilter();
     }
     const char *const className() override { return "ToggleQuickFilterCmd"; }
 };
 
-class ToggleThreadModeCmd : public NoUndoCmd {
+class ToggleThreadModeCmd : public ToggleButtonCmd {
     RoamMenuWindow *_rmw;
 public:
     ToggleThreadModeCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
-        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+        : ToggleButtonCmd(name, label, active), _rmw(rmw) {}
     void doit() override {
         if (_rmw) _rmw->toggleThreadMode();
     }
+    void undoit() override {
+        if (_rmw) _rmw->toggleThreadMode();
+    }
     const char *const className() override { return "ToggleThreadModeCmd"; }
+};
+
+class ToggleReadUnreadCmd : public NoUndoCmd {
+    RoamMenuWindow *_rmw;
+public:
+    ToggleReadUnreadCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
+        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+    void doit() override { if (_rmw) _rmw->toggleReadUnreadSelected(); }
+    const char *const className() override { return "ToggleReadUnreadCmd"; }
+};
+
+class ToggleStarCmd : public NoUndoCmd {
+    RoamMenuWindow *_rmw;
+public:
+    ToggleStarCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
+        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+    void doit() override { if (_rmw) _rmw->toggleStarSelected(); }
+    const char *const className() override { return "ToggleStarCmd"; }
+};
+
+class ArchiveMsgCmd : public NoUndoCmd {
+    RoamMenuWindow *_rmw;
+public:
+    ArchiveMsgCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
+        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+    void doit() override { if (_rmw) _rmw->archiveSelected(); }
+    const char *const className() override { return "ArchiveMsgCmd"; }
+};
+
+class JunkMsgCmd : public NoUndoCmd {
+    RoamMenuWindow *_rmw;
+public:
+    JunkMsgCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
+        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+    void doit() override { if (_rmw) _rmw->junkSelected(); }
+    const char *const className() override { return "JunkMsgCmd"; }
+};
+
+class BodySearchCmd : public NoUndoCmd {
+    RoamMenuWindow *_rmw;
+public:
+    BodySearchCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
+        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+    void doit() override { if (_rmw) _rmw->openBodySearchDialog(); }
+    const char *const className() override { return "BodySearchCmd"; }
+};
+
+class SaveAllAttachmentsCmd : public NoUndoCmd {
+    RoamMenuWindow *_rmw;
+public:
+    SaveAllAttachmentsCmd(char *name, char *label, int active, RoamMenuWindow *rmw)
+        : NoUndoCmd(name, label, active), _rmw(rmw) {}
+    void doit() override { if (_rmw) _rmw->saveAllAttachments(); }
+    const char *const className() override { return "SaveAllAttachmentsCmd"; }
 };
 
 class AccountsSetupCmd : public NoUndoCmd {
@@ -3667,14 +3826,14 @@ public:
         : NoUndoCmd(name, label, active), _rmw(rmw) {}
     void doit() override {
         if (!_rmw) return;
-        if (!dtmail_itip_has_current()) {
+        int rc = _rmw->openCurrentInviteInDtcm();
+        if (rc == 1) {
             _rmw->message((char *)"Current message does not contain a calendar invitation.");
-            return;
-        }
-        if (dtmail_itip_open_current_in_dtcm() == 0)
+        } else if (rc == 0) {
             _rmw->message((char *)"Saved invitation and opened Calendar (dtcm).");
-        else
+        } else {
             _rmw->message((char *)"Could not launch Calendar (dtcm).");
+        }
     }
     const char *const className() override { return "OpenInviteDtcmCmd"; }
 };
@@ -3786,8 +3945,6 @@ RoamMenuWindow::construct_file_menu()
     cmdList->add(new AccountsSetupCmd((char *)"AccountsSetup", (char *)"Accounts & Servers...", TRUE, this));
     cmdList->add(new SyncRemoteMailCmd((char *)"SyncRemoteMail", (char *)"Sync Remote Mail", TRUE, this));
     cmdList->add(new MailRulesCmd((char *)"MailRules", (char *)"Mail Rules...", TRUE, this));
-    cmdList->add(new OpenHtmlBrowserCmd((char *)"OpenHtmlBrowser", (char *)"Open HTML in Browser", TRUE, this));
-    cmdList->add(new OpenInviteDtcmCmd((char *)"OpenInviteDtcm", (char *)"Open Invite in Calendar (dtcm)", TRUE, this));
     cmdList->add(theRoamApp.mailOptions());
     cmdList->add(_file_separator);
     cmdList->add(_file_quit);
@@ -3974,13 +4131,21 @@ RoamMenuWindow::construct_message_menu()
     _msg_undelete_last       = new UndeleteCmd ( 
 				"Undelete Last",
 				CATGETS(DT_catd, 1, 38, "Undelete Last"),
-				TRUE, this, FALSE );
+				FALSE, this, FALSE );
 
     _msg_undelete_from_list   = new UndeleteCmd(
 				"Undelete From List...",
 				CATGETS(DT_catd, 1, 39,
 					"Undelete From List..."), 
-				TRUE, this, TRUE);
+				FALSE, this, TRUE);
+
+    _msg_toggle_read  = new ToggleReadUnreadCmd((char *)"MarkReadUnread", (char *)"Mark Read / Unread", TRUE, this);
+    _msg_toggle_star  = new ToggleStarCmd((char *)"StarUnstar", (char *)"Star / Unstar", TRUE, this);
+    _msg_archive      = new ArchiveMsgCmd((char *)"Archive", (char *)"Archive", TRUE, this);
+    _msg_junk         = new JunkMsgCmd((char *)"MoveToJunk", (char *)"Move to Junk", TRUE, this);
+    _msg_open_html    = new OpenHtmlBrowserCmd((char *)"OpenHtmlBrowser", (char *)"Open HTML in Browser", FALSE, this);
+    _msg_open_invite  = new OpenInviteDtcmCmd((char *)"OpenInviteDtcm", (char *)"Open Invite in Calendar (dtcm)", FALSE, this);
+    _msg_body_search  = new BodySearchCmd((char *)"SearchMailBodies", (char *)"Search Mail Bodies...", TRUE, this);
 
     // Message Menu
     
@@ -3992,7 +4157,20 @@ RoamMenuWindow::construct_message_menu()
     cmdList->add(_copyto_cmdlist);
     cmdList->add(_msg_print);
     cmdList->add(_msg_find);
+    cmdList->add(_msg_body_search);
     cmdList->add(_msg_select_all);
+
+    cmdList->add(_msg_separator);
+
+    cmdList->add(_msg_toggle_read);
+    cmdList->add(_msg_toggle_star);
+    cmdList->add(_msg_archive);
+    cmdList->add(_msg_junk);
+
+    cmdList->add(_msg_separator);
+
+    cmdList->add(_msg_open_html);
+    cmdList->add(_msg_open_invite);
 
     cmdList->add(_msg_separator);
 
@@ -4019,25 +4197,30 @@ RoamMenuWindow::construct_message_popup(void)
 {
    _msgsPopup_cmdlist = new CmdList( "MsgsPopup", "MsgsPopup");
 
-   LabelCmd *title     = new LabelCmd (
-			"Mailer - Messages",
-                        CATGETS(DT_catd, 1, 42, "Mailer - Messages"), TRUE);
    _msgsPopup_separator = new SeparatorCmd( "Separator","Separator", TRUE );
-   _msgsPopup_cmdlist->add(title);
+   _msgsPopup_cmdlist->add(_comp_replySender);
+   _msgsPopup_cmdlist->add(_comp_replyAll);
+   _msgsPopup_cmdlist->add(_comp_forward);
+   _msgsPopup_cmdlist->add(_msgsPopup_separator);
+   _msgsPopup_cmdlist->add(_msg_toggle_read);
+   _msgsPopup_cmdlist->add(_msg_toggle_star);
+   _msgsPopup_cmdlist->add(_msgsPopup_separator);
+   _msgsPopup_cmdlist->add(_move_cmdlist);
+   _msgsPopup_cmdlist->add(_copyto_cmdlist);
+   _msgsPopup_cmdlist->add(_msg_archive);
+   _msgsPopup_cmdlist->add(_msg_junk);
+   _msgsPopup_cmdlist->add(_msgsPopup_separator);
+   _msgsPopup_cmdlist->add(_msg_open);
+   _msgsPopup_cmdlist->add(_msg_print);
    _msgsPopup_cmdlist->add(_msgsPopup_separator);
    _msgsPopup_cmdlist->add(_msg_delete);
    _msgsPopup_cmdlist->add(_msg_undelete_last);
-   _msgsPopup_cmdlist->add(_msg_print);
-   _msgsPopup_cmdlist->add(_comp_replySender);
-   _msgsPopup_cmdlist->add(_move_cmdlist);
-   _msgsPopup_cmdlist->add(_msg_save_as);
-   _msgsPopup_cmdlist->add(_file_check_new_mail);
 
-   Widget parent = XtParent(_list->get_scrolling_list());
-   _menuPopupMsgs = new MenuBar(parent, "RoamMsgsPopup", XmMENU_POPUP);
+   Widget lw = _list->get_scrolling_list();
+   _menuPopupMsgs = new MenuBar(lw, "RoamMsgsPopup", XmMENU_POPUP);
    _msgsPopupMenu = _menuPopupMsgs->addCommands(_msgsPopup_cmdlist, 
 			FALSE, XmMENU_POPUP);
-   XtAddEventHandler(parent, ButtonPressMask,
+   XtAddEventHandler(lw, ButtonPressMask,
                         FALSE, MenuButtonHandler, (XtPointer) this);
    
    _msgsPopupMoveMenu = _move_cmdlist->getPaneWidget();
@@ -4049,7 +4232,6 @@ RoamMenuWindow::construct_message_popup(void)
    XtAddCallback(_msgsPopupMoveMenu, XmNmapCallback, &RoamMenuWindow::map_menu, NULL);
 
    XtSetSensitive(_msgsPopupMoveMenu, TRUE);
- 
 }
 
 void
@@ -4167,12 +4349,19 @@ void RoamMenuWindow::construct_view_menu()
     cmdList->add(_view_sortSubject);
     cmdList->add(_view_sortSize);
     cmdList->add(_view_sortStatus);
+    _view_toggle_sidebar = new ToggleSidebarCmd((char *)"ToggleSidebar", (char *)"Folders Sidebar", TRUE, this);
+    _view_toggle_filter  = new ToggleQuickFilterCmd((char *)"ToggleQuickFilter", (char *)"Quick Filter", TRUE, this);
+    _view_toggle_thread  = new ToggleThreadModeCmd((char *)"ToggleThreadMode", (char *)"Thread by Conversation", TRUE, this);
+
     cmdList->add(_view_separator);
-    cmdList->add(new ToggleSidebarCmd((char *)"ToggleSidebar", (char *)"Folders Sidebar (Ctrl+B)", TRUE, this));
-    cmdList->add(new ToggleQuickFilterCmd((char *)"ToggleQuickFilter", (char *)"Quick Filter (Ctrl+/)", TRUE, this));
-    cmdList->add(new ToggleThreadModeCmd((char *)"ToggleThreadMode", (char *)"Thread by Conversation", TRUE, this));
+    cmdList->add(_view_toggle_sidebar);
+    cmdList->add(_view_toggle_filter);
+    cmdList->add(_view_toggle_thread);
     
     Widget view_pane = _menuBar->addCommands ( cmdList );
+    _view_toggle_sidebar->setButtonState(TRUE, FALSE);
+    _view_toggle_filter->setButtonState(TRUE, FALSE);
+    _view_toggle_thread->setButtonState(FALSE, FALSE);
     dtmail_toolbar_add_menu_entries(
 		dtmail_toolbar_main_catalog(theRoamApp.baseWidget()),
 		view_pane, -1);
@@ -4377,6 +4566,12 @@ RoamMenuWindow::construct_attachment_menu()
 				this,
 				this->baseWidget());
 
+    _att_save_all = new SaveAllAttachmentsCmd(
+				(char *)"Save All Attachments...",
+				(char *)"Save All Attachments...",
+				FALSE,
+				this);
+
     _att_select_all = new SelectAllAttachsCmd(
 					"Select All",
 					CATGETS(
@@ -4392,6 +4587,7 @@ RoamMenuWindow::construct_attachment_menu()
 					) 
 				);
     _att_cmdlist->add(_att_save);
+    _att_cmdlist->add(_att_save_all);
     _att_cmdlist->add(_att_select_all);
 
     // Create a pulldown from the items in the list.  Retain a handle
@@ -4414,6 +4610,7 @@ RoamMenuWindow::construct_attachment_popup(void)
     _attPopup_cmdlist->add(title);
     _attPopup_cmdlist->add(_attPopup_separator);
     _attPopup_cmdlist->add(_att_save);
+    _attPopup_cmdlist->add(_att_save_all);
     _attPopup_cmdlist->add(_att_select_all);
     _menuPopupAtt = new MenuBar(_my_editor->attachArea()->getClipWindow(), 
 					"RoamAttachmentPopup", XmMENU_POPUP);
@@ -4524,17 +4721,25 @@ RoamMenuWindow::load_mailbox(
 	this->message(CATGETS(DT_catd, 3, 28, "Empty container"));
 	setIconName(EmptyIcon);
 	clearMessageHeaderCard();
+	clearItipBanner();
 	if (_my_editor && _my_editor->textEditor()) {
 	    _my_editor->textEditor()->clear_contents();
+	    _my_editor->showMessageSignature(NULL);
 	}
+	setPreviewEmpty(TRUE);
+	deactivate_default_message_menu();
     }
 
     _list->sort_messages();
+    updateListEmptyState();
+    updateUndeleteSensitivity();
 
     if (_list->get_num_messages() > 0) {
 	DtMailEnv sel_err;
 	sel_err.clear();
-	_list->display_message(sel_err, 1);
+	setPreviewEmpty(FALSE);
+	/* Preview first message without silently marking unread messages read on folder open */
+	_list->display_message(sel_err, 1, FALSE);
     }
 
     theRoamApp.unbusyAllWindows();
@@ -4619,6 +4824,11 @@ RoamMenuWindow::syncViewAndStore(
 
 	tmpMH = va_arg(args, DtMailMessageHandle);
 	this->_list->load_headers(error, tmpMH);
+	if (_filter_active) {
+	    rebuildMessageListView();
+	}
+	updateListEmptyState();
+	refreshFolderSidebar();
 
 	newMailIndicators();
 
@@ -5186,6 +5396,21 @@ RoamMenuWindow::all_attachments_deselected()
 }
 
 void
+RoamMenuWindow::updateUndeleteSensitivity()
+{
+    Boolean has_deleted = (_list && _list->get_num_deleted_messages() > 0) ? TRUE : FALSE;
+    if (_msg_undelete_last) {
+	if (has_deleted) _msg_undelete_last->activate();
+	else _msg_undelete_last->deactivate();
+    }
+    if (_msg_undelete_from_list) {
+	if (has_deleted) _msg_undelete_from_list->activate();
+	else _msg_undelete_from_list->deactivate();
+    }
+    requestToolbarUpdate();
+}
+
+void
 RoamMenuWindow::activate_default_message_menu()
 {
     
@@ -5198,6 +5423,10 @@ RoamMenuWindow::activate_default_message_menu()
     _msg_print->activate();
 
     _msg_delete->activate();
+    if (_msg_toggle_read) _msg_toggle_read->activate();
+    if (_msg_toggle_star) _msg_toggle_star->activate();
+    if (_msg_archive) _msg_archive->activate();
+    if (_msg_junk) _msg_junk->activate();
 
     requestToolbarUpdate();
 }
@@ -5215,6 +5444,10 @@ RoamMenuWindow::deactivate_default_message_menu()
     _msg_print->deactivate();
 
     _msg_delete->deactivate();
+    if (_msg_toggle_read) _msg_toggle_read->deactivate();
+    if (_msg_toggle_star) _msg_toggle_star->deactivate();
+    if (_msg_archive) _msg_archive->deactivate();
+    if (_msg_junk) _msg_junk->deactivate();
 
     requestToolbarUpdate();
 }  
@@ -5223,12 +5456,14 @@ void
 RoamMenuWindow::activate_default_attach_menu()
 {
     _att_select_all->activate();
+    if (_att_save_all) _att_save_all->activate();
 }
 
 void
 RoamMenuWindow::deactivate_default_attach_menu()
 {
     _att_select_all->deactivate();
+    if (_att_save_all) _att_save_all->deactivate();
 }
 
 // A file name as one word for the shell.
@@ -5690,20 +5925,32 @@ RoamMenuWindow::postMsgsPopup(XEvent *event)
 
 void
 RoamMenuWindow::MenuButtonHandler(
-    Widget ,
+    Widget w,
     XtPointer cd,
     XEvent *event,
     Boolean *)
 {
 	RoamMenuWindow *obj = (RoamMenuWindow *)cd;
 
-	if(event->xany.type != ButtonPress)
+	if (!obj || !event || event->xany.type != ButtonPress)
 		return;
 
 	XButtonEvent *be = (XButtonEvent *)event;
 
-	if((int)be->button == theApplication->bMenuButton())
+	if ((int)be->button == theApplication->bMenuButton()) {
+		/* Select the message row under the pointer if not already selected */
+		if (obj->_list && w == obj->_list->get_scrolling_list()) {
+			int pos = XmListYToPos(w, be->y);
+			int count = 0;
+			XtVaGetValues(w, XmNitemCount, &count, NULL);
+			if (pos >= 1 && pos <= count && !XmListPosSelected(w, pos)) {
+				XmListDeselectAllItems(w);
+				XmListSelectPos(w, pos, True);
+			}
+		}
+		obj->updateUndeleteSensitivity();
 		obj->postMsgsPopup(event);
+	}
 }
 
 void
@@ -5878,54 +6125,6 @@ RoamMenuWindow::sync_work_area_size(void)
     _workarea_height = height;
 }
 
-static void dtmail_ctx_reply_cb(Widget, XtPointer cd, XtPointer)
-{
-    RoamMenuWindow *r = (RoamMenuWindow *)cd;
-    if (r) r->invokeReplySender();
-}
-
-static void dtmail_ctx_reply_all_cb(Widget, XtPointer cd, XtPointer)
-{
-    RoamMenuWindow *r = (RoamMenuWindow *)cd;
-    if (r) r->invokeReplyAll();
-}
-
-static void dtmail_ctx_forward_cb(Widget, XtPointer cd, XtPointer)
-{
-    RoamMenuWindow *r = (RoamMenuWindow *)cd;
-    if (r) r->invokeForward();
-}
-
-static void dtmail_ctx_delete_cb(Widget, XtPointer cd, XtPointer)
-{
-    RoamMenuWindow *r = (RoamMenuWindow *)cd;
-    if (r) r->invokeDelete();
-}
-
-static void dtmail_ctx_star_cb(Widget, XtPointer cd, XtPointer)
-{
-    RoamMenuWindow *r = (RoamMenuWindow *)cd;
-    if (r) r->toggleStarSelected();
-}
-
-static void dtmail_ctx_unread_cb(Widget, XtPointer cd, XtPointer)
-{
-    RoamMenuWindow *r = (RoamMenuWindow *)cd;
-    if (r) r->toggleReadUnreadSelected();
-}
-
-static void dtmail_ctx_archive_cb(Widget, XtPointer cd, XtPointer)
-{
-    RoamMenuWindow *r = (RoamMenuWindow *)cd;
-    if (r) r->archiveSelected();
-}
-
-static void dtmail_ctx_junk_cb(Widget, XtPointer cd, XtPointer)
-{
-    RoamMenuWindow *r = (RoamMenuWindow *)cd;
-    if (r) r->junkSelected();
-}
-
 static void dtmail_filtered_select_cb(Widget, XtPointer cd, XtPointer call_data)
 {
     RoamMenuWindow *r = (RoamMenuWindow *)cd;
@@ -5935,22 +6134,20 @@ static void dtmail_filtered_select_cb(Widget, XtPointer cd, XtPointer call_data)
     }
 }
 
-static void dtmail_ctx_popup_handler(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
-{
-    (void)w;
-    (void)cont;
-    Widget popup = (Widget)cd;
-    if (!popup || !ev || ev->type != ButtonPress) return;
-    if (ev->xbutton.button != Button3) return;
-    XmMenuPosition(popup, &ev->xbutton);
-    XtManageChild(popup);
-}
-
 static void dtmail_list_key_handler(Widget, XtPointer cd, XEvent *ev, Boolean *)
 {
     RoamMenuWindow *r = (RoamMenuWindow *)cd;
     if (!r || !ev || ev->type != KeyPress) return;
-    KeySym ks = XLookupKeysym(&ev->xkey, 0);
+    char ch[8] = "";
+    KeySym ks = NoSymbol;
+    int n = XLookupString(&ev->xkey, ch, (int)sizeof(ch) - 1, &ks, NULL);
+    /* Layout-aware: if the typed character is '/' (e.g. Shift+7 on German/Nordic),
+     * normalize to XK_slash so Quick Filter shortcut works on non-US keyboards. */
+    if (n == 1 && ch[0] == '/') {
+        ks = XK_slash;
+    } else if (ks == NoSymbol) {
+        ks = XLookupKeysym(&ev->xkey, 0);
+    }
     r->dispatchShortcutKey((unsigned long)ks, ev->xkey.state);
 }
 
@@ -5961,38 +6158,9 @@ RoamMenuWindow::setupModernInteractions()
     Widget lw = _list->get_scrolling_list();
     if (!lw) return;
 
-    if (!_msg_context_menu) {
-        _msg_context_menu = XmCreatePopupMenu(lw, (char *)"MsgContextMenu", NULL, 0);
-        Widget b1 = XtVaCreateManagedWidget("CtxReply", xmPushButtonWidgetClass,
-            _msg_context_menu, XmNlabelString, XmStringCreateLocalized((char *)"Reply (R)"), NULL);
-        XtAddCallback(b1, XmNactivateCallback, dtmail_ctx_reply_cb, this);
-        Widget b2 = XtVaCreateManagedWidget("CtxReplyAll", xmPushButtonWidgetClass,
-            _msg_context_menu, XmNlabelString, XmStringCreateLocalized((char *)"Reply All (A)"), NULL);
-        XtAddCallback(b2, XmNactivateCallback, dtmail_ctx_reply_all_cb, this);
-        Widget b3 = XtVaCreateManagedWidget("CtxForward", xmPushButtonWidgetClass,
-            _msg_context_menu, XmNlabelString, XmStringCreateLocalized((char *)"Forward (F)"), NULL);
-        XtAddCallback(b3, XmNactivateCallback, dtmail_ctx_forward_cb, this);
-        Widget b5 = XtVaCreateManagedWidget("CtxStar", xmPushButtonWidgetClass,
-            _msg_context_menu, XmNlabelString, XmStringCreateLocalized((char *)"Star / Unstar (S)"), NULL);
-        XtAddCallback(b5, XmNactivateCallback, dtmail_ctx_star_cb, this);
-        Widget b6 = XtVaCreateManagedWidget("CtxUnread", xmPushButtonWidgetClass,
-            _msg_context_menu, XmNlabelString, XmStringCreateLocalized((char *)"Mark Read / Unread (U)"), NULL);
-        XtAddCallback(b6, XmNactivateCallback, dtmail_ctx_unread_cb, this);
-        Widget b7 = XtVaCreateManagedWidget("CtxArchive", xmPushButtonWidgetClass,
-            _msg_context_menu, XmNlabelString, XmStringCreateLocalized((char *)"Archive (E)"), NULL);
-        XtAddCallback(b7, XmNactivateCallback, dtmail_ctx_archive_cb, this);
-        Widget b8 = XtVaCreateManagedWidget("CtxJunk", xmPushButtonWidgetClass,
-            _msg_context_menu, XmNlabelString, XmStringCreateLocalized((char *)"Move to Junk"), NULL);
-        XtAddCallback(b8, XmNactivateCallback, dtmail_ctx_junk_cb, this);
-        Widget b4 = XtVaCreateManagedWidget("CtxDelete", xmPushButtonWidgetClass,
-            _msg_context_menu, XmNlabelString, XmStringCreateLocalized((char *)"Delete (Del)"), NULL);
-        XtAddCallback(b4, XmNactivateCallback, dtmail_ctx_delete_cb, this);
-
-        XtAddEventHandler(lw, ButtonPressMask, False,
-                          dtmail_ctx_popup_handler, (XtPointer)_msg_context_menu);
-        XtAddCallback(lw, XmNextendedSelectionCallback, dtmail_filtered_select_cb, this);
-        XtAddCallback(lw, XmNbrowseSelectionCallback, dtmail_filtered_select_cb, this);
-    }
+    /* MsgScrollingList::extendedSelectionCallback already maps visible->model
+     * via visiblePosToModelPos(); only bind browse selection + keyboard handler. */
+    XtAddCallback(lw, XmNbrowseSelectionCallback, dtmail_filtered_select_cb, this);
     XtAddEventHandler(lw, KeyPressMask, False, dtmail_list_key_handler, (XtPointer)this);
 }
 
@@ -6021,6 +6189,14 @@ RoamMenuWindow::dispatchShortcutKey(unsigned long keysym, unsigned int state)
         case XK_k:
         case XK_K:
             if (_list) _list->select_prev_item();
+            break;
+        case XK_n:
+        case XK_N:
+            if (_list) _list->select_next_unread();
+            break;
+        case XK_p:
+        case XK_P:
+            if (_list) _list->select_prev_unread();
             break;
         case XK_r:
         case XK_R:
@@ -6054,10 +6230,109 @@ RoamMenuWindow::dispatchShortcutKey(unsigned long keysym, unsigned int state)
     }
 }
 
+typedef struct {
+    DtMailAccount acct;
+    char secret[512];
+    char folder[128];
+    unsigned long uid;
+    char flag[32];
+    int add_flag;
+} RemoteFlagJob;
+
+static void *
+remote_flag_worker(void *arg)
+{
+    RemoteFlagJob *job = (RemoteFlagJob *)arg;
+    if (job) {
+        char err[256] = "";
+        (void)dtmail_imap_set_flag(&job->acct, job->secret, job->folder,
+                                   job->uid, job->flag, job->add_flag,
+                                   err, sizeof(err));
+        memset(job->secret, 0, sizeof(job->secret));
+        free(job);
+    }
+    return NULL;
+}
+
+static const DtMailAccount *
+find_account_for_mbox(const char *mbox_path, char *folder_out, size_t folder_len)
+{
+    if (folder_out && folder_len > 0) folder_out[0] = '\0';
+    if (!mbox_path || !mbox_path[0]) return NULL;
+    const char *home = getenv("HOME");
+    if (!home || !home[0]) return NULL;
+    int naccts = dtmail_accounts_count();
+    for (int i = 0; i < naccts; i++) {
+        const DtMailAccount *a = dtmail_accounts_get(i);
+        if (!a || !a->id[0]) continue;
+        char safe_id[64];
+        dtmail_sanitize_path_component(a->id, safe_id, sizeof(safe_id));
+        char prefix[1152];
+        snprintf(prefix, sizeof(prefix), "%s/.dt/mail/%s/", home, safe_id);
+        size_t plen = strlen(prefix);
+        if (plen > 0 && strncmp(mbox_path, prefix, plen) == 0) {
+            if (folder_out && folder_len > 0) {
+                const char *rest = mbox_path + plen;
+                while (*rest == '/') rest++;
+                snprintf(folder_out, folder_len, "%s", rest[0] ? rest : "INBOX");
+            }
+            return a;
+        }
+    }
+    return NULL;
+}
+
+void
+RoamMenuWindow::syncRemoteMessageFlag(DtMail::Message *msg, const char *flag, int add_flag)
+{
+    if (!msg || !flag || !_mailbox_fullpath) return;
+    char folder[128] = "";
+    const DtMailAccount *acct = find_account_for_mbox(_mailbox_fullpath, folder, sizeof(folder));
+    if (!acct || !acct->imap_host[0]) return;
+
+    DtMailEnv err;
+    err.clear();
+    DtMail::Envelope *env = msg->getEnvelope(err);
+    if (!env || err.isSet()) return;
+
+    unsigned long uid = 0;
+    DtMailValueSeq vals;
+    env->getHeader(err, "X-DtMail-UID", DTM_FALSE, vals);
+    if (err.isSet() || vals.length() == 0) {
+        err.clear();
+        vals.clear();
+        env->getHeader(err, "X-UID", DTM_FALSE, vals);
+    }
+    if (!err.isSet() && vals.length() > 0 && vals[0]->raw()) {
+        uid = strtoul(vals[0]->raw(), NULL, 10);
+    }
+    if (uid == 0) return;
+
+    RemoteFlagJob *job = (RemoteFlagJob *)calloc(1, sizeof(RemoteFlagJob));
+    if (!job) return;
+    job->acct = *acct;
+    const char *kind = (acct->auth_mode == DTMAIL_AUTH_OAUTH2) ? "oauth_access" : "password";
+    (void)dtmail_keyring_lookup(acct->id, kind, job->secret, sizeof(job->secret));
+    snprintf(job->folder, sizeof(job->folder), "%s", folder[0] ? folder : "INBOX");
+    job->uid = uid;
+    snprintf(job->flag, sizeof(job->flag), "%s", flag);
+    job->add_flag = add_flag;
+
+    pthread_t th;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&th, &attr, remote_flag_worker, job) != 0) {
+        memset(job->secret, 0, sizeof(job->secret));
+        free(job);
+    }
+    pthread_attr_destroy(&attr);
+}
+
 void
 RoamMenuWindow::toggleStarSelected()
 {
-    if (!_list) return;
+    if (!_list || !_mailbox) return;
     Widget lw = _list->get_scrolling_list();
     if (!lw) return;
     int *pos_list = NULL, pos_cnt = 0;
@@ -6065,45 +6340,57 @@ RoamMenuWindow::toggleStarSelected()
         if (pos_list) XtFree((char *)pos_list);
         return;
     }
-    int pos = pos_list[0];
-    XtFree((char *)pos_list);
 
-    XmStringTable items = NULL;
-    int count = 0;
-    XtVaGetValues(lw, XmNitems, &items, XmNitemCount, &count, NULL);
-    if (pos < 1 || pos > count) return;
-    char *txt = NULL;
-    if (!XmStringGetLtoR(items[pos - 1], XmFONTLIST_DEFAULT_TAG, &txt) || !txt) return;
+    /* Decide target state from the first selected message so multi-select toggles consistently */
+    int first_model = visiblePosToModelPos(pos_list[0]);
+    MsgStruct *first_ms = _list->get_message_struct(first_model);
+    if (!first_ms) { XtFree((char *)pos_list); return; }
+    DtMailEnv err;
+    err.clear();
+    DtMail::Message *first_msg = _mailbox->getMessage(err, first_ms->message_handle);
+    if (!first_msg || err.isSet()) { XtFree((char *)pos_list); return; }
+    int target_star = (_list->isMessageStarred(first_msg) == DTM_TRUE) ? 0 : 1;
 
-    char buf[1024];
-    int starred_now = 0;
-    if (txt[0] == '*' && txt[1] == ' ') {
-        snprintf(buf, sizeof(buf), "%s", txt + 2);
-        starred_now = 0;
-    } else {
-        snprintf(buf, sizeof(buf), "* %s", txt);
-        starred_now = 1;
-    }
-    XtFree(txt);
-
-    XmString ns = XmStringCreateLocalized(buf);
-    XmListReplaceItemsPosUnselected(lw, &ns, 1, pos);
-    XmListSelectPos(lw, pos, False);
-    if (_filter_active && pos - 1 < _filter_map_count) {
-        int orig_idx = _filter_index_map[pos - 1] - 1;
-        if (orig_idx >= 0 && orig_idx < _filter_saved_count) {
-            XmStringFree(_filter_saved_items[orig_idx]);
-            _filter_saved_items[orig_idx] = XmStringCopy(ns);
+    for (int i = 0; i < pos_cnt; i++) {
+        int vis_pos = pos_list[i];
+        int model_pos = visiblePosToModelPos(vis_pos);
+        MsgStruct *ms = _list->get_message_struct(model_pos);
+        if (!ms) continue;
+        err.clear();
+        DtMail::Message *msg = _mailbox->getMessage(err, ms->message_handle);
+        if (!msg || err.isSet()) continue;
+        DtMail::Envelope *env = msg->getEnvelope(err);
+        if (!env || err.isSet()) continue;
+        if (target_star) {
+            env->setHeader(err, "X-DtMail-Starred", DTM_TRUE, "1");
+        } else {
+            env->removeHeader(err, "X-DtMail-Starred");
+        }
+        syncRemoteMessageFlag(msg, "\\Flagged", target_star);
+        if (!_filter_active) {
+            XmString ns = _list->formatHeaderForMessage(model_pos);
+            XmListReplaceItemsPosUnselected(lw, &ns, 1, vis_pos);
+            XmStringFree(ns);
         }
     }
-    XmStringFree(ns);
-    this->message((char *)(starred_now ? "Message starred." : "Star removed."));
+
+    if (_filter_active) {
+        rebuildMessageListView();
+    } else {
+        XtVaSetValues(lw, XmNselectionPolicy, XmMULTIPLE_SELECT, NULL);
+        for (int i = 0; i < pos_cnt; i++) {
+            XmListSelectPos(lw, pos_list[i], False);
+        }
+        XtVaSetValues(lw, XmNselectionPolicy, XmEXTENDED_SELECT, NULL);
+    }
+    XtFree((char *)pos_list);
+    this->message((char *)(target_star ? "Message(s) starred." : "Star removed."));
 }
 
 void
 RoamMenuWindow::toggleReadUnreadSelected()
 {
-    if (!_list) return;
+    if (!_list || !_mailbox) return;
     Widget lw = _list->get_scrolling_list();
     if (!lw) return;
     int *pos_list = NULL, pos_cnt = 0;
@@ -6111,48 +6398,60 @@ RoamMenuWindow::toggleReadUnreadSelected()
         if (pos_list) XtFree((char *)pos_list);
         return;
     }
-    int pos = pos_list[0];
-    XtFree((char *)pos_list);
 
-    XmStringTable items = NULL;
-    int count = 0;
-    XtVaGetValues(lw, XmNitems, &items, XmNitemCount, &count, NULL);
-    if (pos < 1 || pos > count) return;
-    char *txt = NULL;
-    if (!XmStringGetLtoR(items[pos - 1], XmFONTLIST_DEFAULT_TAG, &txt) || !txt) return;
+    int first_model = visiblePosToModelPos(pos_list[0]);
+    MsgStruct *first_ms = _list->get_message_struct(first_model);
+    if (!first_ms) { XtFree((char *)pos_list); return; }
+    DtMailEnv err;
+    err.clear();
+    DtMail::Message *first_msg = _mailbox->getMessage(err, first_ms->message_handle);
+    if (!first_msg || err.isSet()) { XtFree((char *)pos_list); return; }
+    int target_unread = (first_msg->flagIsSet(err, DtMailMessageNew) == DTM_TRUE) ? 0 : 1;
 
-    char buf[1024];
-    int unread_now = 0;
-    if (txt[0] == 'N' && txt[1] == ' ') {
-        snprintf(buf, sizeof(buf), "  %s", txt + 2);
-        unread_now = 0;
-    } else if (txt[0] == ' ' && txt[1] == ' ') {
-        snprintf(buf, sizeof(buf), "N %s", txt + 2);
-        unread_now = 1;
-    } else {
-        snprintf(buf, sizeof(buf), "N %s", txt);
-        unread_now = 1;
-    }
-    XtFree(txt);
-
-    XmString ns = XmStringCreateLocalized(buf);
-    XmListReplaceItemsPosUnselected(lw, &ns, 1, pos);
-    XmListSelectPos(lw, pos, False);
-    if (_filter_active && pos - 1 < _filter_map_count) {
-        int orig_idx = _filter_index_map[pos - 1] - 1;
-        if (orig_idx >= 0 && orig_idx < _filter_saved_count) {
-            XmStringFree(_filter_saved_items[orig_idx]);
-            _filter_saved_items[orig_idx] = XmStringCopy(ns);
+    for (int i = 0; i < pos_cnt; i++) {
+        int vis_pos = pos_list[i];
+        int model_pos = visiblePosToModelPos(vis_pos);
+        MsgStruct *ms = _list->get_message_struct(model_pos);
+        if (!ms) continue;
+        err.clear();
+        DtMail::Message *msg = _mailbox->getMessage(err, ms->message_handle);
+        if (!msg || err.isSet()) continue;
+        DtMailBoolean was_unread = msg->flagIsSet(err, DtMailMessageNew);
+        if (target_unread && was_unread == DTM_FALSE) {
+            msg->setFlag(err, DtMailMessageNew);
+            _list->adjustNewCount(+1);
+        } else if (!target_unread && was_unread == DTM_TRUE) {
+            msg->resetFlag(err, DtMailMessageNew);
+            _list->adjustNewCount(-1);
+        }
+        syncRemoteMessageFlag(msg, "\\Seen", !target_unread);
+        if (!_filter_active) {
+            XmString ns = _list->formatHeaderForMessage(model_pos);
+            XmListReplaceItemsPosUnselected(lw, &ns, 1, vis_pos);
+            XmStringFree(ns);
         }
     }
-    XmStringFree(ns);
-    this->message((char *)(unread_now ? "Marked as unread." : "Marked as read."));
+
+    if (_filter_active) {
+        rebuildMessageListView();
+    } else {
+        XtVaSetValues(lw, XmNselectionPolicy, XmMULTIPLE_SELECT, NULL);
+        for (int i = 0; i < pos_cnt; i++) {
+            XmListSelectPos(lw, pos_list[i], False);
+        }
+        XtVaSetValues(lw, XmNselectionPolicy, XmEXTENDED_SELECT, NULL);
+    }
+    XtFree((char *)pos_list);
+    _list->display_message_summary();
+    refreshFolderSidebar();
+    this->message((char *)(target_unread ? "Marked as unread." : "Marked as read."));
 }
 
-static int resolve_special_folder(const char *folder_name, char *out, size_t out_len)
+static int resolve_special_folder(const char *active_mbox_path, const char *folder_name, char *out, size_t out_len)
 {
-    if (dtmail_accounts_count() > 0 && dtmail_accounts_get(0)) {
-        return dtmail_account_folder_path(dtmail_accounts_get(0)->id, folder_name, out, out_len);
+    const DtMailAccount *owner = find_account_for_mbox(active_mbox_path, NULL, 0);
+    if (owner) {
+        return dtmail_account_folder_path(owner->id, folder_name, out, out_len);
     }
     const char *home = getenv("HOME");
     if (!home || !home[0]) return -1;
@@ -6170,7 +6469,7 @@ RoamMenuWindow::archiveSelected()
 {
     if (!_list) return;
     char target[1024];
-    if (resolve_special_folder("Archive", target, sizeof(target)) != 0) return;
+    if (resolve_special_folder(_mailbox_fullpath, "Archive", target, sizeof(target)) != 0) return;
     DtMailEnv err;
     err.clear();
     if (_list->copySelected(err, target, TRUE, TRUE) == 0 && !err.isSet()) {
@@ -6186,7 +6485,7 @@ RoamMenuWindow::junkSelected()
 {
     if (!_list) return;
     char target[1024];
-    if (resolve_special_folder("Junk", target, sizeof(target)) != 0) return;
+    if (resolve_special_folder(_mailbox_fullpath, "Junk", target, sizeof(target)) != 0) return;
     DtMailEnv err;
     err.clear();
     if (_list->copySelected(err, target, TRUE, TRUE) == 0 && !err.isSet()) {
@@ -6201,11 +6500,55 @@ void
 RoamMenuWindow::refreshItipBanner()
 {
     if (_itip_banner) dtmail_itip_banner_refresh(_itip_banner);
+    int has_inv = _itip_banner ? dtmail_itip_banner_has_invite(_itip_banner) : dtmail_itip_has_current();
+    if (_msg_open_invite) {
+        if (has_inv) _msg_open_invite->activate();
+        else _msg_open_invite->deactivate();
+    }
+}
+
+void
+RoamMenuWindow::clearItipBanner()
+{
+    if (_itip_banner) {
+        dtmail_itip_banner_set(_itip_banner, NULL, 0);
+    }
+    if (_msg_open_invite) {
+        _msg_open_invite->deactivate();
+    }
+}
+
+void
+RoamMenuWindow::setItipData(const char *raw, size_t len)
+{
+    if (_itip_banner) {
+        dtmail_itip_banner_set(_itip_banner, raw, len);
+    }
+    int has_inv = _itip_banner ? dtmail_itip_banner_has_invite(_itip_banner) : 0;
+    if (_msg_open_invite) {
+        if (has_inv) _msg_open_invite->activate();
+        else _msg_open_invite->deactivate();
+    }
+}
+
+int
+RoamMenuWindow::openCurrentInviteInDtcm()
+{
+    int has_inv = _itip_banner ? dtmail_itip_banner_has_invite(_itip_banner) : dtmail_itip_has_current();
+    if (!has_inv) return 1;
+    if (_itip_banner) {
+        return dtmail_itip_banner_open_in_dtcm(_itip_banner);
+    }
+    return dtmail_itip_open_current_in_dtcm();
 }
 
 void
 RoamMenuWindow::refreshHtmlOpenButton(int has_html)
 {
+    if (_msg_open_html) {
+        if (has_html) _msg_open_html->activate();
+        else _msg_open_html->deactivate();
+    }
     if (!_html_open_btn || !_message || !_message_summary) return;
     if (has_html) {
         XtManageChild(_html_open_btn);
@@ -6295,20 +6638,33 @@ RoamMenuWindow::scheduleAutoSync()
 void
 RoamMenuWindow::clearFilterSnapshot()
 {
-    if (_filter_saved_items) {
-        for (int i = 0; i < _filter_saved_count; i++) {
-            XmStringFree(_filter_saved_items[i]);
-        }
-        free(_filter_saved_items);
-        _filter_saved_items = NULL;
-        _filter_saved_count = 0;
-    }
     if (_filter_index_map) {
         free(_filter_index_map);
         _filter_index_map = NULL;
         _filter_map_count = 0;
     }
     _filter_active = FALSE;
+}
+
+int
+RoamMenuWindow::visiblePosToModelPos(int visible_pos) const
+{
+    if (!_filter_active) return visible_pos;
+    if (!_filter_index_map || visible_pos < 1 || visible_pos > _filter_map_count) {
+        return 0;
+    }
+    return _filter_index_map[visible_pos - 1];
+}
+
+int
+RoamMenuWindow::modelPosToVisiblePos(int model_pos) const
+{
+    if (!_filter_active) return model_pos;
+    if (!_filter_index_map || model_pos <= 0) return 0;
+    for (int i = 0; i < _filter_map_count; i++) {
+        if (_filter_index_map[i] == model_pos) return i + 1;
+    }
+    return 0;
 }
 
 void
@@ -6332,6 +6688,7 @@ RoamMenuWindow::toggleFolderSidebar()
     if (!_folder_sidebar) return;
     int vis = dtmail_folder_sidebar_is_visible(_folder_sidebar);
     dtmail_folder_sidebar_set_visible(_folder_sidebar, !vis);
+    if (_view_toggle_sidebar) _view_toggle_sidebar->setButtonState(!vis ? TRUE : FALSE, FALSE);
     requestToolbarUpdate();
 }
 
@@ -6341,6 +6698,7 @@ RoamMenuWindow::toggleQuickFilter()
     if (!_quick_filter) return;
     int vis = dtmail_quick_filter_is_visible(_quick_filter);
     dtmail_quick_filter_set_visible(_quick_filter, !vis);
+    if (_view_toggle_filter) _view_toggle_filter->setButtonState(!vis ? TRUE : FALSE, FALSE);
     requestToolbarUpdate();
 }
 
@@ -6348,119 +6706,359 @@ void
 RoamMenuWindow::focusQuickFilter()
 {
     if (_quick_filter) dtmail_quick_filter_focus(_quick_filter);
+    if (_view_toggle_filter) _view_toggle_filter->setButtonState(TRUE, FALSE);
     requestToolbarUpdate();
+}
+
+void
+RoamMenuWindow::rebuildMessageListView()
+{
+    if (!_list || !_mailbox) return;
+    Widget lw = _list->get_scrolling_list();
+    if (!lw) return;
+
+    int total = _list->get_num_messages();
+    Boolean has_filter = (_quick_filter_query[0] != '\0' || _quick_filter_mode != DTMAIL_FILTER_ALL) ? TRUE : FALSE;
+    Boolean mapped = (has_filter || _thread_mode) ? TRUE : FALSE;
+
+    clearFilterSnapshot();
+
+    if (total <= 0) {
+        XmListDeleteAllItems(lw);
+        if (_quick_filter) dtmail_quick_filter_set_status(_quick_filter, has_filter ? "0 / 0" : "");
+        setPreviewEmpty(TRUE);
+        clearMessageHeaderCard();
+        updateListEmptyState();
+        return;
+    }
+
+    if (!mapped) {
+        XmString *rows = (XmString *)calloc((size_t)total, sizeof(XmString));
+        if (!rows) return;
+        for (int i = 0; i < total; i++) {
+            rows[i] = _list->formatHeaderForMessage(i + 1);
+        }
+        XmListDeleteAllItems(lw);
+        XmListAddItemsUnselected(lw, rows, total, 1);
+        for (int i = 0; i < total; i++) XmStringFree(rows[i]);
+        free(rows);
+        if (_quick_filter) dtmail_quick_filter_set_status(_quick_filter, "");
+        int cur = _list->get_displayed_item();
+        if (cur >= 1 && cur <= total) {
+            XmListSelectPos(lw, cur, False);
+        } else {
+            XmListSelectPos(lw, 1, True);
+        }
+        setPreviewEmpty(FALSE);
+        updateListEmptyState();
+        return;
+    }
+
+    /* Collect matching model indices using REAL message metadata (never XmStringGetLtoR) */
+    int *matched_models = (int *)calloc((size_t)total, sizeof(int));
+    if (!matched_models) return;
+    int matches = 0;
+
+    DtMailEnv err;
+    for (int i = 0; i < total; i++) {
+        int model_pos = i + 1;
+        MsgStruct *ms = _list->get_message_struct(model_pos);
+        if (!ms) continue;
+        err.clear();
+        DtMail::Message *msg = _mailbox->getMessage(err, ms->message_handle);
+        if (!msg || err.isSet()) continue;
+
+        if (has_filter) {
+            int is_unread = (msg->flagIsSet(err, DtMailMessageNew) == DTM_TRUE) ? 1 : 0;
+            int is_starred = (_list->isMessageStarred(msg) == DTM_TRUE) ? 1 : 0;
+            int has_attach = (_list->show_with_attachments(msg) == DTM_TRUE) ? 1 : 0;
+
+            char from_str[256] = "", subj_str[512] = "";
+            DtMail::Envelope *env = msg->getEnvelope(err);
+            if (env && !err.isSet()) {
+                DtMailValueSeq v;
+                err.clear();
+                env->getHeader(err, DtMailMessageSender, DTM_TRUE, v);
+                if (!err.isSet() && v.length() > 0 && v[0]->raw()) {
+                    snprintf(from_str, sizeof(from_str), "%s", v[0]->raw());
+                }
+                v.clear();
+                err.clear();
+                env->getHeader(err, DtMailMessageSubject, DTM_TRUE, v);
+                if (!err.isSet() && v.length() > 0 && v[0]->raw()) {
+                    snprintf(subj_str, sizeof(subj_str), "%s", v[0]->raw());
+                }
+            }
+            if (!dtmail_quick_filter_matches(from_str, subj_str, "",
+                                             is_unread, is_starred, has_attach,
+                                             _quick_filter_query,
+                                             (DtMailFilterMode)_quick_filter_mode)) {
+                continue;
+            }
+        }
+        matched_models[matches++] = model_pos;
+    }
+
+    _filter_active = TRUE;
+    _filter_index_map = (matches > 0) ? (int *)calloc((size_t)matches, sizeof(int)) : NULL;
+    _filter_map_count = matches;
+
+    XmString *rows = (matches > 0) ? (XmString *)calloc((size_t)matches, sizeof(XmString)) : NULL;
+
+    if (matches > 0 && _thread_mode) {
+        DtMailThreadItem *titems = (DtMailThreadItem *)calloc((size_t)matches, sizeof(DtMailThreadItem));
+        if (titems) {
+            for (int i = 0; i < matches; i++) {
+                int model_pos = matched_models[i];
+                titems[i].orig_index = i;
+                titems[i].timestamp = (long)model_pos;
+                MsgStruct *ms = _list->get_message_struct(model_pos);
+                if (!ms) continue;
+                err.clear();
+                DtMail::Message *msg = _mailbox->getMessage(err, ms->message_handle);
+                DtMail::Envelope *env = (msg && !err.isSet()) ? msg->getEnvelope(err) : NULL;
+                if (env && !err.isSet()) {
+                    DtMailValueSeq v;
+                    err.clear();
+                    env->getHeader(err, DtMailMessageSubject, DTM_TRUE, v);
+                    if (!err.isSet() && v.length() > 0 && v[0]->raw())
+                        snprintf(titems[i].subject, sizeof(titems[i].subject), "%s", v[0]->raw());
+                    v.clear(); err.clear();
+                    env->getHeader(err, "Message-ID", DTM_FALSE, v);
+                    if (!err.isSet() && v.length() > 0 && v[0]->raw())
+                        snprintf(titems[i].msg_id, sizeof(titems[i].msg_id), "%s", v[0]->raw());
+                    v.clear(); err.clear();
+                    env->getHeader(err, "In-Reply-To", DTM_FALSE, v);
+                    if (!err.isSet() && v.length() > 0 && v[0]->raw())
+                        snprintf(titems[i].in_reply_to, sizeof(titems[i].in_reply_to), "%s", v[0]->raw());
+                    v.clear(); err.clear();
+                    env->getHeader(err, DtMailMessageReceivedTime, DTM_TRUE, v);
+                    if (!err.isSet() && v.length() > 0) {
+                        DtMailValueDate ds = (*(v[0])).toDate();
+                        titems[i].timestamp = (long)ds.dtm_date;
+                    }
+                }
+            }
+            int nthreads = dtmail_thread_group(titems, matches);
+            int *thread_counts = (int *)calloc((size_t)(nthreads + 2), sizeof(int));
+            if (thread_counts) {
+                for (int i = 0; i < matches; i++) {
+                    if (titems[i].thread_id >= 0 && titems[i].thread_id <= nthreads) {
+                        thread_counts[titems[i].thread_id]++;
+                    }
+                }
+            }
+            for (int i = 0; i < matches; i++) {
+                int model_pos = matched_models[titems[i].orig_index];
+                if (_filter_index_map) _filter_index_map[i] = model_pos;
+                char pfx[32] = "";
+                int tcnt = (thread_counts && titems[i].thread_id >= 0 && titems[i].thread_id <= nthreads)
+                           ? thread_counts[titems[i].thread_id] : 1;
+                if (titems[i].depth > 0) {
+                    snprintf(pfx, sizeof(pfx), "|- ");
+                } else if (tcnt > 1) {
+                    snprintf(pfx, sizeof(pfx), "[%d] ", tcnt);
+                }
+                if (rows) rows[i] = _list->formatHeaderForMessage(model_pos, pfx);
+            }
+            free(thread_counts);
+            free(titems);
+        }
+    } else {
+        for (int i = 0; i < matches; i++) {
+            int model_pos = matched_models[i];
+            if (_filter_index_map) _filter_index_map[i] = model_pos;
+            if (rows) rows[i] = _list->formatHeaderForMessage(model_pos);
+        }
+    }
+
+    XmListDeleteAllItems(lw);
+    if (matches > 0 && rows) {
+        XmListAddItemsUnselected(lw, rows, matches, 1);
+        for (int i = 0; i < matches; i++) XmStringFree(rows[i]);
+        setPreviewEmpty(FALSE);
+        int cur_vis = modelPosToVisiblePos(_list->get_displayed_item());
+        if (cur_vis >= 1 && cur_vis <= matches) {
+            XmListSelectPos(lw, cur_vis, False);
+        } else {
+            XmListSelectPos(lw, 1, True);
+        }
+    } else {
+        setPreviewEmpty(TRUE);
+        clearMessageHeaderCard();
+        clearItipBanner();
+    }
+    free(rows);
+    free(matched_models);
+
+    if (_quick_filter) {
+        if (has_filter) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "%d / %d", matches, total);
+            dtmail_quick_filter_set_status(_quick_filter, buf);
+        } else {
+            dtmail_quick_filter_set_status(_quick_filter, "");
+        }
+    }
+    updateListEmptyState();
 }
 
 void
 RoamMenuWindow::toggleThreadMode()
 {
     if (!_list) return;
-    Widget lw = _list->get_scrolling_list();
-    if (!lw) return;
-
     _thread_mode = !_thread_mode;
+    if (_view_toggle_thread) _view_toggle_thread->setButtonState(_thread_mode, FALSE);
     requestToolbarUpdate();
-    if (!_thread_mode) {
-        if (_filter_active && _filter_saved_items) {
-            XmListDeleteAllItems(lw);
-            if (_filter_saved_count > 0) {
-                XmListAddItemsUnselected(lw, _filter_saved_items, _filter_saved_count, 1);
-            }
-            clearFilterSnapshot();
-        }
+    rebuildMessageListView();
+    if (_thread_mode) {
+        this->message((char *)"Conversation threading enabled.");
+    } else {
         this->message((char *)"Conversation threading disabled.");
+    }
+}
+
+static void save_all_att_dir_ok_cb(Widget fsb, XtPointer cd, XtPointer call_data)
+{
+    RoamMenuWindow *rmw = (RoamMenuWindow *)cd;
+    XmFileSelectionBoxCallbackStruct *cbs = (XmFileSelectionBoxCallbackStruct *)call_data;
+    if (!rmw || !cbs) { XtDestroyWidget(XtParent(fsb)); return; }
+    char *dir = NULL;
+    if (XmStringGetLtoR(cbs->value, XmFONTLIST_DEFAULT_TAG, &dir) && dir && dir[0]) {
+        /* If user picked a file path, strip to parent directory */
+        struct stat st;
+        if (stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) {
+            char *sl = strrchr(dir, '/');
+            if (sl && sl > dir) *sl = '\0';
+        }
+        AttachArea *aa = rmw->get_editor() ? rmw->get_editor()->attachArea() : NULL;
+        int saved = 0;
+        if (aa) {
+            int count = aa->getIconCount();
+            Attachment **list = aa->getList();
+            for (int i = 0; i < count && list; i++) {
+                if (!list[i] || list[i]->isDeleted()) continue;
+                char *aname = NULL;
+                XmString lstr = list[i]->getLabel();
+                if (lstr) XmStringGetLtoR(lstr, XmFONTLIST_DEFAULT_TAG, &aname);
+                const char *base = (aname && aname[0]) ? aname : "attachment";
+                const char *sl = strrchr(base, '/');
+                if (sl) base = sl + 1;
+                char dest[1024];
+                snprintf(dest, sizeof(dest), "%s/%s", dir, base);
+                DtMailEnv err;
+                err.clear();
+                list[i]->saveToFile(err, dest);
+                if (!err.isSet()) saved++;
+                if (aname) XtFree(aname);
+            }
+        }
+        char msg[128];
+        snprintf(msg, sizeof(msg), "Saved %d attachment%s.", saved, saved == 1 ? "" : "s");
+        rmw->message(msg);
+        XtFree(dir);
+    }
+    XtDestroyWidget(XtParent(fsb));
+}
+
+static void save_all_att_cancel_cb(Widget fsb, XtPointer, XtPointer)
+{
+    XtDestroyWidget(XtParent(fsb));
+}
+
+void
+RoamMenuWindow::saveAllAttachments()
+{
+    if (!_my_editor || !_my_editor->attachArea()) return;
+    if (_my_editor->attachArea()->getIconCount() <= 0) {
+        this->message((char *)"No attachments to save.");
         return;
     }
+    Arg al[4];
+    int ac = 0;
+    XmString title = XmStringCreateLocalized((char *)"Save All Attachments to Folder");
+    XtSetArg(al[ac], XmNdialogTitle, title); ac++;
+    XtSetArg(al[ac], XmNfileTypeMask, XmFILE_DIRECTORY); ac++;
+    Widget fsb = XmCreateFileSelectionDialog(this->baseWidget(), (char *)"saveAllAttFSB", al, ac);
+    XmStringFree(title);
+    Widget help_b = XmFileSelectionBoxGetChild(fsb, XmDIALOG_HELP_BUTTON);
+    if (help_b) XtUnmanageChild(help_b);
+    XtAddCallback(fsb, XmNokCallback, save_all_att_dir_ok_cb, this);
+    XtAddCallback(fsb, XmNcancelCallback, save_all_att_cancel_cb, NULL);
+    XtManageChild(fsb);
+}
 
-    if (!_filter_active) {
-        XmStringTable items = NULL;
-        int count = 0;
-        XtVaGetValues(lw, XmNitems, &items, XmNitemCount, &count, NULL);
-        _filter_saved_count = count;
-        if (count > 0) {
-            _filter_saved_items = (XmString *)calloc((size_t)count, sizeof(XmString));
-            _filter_index_map = (int *)calloc((size_t)count, sizeof(int));
-            for (int i = 0; i < count; i++) {
-                _filter_saved_items[i] = XmStringCopy(items[i]);
+void
+RoamMenuWindow::openBodySearchDialog()
+{
+    if (!_body_search_dialog) {
+        _body_search_dialog = dtmail_create_body_search(this->baseWidget(), this);
+    }
+    if (_body_search_dialog) {
+        XtManageChild(_body_search_dialog);
+    } else {
+        this->message((char *)"Mail body search index is not enabled in this build.");
+    }
+}
+
+void
+RoamMenuWindow::handleSidebarAction(int action, const char *mbox_path)
+{
+    if (!mbox_path || !mbox_path[0]) return;
+    switch ((DtMailFolderAction)action) {
+        case DTMAIL_FOLDER_ACT_OPEN_NEW_WINDOW:
+            view_mail_file((char *)mbox_path, DTM_TRUE);
+            break;
+        case DTMAIL_FOLDER_ACT_SYNC:
+            invokeSync();
+            break;
+        case DTMAIL_FOLDER_ACT_MARK_ALL_READ: {
+            if (!_mailbox_fullpath || strcmp(_mailbox_fullpath, mbox_path) != 0) {
+                switch_mailbox_in_place(mbox_path, DTM_TRUE);
             }
-        }
-        _filter_active = TRUE;
-    }
-
-    int n = _filter_saved_count;
-    if (n <= 0) {
-        this->message((char *)"Conversation threading enabled (0 messages).");
-        return;
-    }
-
-    DtMailThreadItem *titems = (DtMailThreadItem *)calloc((size_t)n, sizeof(DtMailThreadItem));
-    if (!titems) return;
-
-    for (int i = 0; i < n; i++) {
-        titems[i].orig_index = i;
-        titems[i].timestamp = (long)i;
-        char *row_txt = NULL;
-        if (XmStringGetLtoR(_filter_saved_items[i], XmFONTLIST_DEFAULT_TAG, &row_txt) && row_txt) {
-            /* Extract Subject column (dtmail header line places Subject around col 22..52) */
-            const char *sub_start = row_txt;
-            size_t rlen = strlen(row_txt);
-            if (rlen > 22) sub_start = row_txt + 22;
-            char tmp[256];
-            snprintf(tmp, sizeof(tmp), "%.40s", sub_start);
-            /* Trim trailing spaces */
-            size_t tl = strlen(tmp);
-            while (tl > 0 && tmp[tl - 1] == ' ') tmp[--tl] = '\0';
-            snprintf(titems[i].subject, sizeof(titems[i].subject), "%s", tmp);
-            XtFree(row_txt);
-        }
-    }
-
-    int nthreads = dtmail_thread_group(titems, n);
-
-    /* Count messages per thread_id so roots can display [N] badge */
-    int *thread_counts = (int *)calloc((size_t)(nthreads + 2), sizeof(int));
-    if (thread_counts) {
-        for (int i = 0; i < n; i++) {
-            if (titems[i].thread_id >= 0 && titems[i].thread_id <= nthreads) {
-                thread_counts[titems[i].thread_id]++;
+            if (_mailbox_fullpath && strcmp(_mailbox_fullpath, mbox_path) == 0 && _list && _mailbox) {
+                DtMailEnv err;
+                int n = _list->get_num_messages();
+                for (int i = 1; i <= n; i++) {
+                    MsgStruct *ms = _list->get_message_struct(i);
+                    if (!ms) continue;
+                    err.clear();
+                    DtMail::Message *msg = _mailbox->getMessage(err, ms->message_handle);
+                    if (msg && !err.isSet() && msg->flagIsSet(err, DtMailMessageNew) == DTM_TRUE) {
+                        msg->resetFlag(err, DtMailMessageNew);
+                        _list->adjustNewCount(-1);
+                        syncRemoteMessageFlag(msg, "\\Seen", 1);
+                    }
+                }
+                _list->updateListItems(-1, FALSE, NULL);
+                _list->display_message_summary();
+                refreshFolderSidebar();
+                this->message((char *)"Marked all messages in folder as read.");
             }
+            break;
         }
-    }
-
-    XmString *threaded = (XmString *)calloc((size_t)n, sizeof(XmString));
-    for (int i = 0; i < n; i++) {
-        int orig = titems[i].orig_index;
-        if (_filter_index_map) _filter_index_map[i] = orig + 1;
-        char *row_txt = NULL;
-        if (XmStringGetLtoR(_filter_saved_items[orig], XmFONTLIST_DEFAULT_TAG, &row_txt) && row_txt) {
-            char line[1024];
-            int tcnt = (thread_counts && titems[i].thread_id >= 0 && titems[i].thread_id <= nthreads)
-                       ? thread_counts[titems[i].thread_id] : 1;
-            if (titems[i].depth > 0) {
-                snprintf(line, sizeof(line), "  |- %s", row_txt);
-            } else if (tcnt > 1) {
-                snprintf(line, sizeof(line), "[%d] %s", tcnt, row_txt);
-            } else {
-                snprintf(line, sizeof(line), "%s", row_txt);
+        case DTMAIL_FOLDER_ACT_EMPTY: {
+            Boolean was_open = (_mailbox_fullpath && strcmp(_mailbox_fullpath, mbox_path) == 0);
+            if (was_open && _mailbox) {
+                DtMailEnv close_err;
+                close_err.clear();
+                theRoamApp.session()->close(close_err, _mailbox);
+                _mailbox = NULL;
             }
-            threaded[i] = XmStringCreateLocalized(line);
-            XtFree(row_txt);
-        } else {
-            threaded[i] = XmStringCopy(_filter_saved_items[orig]);
+            int fd = ::open(mbox_path, O_WRONLY | O_TRUNC, 0600);
+            if (fd >= 0) {
+                close(fd);
+                if (was_open) {
+                    switch_mailbox_in_place(mbox_path, DTM_TRUE);
+                }
+                refreshFolderSidebar();
+                this->message((char *)"Folder emptied.");
+            } else if (was_open) {
+                switch_mailbox_in_place(mbox_path, DTM_TRUE);
+            }
+            break;
         }
     }
-
-    _filter_map_count = n;
-    XmListDeleteAllItems(lw);
-    XmListAddItemsUnselected(lw, threaded, n, 1);
-    for (int i = 0; i < n; i++) XmStringFree(threaded[i]);
-    free(threaded);
-    free(thread_counts);
-    free(titems);
-
-    char msg[128];
-    snprintf(msg, sizeof(msg), "Conversation threading enabled (%d threads, %d messages).", nthreads, n);
-    this->message(msg);
 }
 
 void
@@ -6476,7 +7074,7 @@ void
 RoamMenuWindow::invokeSync()
 {
     if (dtmail_accounts_count() <= 0) {
-        dtmail_show_accounts_dialog(this->baseWidget(), NULL, NULL);
+        dtmail_show_accounts_dialog(this->baseWidget(), dtmail_rmw_sync_done_cb, this);
     } else {
         this->message((char *)"Syncing remote mail...");
         requestToolbarUpdate();
@@ -6921,7 +7519,7 @@ RoamMenuWindow::updateListEmptyState()
 	       "choose Mailbox > Accounts & Servers...";
     } else {
 	title = "No messages";
-	hint = "This folder is empty. Press Sync to check for new mail.";
+	hint = "This folder is empty. Press Get Mail to check for new mail.";
     }
     // Manage the placeholder first so the text is laid out in its final
     // geometry.
@@ -6989,9 +7587,12 @@ RoamMenuWindow::switch_mailbox_in_place(const char *mbox_path, DtMailBoolean cre
     }
 
     /* Clear any active filter or thread view */
+    _quick_filter_query[0] = '\0';
+    _quick_filter_mode = DTMAIL_FILTER_ALL;
     if (_quick_filter) dtmail_quick_filter_clear(_quick_filter);
     clearFilterSnapshot();
     _thread_mode = FALSE;
+    if (_view_toggle_thread) _view_toggle_thread->setButtonState(FALSE, FALSE);
 
     /* Close any detached ViewMsgDialogs belonging to the old folder */
     for (int i = _numDialogs - 1; i >= 0; i--) {
@@ -7008,8 +7609,7 @@ RoamMenuWindow::switch_mailbox_in_place(const char *mbox_path, DtMailBoolean cre
         _my_editor->unmanageAttachArea();
     }
     clearMessageHeaderCard();
-    dtmail_itip_set_current(NULL, 0);
-    refreshItipBanner();
+    clearItipBanner();
 
     /* Close old mailbox cleanly */
     stopAutoSave();
@@ -7041,19 +7641,24 @@ RoamMenuWindow::switch_mailbox_in_place(const char *mbox_path, DtMailBoolean cre
         DtMailEnv werr;
         werr.clear();
         DtMailBoolean writable = _mailbox->mailBoxWritable(werr);
-        if (writable == DTM_FALSE) {
+        Boolean has_msgs = (_list && _list->get_num_messages() > 0) ? TRUE : FALSE;
+        if (writable == DTM_FALSE || !has_msgs) {
             if (_msg_delete) _msg_delete->deactivate();
             if (_move_cascade) XtSetSensitive(_move_cascade, FALSE);
-            setTitle(CATGETS(DT_catd, 20, 3, "Read Only"));
+            if (writable == DTM_FALSE)
+                setTitle(CATGETS(DT_catd, 20, 3, "Read Only"));
         } else {
             if (_msg_delete) _msg_delete->activate();
             if (_move_cascade) XtSetSensitive(_move_cascade, TRUE);
         }
-        if (_list && _list->get_num_messages() > 0) {
+        if (has_msgs) {
             setIconName(NormalIcon);
         } else {
             setIconName(EmptyIcon);
         }
+        updateListEmptyState();
+        updateUndeleteSensitivity();
+        requestToolbarUpdate();
         startAutoSave();
     } else {
         this->message((char *)"Unable to open folder.");
@@ -7077,71 +7682,7 @@ void
 RoamMenuWindow::applyQuickFilter(const char *query, int mode)
 {
     if (!_list || !_quick_filter) return;
-    Widget lw = _list->get_scrolling_list();
-    if (!lw) return;
-
-    if ((!query || !query[0]) && mode == DTMAIL_FILTER_ALL) {
-        if (_filter_active && _filter_saved_items) {
-            XmListDeleteAllItems(lw);
-            if (_filter_saved_count > 0) {
-                XmListAddItemsUnselected(lw, _filter_saved_items, _filter_saved_count, 1);
-            }
-            clearFilterSnapshot();
-        }
-        dtmail_quick_filter_set_status(_quick_filter, "");
-        updateListEmptyState();
-        return;
-    }
-
-    /* Snapshot full unfiltered list once when entering filter mode */
-    if (!_filter_active) {
-        XmStringTable items = NULL;
-        int count = 0;
-        XtVaGetValues(lw, XmNitems, &items, XmNitemCount, &count, NULL);
-        _filter_saved_count = count;
-        if (count > 0) {
-            _filter_saved_items = (XmString *)calloc((size_t)count, sizeof(XmString));
-            _filter_index_map = (int *)calloc((size_t)count, sizeof(int));
-            for (int i = 0; i < count; i++) {
-                _filter_saved_items[i] = XmStringCopy(items[i]);
-            }
-        }
-        _filter_active = TRUE;
-    }
-
-    int total = _filter_saved_count;
-    XmString *filtered = (total > 0) ? (XmString *)calloc((size_t)total, sizeof(XmString)) : NULL;
-    int matches = 0;
-
-    for (int i = 0; i < total; i++) {
-        char *row_txt = NULL;
-        if (!XmStringGetLtoR(_filter_saved_items[i], XmFONTLIST_DEFAULT_TAG, &row_txt) || !row_txt) {
-            continue;
-        }
-        int is_unread = (row_txt[0] == 'N' || row_txt[0] == 'U') ? 1 : 0;
-        int is_starred = (row_txt[0] == '*' || strstr(row_txt, "* ") != NULL) ? 1 : 0;
-        int has_attach = (strstr(row_txt, "Att") != NULL || strchr(row_txt, '+') != NULL) ? 1 : 0;
-        if (dtmail_quick_filter_matches(row_txt, row_txt, "",
-                                        is_unread, is_starred, has_attach,
-                                        query ? query : "",
-                                        (DtMailFilterMode)mode)) {
-            if (filtered) filtered[matches] = _filter_saved_items[i];
-            if (_filter_index_map) _filter_index_map[matches] = i + 1;
-            matches++;
-        }
-        XtFree(row_txt);
-    }
-
-    _filter_map_count = matches;
-    XmListDeleteAllItems(lw);
-    if (matches > 0 && filtered) {
-        XmListAddItemsUnselected(lw, filtered, matches, 1);
-        XmListSelectPos(lw, 1, False);
-    }
-    free(filtered);
-
-    char buf[64];
-    snprintf(buf, sizeof(buf), "%d / %d", matches, total);
-    dtmail_quick_filter_set_status(_quick_filter, buf);
-    updateListEmptyState();
+    snprintf(_quick_filter_query, sizeof(_quick_filter_query), "%s", query ? query : "");
+    _quick_filter_mode = mode;
+    rebuildMessageListView();
 }

@@ -266,7 +266,18 @@ class SendMsgDialog : public MenuWindow, public AbstractEditorParent {
     Widget _ac_target_field;
     static void autocompleteChangedCB(Widget, XtPointer, XtPointer);
     static void autocompleteSelectCB(Widget, XtPointer, XtPointer);
+    static void autocompleteFocusOutCB(Widget, XtPointer, XtPointer);
+    static void autocompleteKeyHandler(Widget, XtPointer, XEvent *, Boolean *);
     void   hideAutocompletePopup();
+    void   applyAutocompleteSelection();
+
+    /* Draft deduplication state */
+    char          _draft_id[64];
+    unsigned long _last_draft_hash;
+    Cmd          *_file_save_draft;
+  public:
+    void   saveDraftNow();
+  private:
 
     static void undoSendTickCB(XtPointer, XtIntervalId *);
     static void cancelUndoSendCB(Widget, XtPointer, XtPointer);

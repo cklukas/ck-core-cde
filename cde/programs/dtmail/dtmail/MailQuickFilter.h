@@ -9,8 +9,11 @@ extern "C" {
 #endif
 
 typedef void (*DtMailQuickFilterCB)(const char *query,
-                                    DtMailFilterMode mode,
+                                    int mode_mask,
                                     void *userdata);
+
+/* action: 0 = Escape (cleared, refocus list), 1 = Enter/Down (jump to results) */
+typedef void (*DtMailQuickFilterNavCB)(int action, void *userdata);
 
 typedef struct DtMailQuickFilterBar DtMailQuickFilterBar;
 
@@ -19,6 +22,10 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
     Widget below_widget,
     DtMailQuickFilterCB on_change,
     void *userdata);
+
+void dtmail_quick_filter_set_nav_cb(DtMailQuickFilterBar *bar,
+                                    DtMailQuickFilterNavCB on_nav,
+                                    void *userdata);
 
 void dtmail_quick_filter_destroy(DtMailQuickFilterBar *bar);
 void dtmail_quick_filter_set_visible(DtMailQuickFilterBar *bar, int visible);

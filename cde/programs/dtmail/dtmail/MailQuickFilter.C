@@ -5,7 +5,9 @@
  */
 
 #include "MailQuickFilter.h"
+#include "FolderSidebar.h"
 
+#include <X11/keysym.h>
 #include <Xm/DialogS.h>
 #include <Xm/Form.h>
 #include <Xm/Label.h>
@@ -30,7 +32,9 @@ struct DtMailQuickFilterBar {
     Widget status_lbl;
     DtMailQuickFilterCB on_change;
     void *userdata;
-    DtMailFilterMode mode;
+    DtMailQuickFilterNavCB on_nav;
+    void *nav_userdata;
+    int mode_mask;
     int visible;
 };
 
@@ -38,7 +42,7 @@ static void emit_filter_change(DtMailQuickFilterBar *bar)
 {
     if (!bar || !bar->on_change) return;
     char *txt = bar->query_field ? XmTextFieldGetString(bar->query_field) : NULL;
-    bar->on_change(txt ? txt : "", bar->mode, bar->userdata);
+    bar->on_change(txt ? txt : "", bar->mode_mask, bar->userdata);
     if (txt) XtFree(txt);
 }
 
@@ -63,25 +67,56 @@ static void on_query_changed(Widget w, XtPointer client_data, XtPointer call_dat
     emit_filter_change((DtMailQuickFilterBar *)client_data);
 }
 
+static void on_query_activate(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    (void)w;
+    (void)call_data;
+    DtMailQuickFilterBar *bar = (DtMailQuickFilterBar *)client_data;
+    if (bar && bar->on_nav) {
+        bar->on_nav(1, bar->nav_userdata);
+    }
+}
+
+static void on_query_key(Widget w, XtPointer client_data, XEvent *ev, Boolean *cont)
+{
+    (void)w;
+    (void)cont;
+    DtMailQuickFilterBar *bar = (DtMailQuickFilterBar *)client_data;
+    if (!bar || !ev || ev->type != KeyPress) return;
+    KeySym ks = XLookupKeysym(&ev->xkey, 0);
+    if (ks == XK_Escape) {
+        dtmail_quick_filter_clear(bar);
+        if (bar->on_nav) bar->on_nav(0, bar->nav_userdata);
+    } else if (ks == XK_Down || ks == XK_Return || ks == XK_KP_Enter) {
+        if (bar->on_nav) bar->on_nav(1, bar->nav_userdata);
+    }
+}
+
 static void update_chip_states(DtMailQuickFilterBar *bar)
 {
     if (!bar) return;
-    XmToggleButtonSetState(bar->chip_all,     bar->mode == DTMAIL_FILTER_ALL, False);
-    XmToggleButtonSetState(bar->chip_unread,  bar->mode == DTMAIL_FILTER_UNREAD, False);
-    XmToggleButtonSetState(bar->chip_starred, bar->mode == DTMAIL_FILTER_STARRED, False);
-    XmToggleButtonSetState(bar->chip_attach,  bar->mode == DTMAIL_FILTER_HAS_ATTACH, False);
+    XmToggleButtonSetState(bar->chip_all,     bar->mode_mask == DTMAIL_FILTER_ALL, False);
+    XmToggleButtonSetState(bar->chip_unread,  (bar->mode_mask & DTMAIL_FILTER_UNREAD) != 0, False);
+    XmToggleButtonSetState(bar->chip_starred, (bar->mode_mask & DTMAIL_FILTER_STARRED) != 0, False);
+    XmToggleButtonSetState(bar->chip_attach,  (bar->mode_mask & DTMAIL_FILTER_HAS_ATTACH) != 0, False);
 }
 
 static void on_chip_toggled(Widget w, XtPointer client_data, XtPointer call_data)
 {
     DtMailQuickFilterBar *bar = (DtMailQuickFilterBar *)client_data;
     XmToggleButtonCallbackStruct *cbs = (XmToggleButtonCallbackStruct *)call_data;
-    if (!bar || !cbs || !cbs->set) return;
+    if (!bar || !cbs) return;
 
-    if (w == bar->chip_all)          bar->mode = DTMAIL_FILTER_ALL;
-    else if (w == bar->chip_unread)  bar->mode = DTMAIL_FILTER_UNREAD;
-    else if (w == bar->chip_starred) bar->mode = DTMAIL_FILTER_STARRED;
-    else if (w == bar->chip_attach)  bar->mode = DTMAIL_FILTER_HAS_ATTACH;
+    if (w == bar->chip_all) {
+        bar->mode_mask = DTMAIL_FILTER_ALL;
+    } else {
+        int bit = 0;
+        if (w == bar->chip_unread)       bit = DTMAIL_FILTER_UNREAD;
+        else if (w == bar->chip_starred) bit = DTMAIL_FILTER_STARRED;
+        else if (w == bar->chip_attach)  bit = DTMAIL_FILTER_HAS_ATTACH;
+        if (cbs->set) bar->mode_mask |= bit;
+        else          bar->mode_mask &= ~bit;
+    }
     update_chip_states(bar);
     emit_filter_change(bar);
 }
@@ -96,12 +131,21 @@ static void on_clear_click(Widget w, XtPointer client_data, XtPointer call_data)
 void dtmail_quick_filter_clear(DtMailQuickFilterBar *bar)
 {
     if (!bar) return;
-    bar->mode = DTMAIL_FILTER_ALL;
+    bar->mode_mask = DTMAIL_FILTER_ALL;
     update_chip_states(bar);
     if (bar->query_field) {
         XmTextFieldSetString(bar->query_field, (char *)"");
     }
     emit_filter_change(bar);
+}
+
+void dtmail_quick_filter_set_nav_cb(DtMailQuickFilterBar *bar,
+                                    DtMailQuickFilterNavCB on_nav,
+                                    void *userdata)
+{
+    if (!bar) return;
+    bar->on_nav = on_nav;
+    bar->nav_userdata = userdata;
 }
 
 void dtmail_quick_filter_set_visible(DtMailQuickFilterBar *bar, int visible)
@@ -170,7 +214,7 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
     bar->below_widget = below_widget;
     bar->on_change = on_change;
     bar->userdata = userdata;
-    bar->mode = DTMAIL_FILTER_ALL;
+    bar->mode_mask = DTMAIL_FILTER_ALL;
     bar->visible = 1;
 
     bar->form = XtVaCreateManagedWidget("QuickFilterBar", xmFormWidgetClass, parent_form,
@@ -227,7 +271,7 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
 
     Widget chips = XtVaCreateManagedWidget("QuickFilterChips", xmRowColumnWidgetClass, bar->form,
         XmNorientation, XmHORIZONTAL,
-        XmNradioBehavior, True,
+        XmNradioBehavior, False,
         XmNpacking, XmPACK_TIGHT,
         XmNmarginHeight, 0,
         XmNmarginWidth, 0,
@@ -284,8 +328,10 @@ DtMailQuickFilterBar *dtmail_quick_filter_create(
         XmNrightOffset, 10,
         NULL);
     XtAddCallback(bar->query_field, XmNvalueChangedCallback, on_query_changed, bar);
+    XtAddCallback(bar->query_field, XmNactivateCallback, on_query_activate, bar);
     XtAddCallback(bar->query_field, XmNfocusCallback, on_query_focus, bar);
     XtAddCallback(bar->query_field, XmNlosingFocusCallback, on_query_unfocus, bar);
+    XtAddEventHandler(bar->query_field, KeyPressMask, False, on_query_key, bar);
 
     dtmail_quick_filter_set_visible(bar, 1);
     return bar;
@@ -434,6 +480,7 @@ void dtmail_rules_dialog_open(Widget parent)
     XtSetArg(largs[n], XmNvisibleItemCount, 8); n++;
     XtSetArg(largs[n], XmNselectionPolicy, XmBROWSE_SELECT); n++;
     st->list_w = XmCreateScrolledList(form, (char *)"RulesList", largs, n);
+    dtmail_list_apply_select_color(st->list_w);
     XtManageChild(st->list_w);
     XtAddCallback(st->list_w, XmNbrowseSelectionCallback, on_rules_select, st);
     XtVaSetValues(XtParent(st->list_w),

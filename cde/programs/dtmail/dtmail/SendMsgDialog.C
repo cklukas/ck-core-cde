@@ -51,6 +51,7 @@
 #include "OAuth2Client.h"
 #include "AddressAutocomplete.h"
 #include "CardDavContacts.h"
+#include "FolderSidebar.h"
 #include <fcntl.h>
 #include "NoOpCmd.h"
 #include "RoamCmds.h"
@@ -303,6 +304,9 @@ _header_list(16)
     _ac_shell = NULL;
     _ac_list = NULL;
     _ac_target_field = NULL;
+    snprintf(_draft_id, sizeof(_draft_id), "draft-%ld-%p", (long)time(NULL), (void *)this);
+    _last_draft_hash = 0;
+    _file_save_draft = NULL;
     
     _file_include = NULL;
     _file_save_as = NULL;
@@ -767,6 +771,86 @@ SendMsgDialog::autoSaveCallback(XtPointer client_data, XtIntervalId * id)
 						self);
 }
 
+static unsigned long
+draft_fnv1a_hash(const char *s, size_t n)
+{
+    unsigned long h = 1469598103934665603ULL;
+    for (size_t i = 0; i < n; i++) {
+        h ^= (unsigned char)s[i];
+        h *= 1099511628211ULL;
+    }
+    return h ? h : 1;
+}
+
+static int
+draft_replace_in_mbox(const char *mbox_path, const char *draft_id,
+                      const char *from_addr, const char *raw_msg, size_t raw_len)
+{
+    if (!mbox_path || !mbox_path[0] || !draft_id || !draft_id[0]) return -1;
+    char needle[128];
+    snprintf(needle, sizeof(needle), "X-DtMail-Draft-ID: %s", draft_id);
+
+    /* Ensure parent directory exists */
+    char dir[1024];
+    snprintf(dir, sizeof(dir), "%s", mbox_path);
+    char *sl = strrchr(dir, '/');
+    if (sl && sl > dir) {
+        *sl = '\0';
+        (void)mkdir(dir, 0700);
+    }
+
+    FILE *in = fopen(mbox_path, "r");
+    if (in) {
+        char tmp_path[1100];
+        snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", mbox_path, (long)getpid());
+        int fd = open(tmp_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (fd >= 0) {
+            FILE *out = fdopen(fd, "w");
+            if (out) {
+                /* Stream messages, dropping any previous copy with the same draft_id */
+                char *msg_buf = NULL;
+                size_t msg_cap = 0, msg_len = 0;
+                char line[4096];
+                auto flush_msg = [&]() {
+                    if (msg_len == 0) return;
+                    if (!strstr(msg_buf, needle)) {
+                        (void)fwrite(msg_buf, 1, msg_len, out);
+                    }
+                    msg_len = 0;
+                    if (msg_buf) msg_buf[0] = '\0';
+                };
+                while (fgets(line, sizeof(line), in)) {
+                    if (strncmp(line, "From ", 5) == 0 && msg_len > 0) {
+                        flush_msg();
+                    }
+                    size_t ll = strlen(line);
+                    if (msg_len + ll + 1 > msg_cap) {
+                        size_t ncap = (msg_cap == 0) ? 8192 : msg_cap * 2;
+                        while (ncap < msg_len + ll + 1) ncap *= 2;
+                        char *nb = (char *)realloc(msg_buf, ncap);
+                        if (!nb) break;
+                        msg_buf = nb;
+                        msg_cap = ncap;
+                    }
+                    memcpy(msg_buf + msg_len, line, ll);
+                    msg_len += ll;
+                    msg_buf[msg_len] = '\0';
+                }
+                flush_msg();
+                free(msg_buf);
+                fclose(out);
+                fclose(in);
+                (void)rename(tmp_path, mbox_path);
+                return dtmail_mbox_append_rfc5322(mbox_path, from_addr, raw_msg, raw_len);
+            }
+            close(fd);
+            unlink(tmp_path);
+        }
+        fclose(in);
+    }
+    return dtmail_mbox_append_rfc5322(mbox_path, from_addr, raw_msg, raw_len);
+}
+
 void
 SendMsgDialog::doAutoSave(char *filename)
 {
@@ -784,34 +868,93 @@ SendMsgDialog::doAutoSave(char *filename)
     {
        RoamMenuWindow::ShowErrMsg((char *)error.getClient(),TRUE,this );
     } else {
-        /* Also mirror latest draft into ~/.dt/mail/Drafts (or active account Drafts) */
+        /* Mirror latest draft into the selected From account's Drafts (or ~/.dt/mail/Drafts),
+         * replacing any previous draft for this compose window and skipping unchanged rewrites. */
         char *body_txt = _my_editor && _my_editor->textEditor()
                          ? _my_editor->textEditor()->get_contents() : NULL;
-        if (body_txt && body_txt[0]) {
+        char to_val[512] = "", cc_val[512] = "", bcc_val[512] = "", subj_val[512] = "";
+        for (int i = 0; i < _header_list.length(); i++) {
+            HeaderList *hl = _header_list[i];
+            if (!hl || !hl->label || !hl->field_widget) continue;
+            char *v = XmTextFieldGetString(hl->field_widget);
+            if (!v) continue;
+            if (strcasecmp(hl->label, "To") == 0)
+                snprintf(to_val, sizeof(to_val), "%s", v);
+            else if (strcasecmp(hl->label, "Cc") == 0)
+                snprintf(cc_val, sizeof(cc_val), "%s", v);
+            else if (strcasecmp(hl->label, "Bcc") == 0)
+                snprintf(bcc_val, sizeof(bcc_val), "%s", v);
+            else if (strcasecmp(hl->label, "Subject") == 0)
+                snprintf(subj_val, sizeof(subj_val), "%s", v);
+            XtFree(v);
+        }
+
+        if ((body_txt && body_txt[0]) || to_val[0] || subj_val[0]) {
             char draft_path[1024] = "";
             const char *from_addr = "draft@localhost";
-            if (dtmail_accounts_count() > 0 && dtmail_accounts_get(0)) {
-                const DtMailAccount *a0 = dtmail_accounts_get(0);
-                from_addr = a0->email[0] ? a0->email : "draft@localhost";
-                (void)dtmail_account_folder_path(a0->id, "Drafts", draft_path, sizeof(draft_path));
+            int naccts = dtmail_accounts_count();
+            int aidx = (_selected_from_acct_idx >= 0 && _selected_from_acct_idx < naccts)
+                       ? _selected_from_acct_idx : 0;
+            const DtMailAccount *acct = (naccts > 0) ? dtmail_accounts_get(aidx) : NULL;
+            if (acct) {
+                from_addr = acct->email[0] ? acct->email : "draft@localhost";
+                (void)dtmail_account_folder_path(acct->id, "Drafts", draft_path, sizeof(draft_path));
             } else {
                 const char *home = getenv("HOME");
                 if (home && home[0]) {
-                    snprintf(draft_path, sizeof(draft_path), "%s/.dt/mail/Drafts", home);
+                    char d1[1024], d2[1024];
+                    snprintf(d1, sizeof(d1), "%s/.dt", home);
+                    snprintf(d2, sizeof(d2), "%s/.dt/mail", home);
+                    (void)mkdir(d1, 0700);
+                    (void)mkdir(d2, 0700);
+                    snprintf(draft_path, sizeof(draft_path), "%s/Drafts", d2);
                 }
             }
             if (draft_path[0]) {
-                char hdr[512];
-                int hl = snprintf(hdr, sizeof(hdr),
-                    "From: %s\r\nSubject: (Auto-saved Draft)\r\nMIME-Version: 1.0\r\n"
-                    "Content-Type: text/plain; charset=UTF-8\r\n\r\n", from_addr);
-                size_t bl = strlen(body_txt);
-                char *buf = (char *)malloc((size_t)hl + bl + 1);
+                time_t now = time(NULL);
+                struct tm gtm;
+                char date_buf[80] = "";
+                gmtime_r(&now, &gtm);
+                strftime(date_buf, sizeof(date_buf), "%a, %d %b %Y %H:%M:%S +0000", &gtm);
+
+                char hdr[2560];
+                size_t hl = 0;
+                auto append_hdr = [&](const char *fmt, ...) {
+                    if (hl >= sizeof(hdr) - 1) return;
+                    va_list ap;
+                    va_start(ap, fmt);
+                    int n = vsnprintf(hdr + hl, sizeof(hdr) - hl, fmt, ap);
+                    va_end(ap);
+                    if (n > 0) {
+                        size_t rem = sizeof(hdr) - 1 - hl;
+                        hl += ((size_t)n < rem) ? (size_t)n : rem;
+                    }
+                };
+                append_hdr("From: %s\r\n", from_addr);
+                if (to_val[0])  append_hdr("To: %s\r\n", to_val);
+                if (cc_val[0])  append_hdr("Cc: %s\r\n", cc_val);
+                if (bcc_val[0]) append_hdr("Bcc: %s\r\n", bcc_val);
+                append_hdr("Subject: %s\r\nDate: %s\r\nX-DtMail-Draft-ID: %s\r\n"
+                           "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n",
+                           subj_val[0] ? subj_val : "(No Subject)", date_buf, _draft_id);
+
+                const char *bptr = body_txt ? body_txt : "";
+                size_t bl = strlen(bptr);
+                char *buf = (char *)malloc(hl + bl + 1);
                 if (buf && hl > 0) {
-                    memcpy(buf, hdr, (size_t)hl);
-                    memcpy(buf + hl, body_txt, bl);
+                    memcpy(buf, hdr, hl);
+                    memcpy(buf + hl, bptr, bl);
                     buf[hl + bl] = '\0';
-                    (void)dtmail_mbox_append_rfc5322(draft_path, from_addr, buf, (size_t)hl + bl);
+                    /* Hash content without Date line so unchanged 30s ticks don't rewrite Drafts */
+                    char sig_key[2048];
+                    snprintf(sig_key, sizeof(sig_key), "%s|%s|%s|%s|%s",
+                             from_addr, to_val, cc_val, bcc_val, subj_val);
+                    unsigned long h = draft_fnv1a_hash(sig_key, strlen(sig_key)) ^
+                                      (draft_fnv1a_hash(bptr, bl) << 1);
+                    if (h != _last_draft_hash) {
+                        _last_draft_hash = h;
+                        (void)draft_replace_in_mbox(draft_path, _draft_id, from_addr, buf, hl + bl);
+                    }
                     free(buf);
                 }
             }
@@ -820,6 +963,14 @@ SendMsgDialog::doAutoSave(char *filename)
     }
     normalCursor();
     clearStatus();
+}
+
+void
+SendMsgDialog::saveDraftNow()
+{
+    _last_draft_hash = 0; /* Force write on explicit Ctrl+S */
+    doAutoSave();
+    setStatus((char *)"Draft saved.");
 }
 
 void
@@ -1700,6 +1851,15 @@ SendMsgDialog::createWorkArea ( Widget parent )
     XtManageChild(ci->baseWidget());
     ci->manage();
 
+    /* From account selector button (cycles configured accounts) */
+    _from_acct_btn = XtVaCreateWidget("FromAccountBtn", xmPushButtonWidgetClass, send_form,
+        XmNrightAttachment, XmATTACH_FORM,
+        XmNrightOffset, 8,
+        XmNbottomAttachment, XmATTACH_FORM,
+        XmNbottomOffset, 5,
+        NULL);
+    XtAddCallback(_from_acct_btn, XmNactivateCallback, &SendMsgDialog::cycleFromAccountCB, this);
+
     /* 5-second Undo Send countdown bar (hidden until Send is clicked) */
     _undo_send_bar = XtVaCreateWidget("UndoSendBar", xmFormWidgetClass, send_form,
         XmNleftAttachment, XmATTACH_WIDGET,
@@ -1730,14 +1890,6 @@ SendMsgDialog::createWorkArea ( Widget parent )
     XmStringFree(us_cancel);
     XtAddCallback(cancel_btn, XmNactivateCallback, &SendMsgDialog::cancelUndoSendCB, this);
 
-    /* From account selector button (cycles configured accounts) */
-    _from_acct_btn = XtVaCreateWidget("FromAccountBtn", xmPushButtonWidgetClass, send_form,
-        XmNrightAttachment, XmATTACH_FORM,
-        XmNrightOffset, 8,
-        XmNbottomAttachment, XmATTACH_FORM,
-        XmNbottomOffset, 5,
-        NULL);
-    XtAddCallback(_from_acct_btn, XmNactivateCallback, &SendMsgDialog::cycleFromAccountCB, this);
     updateFromAccountButton();
     
     // Now attach the editor to the form and to the rowCol
@@ -1910,6 +2062,13 @@ SendMsgDialog::createHeaders(Widget header_form)
 			  XmNvalueChangedCallback,
 			  &SendMsgDialog::autocompleteChangedCB,
 			  this);
+	    XtAddCallback(hl->field_widget,
+			  XmNlosingFocusCallback,
+			  &SendMsgDialog::autocompleteFocusOutCB,
+			  this);
+	    XtAddEventHandler(hl->field_widget, KeyPressMask, False,
+			      &SendMsgDialog::autocompleteKeyHandler,
+			      (XtPointer)this);
 	}
 
 	if (hl->value) {
@@ -2358,9 +2517,20 @@ SendMsgDialog::createMenuPanes()
 				 _menuBar->baseWidget(), 
 				 this );
     
+    class SaveDraftCmd : public NoUndoCmd {
+      public:
+        SaveDraftCmd(char *name, char *label, int active, SendMsgDialog *smd)
+            : NoUndoCmd(name, label, active), _smd(smd) {}
+        virtual void doit() { if (_smd) _smd->saveDraftNow(); }
+      private:
+        SendMsgDialog *_smd;
+    };
+    _file_save_draft = new SaveDraftCmd((char *)"Save Draft", (char *)"Save Draft", TRUE, this);
+
     // Now build the menu
     
     cmdList->add( _file_include );
+    cmdList->add( _file_save_draft );
     cmdList->add( _file_save_as );
     cmdList->add( _file_log );
     cmdList->add( _separator );
@@ -3234,6 +3404,11 @@ Self_destruct(XtPointer, XtIntervalId *)
 void
 SendMsgDialog::reset()
 {
+    static unsigned long s_draft_seq = 0;
+    snprintf(_draft_id, sizeof(_draft_id), "draft-%ld-%lu-%p",
+             (long)time(NULL), ++s_draft_seq, (void *)this);
+    _last_draft_hash = 0;
+
     _my_editor->textEditor()->clear_contents();
     _my_editor->attachArea()->resetPendingAction();
 
@@ -4027,24 +4202,18 @@ the window is closed.\n\
 Close the Compose window?")
 		);
     helpId = DTMAILHELPCLOSECOMPOSEWINDOW;
-    if ( dialog->post_and_return(
-			CATGETS(
-			       DT_catd, 
-			       1, 
-			       100, 
-			       "OK"),
-			CATGETS(
-			       DT_catd, 
-			       1, 
-			       101, 
-			       "Cancel"),
-			helpId) == 1 ) {    // Close selected
-	    
+    int choice = dialog->post_and_return(
+			(char *)"Save Draft",
+			CATGETS(DT_catd, 1, 101, "Cancel"),
+			(char *)"Discard",
+			helpId);
+    if (choice == 1) {
+	saveDraftNow();
+	return(TRUE);
+    } else if (choice == 3) {
 	return(TRUE);
     }
-    else {
-	return(FALSE);	// Cancel selected
-    }
+    return(FALSE);	// Cancel selected
 }
 
 void
@@ -4453,6 +4622,12 @@ SendMsgDialog::updateFromAccountButton()
     int n = dtmail_accounts_count();
     if (n <= 0) {
         XtUnmanageChild(_from_acct_btn);
+        if (_undo_send_bar) {
+            XtVaSetValues(_undo_send_bar,
+                XmNrightAttachment, XmATTACH_FORM,
+                XmNrightOffset, 8,
+                NULL);
+        }
         return;
     }
     if (_selected_from_acct_idx < 0 || _selected_from_acct_idx >= n) {
@@ -4468,6 +4643,13 @@ SendMsgDialog::updateFromAccountButton()
     XtVaSetValues(_from_acct_btn, XmNlabelString, s, NULL);
     XmStringFree(s);
     XtManageChild(_from_acct_btn);
+    if (_undo_send_bar) {
+        XtVaSetValues(_undo_send_bar,
+            XmNrightAttachment, XmATTACH_WIDGET,
+            XmNrightWidget, _from_acct_btn,
+            XmNrightOffset, 8,
+            NULL);
+    }
 }
 
 void
@@ -4475,6 +4657,94 @@ SendMsgDialog::hideAutocompletePopup()
 {
     if (_ac_shell && XtIsRealized(_ac_shell)) {
         XtPopdown(_ac_shell);
+    }
+}
+
+void
+SendMsgDialog::applyAutocompleteSelection()
+{
+    if (!_ac_list || !_ac_target_field) return;
+    int *pos_list = NULL, pos_cnt = 0;
+    if (!XmListGetSelectedPos(_ac_list, &pos_list, &pos_cnt) || pos_cnt <= 0) {
+        if (pos_list) XtFree((char *)pos_list);
+        return;
+    }
+    int pos = pos_list[0];
+    XtFree((char *)pos_list);
+    XmStringTable items = NULL;
+    int count = 0;
+    XtVaGetValues(_ac_list, XmNitems, &items, XmNitemCount, &count, NULL);
+    if (pos < 1 || pos > count) return;
+    char *chosen = NULL;
+    if (XmStringGetLtoR(items[pos - 1], XmFONTLIST_DEFAULT_TAG, &chosen) && chosen) {
+        char *cur = XmTextFieldGetString(_ac_target_field);
+        char completed[1024];
+        if (cur) {
+            char *last_sep = strrchr(cur, ',');
+            if (last_sep) {
+                size_t plen = (size_t)(last_sep - cur) + 1;
+                if (plen > 512) plen = 512;
+                snprintf(completed, sizeof(completed), "%.*s %s", (int)plen, cur, chosen);
+            } else {
+                snprintf(completed, sizeof(completed), "%s", chosen);
+            }
+            XtFree(cur);
+        } else {
+            snprintf(completed, sizeof(completed), "%s", chosen);
+        }
+        XmTextFieldSetString(_ac_target_field, completed);
+        XmTextFieldSetInsertionPosition(_ac_target_field, (XmTextPosition)strlen(completed));
+        XtFree(chosen);
+    }
+    hideAutocompletePopup();
+}
+
+void
+SendMsgDialog::autocompleteFocusOutCB(Widget w, XtPointer client_data, XtPointer)
+{
+    (void)w;
+    SendMsgDialog *self = (SendMsgDialog *)client_data;
+    if (self) self->hideAutocompletePopup();
+}
+
+void
+SendMsgDialog::autocompleteKeyHandler(Widget w, XtPointer client_data, XEvent *ev, Boolean *cont)
+{
+    (void)w;
+    SendMsgDialog *self = (SendMsgDialog *)client_data;
+    if (!self || !ev || ev->type != KeyPress) return;
+    if (!self->_ac_shell || !XtIsRealized(self->_ac_shell)) return;
+    XWindowAttributes wa;
+    if (!XGetWindowAttributes(XtDisplay(self->_ac_shell), XtWindow(self->_ac_shell), &wa) ||
+        wa.map_state != IsViewable) {
+        return;
+    }
+
+    KeySym ks = XLookupKeysym(&ev->xkey, 0);
+    if (ks == XK_Escape) {
+        self->hideAutocompletePopup();
+        if (cont) *cont = False;
+        return;
+    }
+    if (!self->_ac_list) return;
+    int count = 0;
+    XtVaGetValues(self->_ac_list, XmNitemCount, &count, NULL);
+    if (count <= 0) return;
+
+    if (ks == XK_Down || ks == XK_Up) {
+        int *pos_list = NULL, pos_cnt = 0;
+        int cur = 0;
+        if (XmListGetSelectedPos(self->_ac_list, &pos_list, &pos_cnt) && pos_cnt > 0) {
+            cur = pos_list[0];
+        }
+        if (pos_list) XtFree((char *)pos_list);
+        int next = (ks == XK_Down) ? (cur < count ? cur + 1 : 1)
+                                   : (cur > 1 ? cur - 1 : count);
+        XmListSelectPos(self->_ac_list, next, False);
+        if (cont) *cont = False;
+    } else if (ks == XK_Return || ks == XK_KP_Enter) {
+        self->applyAutocompleteSelection();
+        if (cont) *cont = False;
     }
 }
 
@@ -4572,6 +4842,7 @@ SendMsgDialog::autocompleteChangedCB(Widget w, XtPointer client_data, XtPointer)
         XtSetArg(al[ac], XmNselectionPolicy, XmBROWSE_SELECT); ac++;
         XtSetArg(al[ac], XmNvisibleItemCount, 5); ac++;
         self->_ac_list = XmCreateScrolledList(self->_ac_shell, (char *)"acList", al, ac);
+        dtmail_list_apply_select_color(self->_ac_list);
         XtManageChild(self->_ac_list);
         XtAddCallback(self->_ac_list, XmNbrowseSelectionCallback,
                       &SendMsgDialog::autocompleteSelectCB, self);

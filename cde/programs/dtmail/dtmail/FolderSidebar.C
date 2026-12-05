@@ -12,11 +12,16 @@
 #include <Xm/Form.h>
 #include <Xm/Label.h>
 #include <Xm/List.h>
+#include <Xm/PushB.h>
+#include <Xm/RowColumn.h>
 #include <Xm/Separator.h>
 
+#include <ctype.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #define MAX_SIDEBAR_ITEMS 256
@@ -32,8 +37,12 @@ struct DtMailFolderSidebar {
     Widget sash;
     Widget right_pane;
     Widget list_w;
+    Widget popup_menu;
+    Widget popup_empty_btn;
     DtMailFolderSelectCB  on_select;
     void *userdata;
+    DtMailFolderActionCB  on_action;
+    void *action_userdata;
     int visible;
     int suppress_select;
     int dragging;
@@ -43,6 +52,7 @@ struct DtMailFolderSidebar {
     unsigned char saved_rp;
     Cursor sash_cursor;
     char current_path[1024];
+    char ctx_path[1024];
     SidebarEntry entries[MAX_SIDEBAR_ITEMS];
     int nentries;
 };
@@ -144,20 +154,55 @@ static void on_sash_event(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
     }
 }
 
-static int count_mbox_messages(const char *path)
+int dtmail_count_mbox_unread(const char *path)
 {
     if (!path || !path[0]) return 0;
     FILE *fp = fopen(path, "r");
     if (!fp) return 0;
     char line[1024];
-    int count = 0;
+    int unread = 0;
+    int in_msg = 0;
+    int in_headers = 0;
+    int is_read = 0;
+    int is_deleted = 0;
+    int at_line_start = 1;
     while (fgets(line, sizeof(line), fp)) {
-        if (strncmp(line, "From ", 5) == 0) {
-            count++;
+        size_t len = strlen(line);
+        int has_nl = (len > 0 && line[len - 1] == '\n');
+        if (at_line_start) {
+            if (strncmp(line, "From ", 5) == 0) {
+                if (in_msg && !is_deleted && !is_read) {
+                    unread++;
+                }
+                in_msg = 1;
+                in_headers = 1;
+                is_read = 0;
+                is_deleted = 0;
+                at_line_start = has_nl;
+                continue;
+            }
+            if (in_headers) {
+                if (line[0] == '\n' || (line[0] == '\r' && line[1] == '\n')) {
+                    in_headers = 0;
+                } else if (strncasecmp(line, "Status:", 7) == 0) {
+                    /* CDE marks unread messages as "Status: NR" and read as "Status: RO" */
+                    if (strchr(line + 7, 'R') != NULL && strchr(line + 7, 'N') == NULL) {
+                        is_read = 1;
+                    }
+                } else if (strncasecmp(line, "X-Status:", 9) == 0) {
+                    if (strchr(line + 9, 'D') != NULL) is_deleted = 1;
+                } else if (strncasecmp(line, "X-DtMail-Delete-Time:", 21) == 0) {
+                    is_deleted = 1;
+                }
+            }
         }
+        at_line_start = has_nl;
+    }
+    if (in_msg && !is_deleted && !is_read) {
+        unread++;
     }
     fclose(fp);
-    return count;
+    return unread;
 }
 
 static void add_entry(DtMailFolderSidebar *sb,
@@ -183,12 +228,79 @@ static void on_list_select(Widget w, XtPointer client_data, XtPointer call_data)
     }
     SidebarEntry *e = &sb->entries[cbs->item_position - 1];
     if (e->is_header || !e->mbox_path[0]) {
+        /* Skip selecting [Account] headers and restore current folder highlight */
+        sb->suppress_select = 1;
+        XmListDeselectPos(sb->list_w, cbs->item_position);
+        sb->suppress_select = 0;
+        if (sb->current_path[0]) {
+            dtmail_folder_sidebar_select_path(sb, sb->current_path);
+        }
         return;
     }
     snprintf(sb->current_path, sizeof(sb->current_path), "%s", e->mbox_path);
     if (sb->on_select) {
         sb->on_select(e->mbox_path, sb->userdata);
     }
+}
+
+static int path_is_trash_or_junk(const char *path, int *is_junk_out)
+{
+    if (is_junk_out) *is_junk_out = 0;
+    if (!path || !path[0]) return 0;
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    if (strcasecmp(base, "Trash") == 0) return 1;
+    if (strcasecmp(base, "Junk") == 0 || strcasecmp(base, "Spam") == 0) {
+        if (is_junk_out) *is_junk_out = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static void on_sidebar_ctx_action(Widget w, XtPointer cd, XtPointer call_data)
+{
+    (void)call_data;
+    DtMailFolderSidebar *sb = (DtMailFolderSidebar *)cd;
+    if (!sb || !sb->on_action || !sb->ctx_path[0]) return;
+    XtPointer tag = NULL;
+    XtVaGetValues(w, XmNuserData, &tag, NULL);
+    DtMailFolderAction act = (DtMailFolderAction)(intptr_t)tag;
+    sb->on_action(act, sb->ctx_path, sb->action_userdata);
+}
+
+static void on_sidebar_popup_event(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
+{
+    (void)w; (void)cont;
+    DtMailFolderSidebar *sb = (DtMailFolderSidebar *)cd;
+    if (!sb || !sb->popup_menu || !ev || ev->type != ButtonPress) return;
+    if (ev->xbutton.button != Button3) return;
+
+    int pos = XmListYToPos(sb->list_w, ev->xbutton.y);
+    if (pos < 1 || pos > sb->nentries) return;
+    SidebarEntry *e = &sb->entries[pos - 1];
+    if (e->is_header || !e->mbox_path[0]) return;
+
+    snprintf(sb->ctx_path, sizeof(sb->ctx_path), "%s", e->mbox_path);
+    if (sb->popup_empty_btn) {
+        int is_junk = 0;
+        int can_empty = path_is_trash_or_junk(sb->ctx_path, &is_junk);
+        XmString es = XmStringCreateLocalized((char *)(is_junk ? "Empty Junk" : "Empty Trash"));
+        XtVaSetValues(sb->popup_empty_btn, XmNlabelString, es, NULL);
+        XmStringFree(es);
+        XtSetSensitive(sb->popup_empty_btn, can_empty ? True : False);
+    }
+
+    XmMenuPosition(sb->popup_menu, &ev->xbutton);
+    XtManageChild(sb->popup_menu);
+}
+
+void dtmail_folder_sidebar_set_action_cb(DtMailFolderSidebar *sb,
+                                         DtMailFolderActionCB on_action,
+                                         void *userdata)
+{
+    if (!sb) return;
+    sb->on_action = on_action;
+    sb->action_userdata = userdata;
 }
 
 void dtmail_folder_sidebar_refresh(DtMailFolderSidebar *sb)
@@ -199,7 +311,7 @@ void dtmail_folder_sidebar_refresh(DtMailFolderSidebar *sb)
     char inbox_path[1024] = "";
     const char *home = getenv("HOME");
     if (dtmail_ensure_local_fallback_inbox(inbox_path, sizeof(inbox_path)) == 0) {
-        int n = count_mbox_messages(inbox_path);
+        int n = dtmail_count_mbox_unread(inbox_path);
         char lbl[256];
         if (n > 0) snprintf(lbl, sizeof(lbl), "Local Inbox (%d)", n);
         else snprintf(lbl, sizeof(lbl), "Local Inbox");
@@ -209,7 +321,7 @@ void dtmail_folder_sidebar_refresh(DtMailFolderSidebar *sb)
     if (home && home[0]) {
         char drafts_path[1024];
         snprintf(drafts_path, sizeof(drafts_path), "%s/.dt/mail/Drafts", home);
-        int nd = count_mbox_messages(drafts_path);
+        int nd = dtmail_count_mbox_unread(drafts_path);
         char lbl[256];
         if (nd > 0) snprintf(lbl, sizeof(lbl), "Drafts (%d)", nd);
         else snprintf(lbl, sizeof(lbl), "Drafts");
@@ -231,7 +343,7 @@ void dtmail_folder_sidebar_refresh(DtMailFolderSidebar *sb)
         for (int f = 0; std_folders[f]; f++) {
             char fpath[1024];
             if (dtmail_account_folder_path(a->id, std_folders[f], fpath, sizeof(fpath)) == 0) {
-                int cnt = count_mbox_messages(fpath);
+                int cnt = dtmail_count_mbox_unread(fpath);
                 char flbl[256];
                 if (cnt > 0) snprintf(flbl, sizeof(flbl), "  %s (%d)", std_folders[f], cnt);
                 else snprintf(flbl, sizeof(flbl), "  %s", std_folders[f]);
@@ -433,6 +545,31 @@ DtMailFolderSidebar *dtmail_folder_sidebar_create(
     XtManageChild(sb->list_w);
     XtAddCallback(sb->list_w, XmNbrowseSelectionCallback, on_list_select, sb);
     XtAddCallback(sb->list_w, XmNdefaultActionCallback, on_list_select, sb);
+
+    /* Right-click context menu for folder actions */
+    sb->popup_menu = XmCreatePopupMenu(sb->list_w, (char *)"FolderSidebarPopup", NULL, 0);
+    {
+        static const struct { const char *name; const char *label; DtMailFolderAction act; } items[] = {
+            { "CtxMarkAllRead",  "Mark All as Read",    DTMAIL_FOLDER_ACT_MARK_ALL_READ },
+            { "CtxSyncFolder",   "Sync Folder",         DTMAIL_FOLDER_ACT_SYNC },
+            { "CtxEmptyFolder",  "Empty Trash",         DTMAIL_FOLDER_ACT_EMPTY },
+            { "CtxOpenNewWin",   "Open in New Window",  DTMAIL_FOLDER_ACT_OPEN_NEW_WINDOW }
+        };
+        for (int i = 0; i < 4; i++) {
+            XmString ls = XmStringCreateLocalized((char *)items[i].label);
+            Widget pb = XtVaCreateManagedWidget(items[i].name, xmPushButtonWidgetClass,
+                sb->popup_menu,
+                XmNlabelString, ls,
+                XmNuserData, (XtPointer)(intptr_t)items[i].act,
+                NULL);
+            XmStringFree(ls);
+            XtAddCallback(pb, XmNactivateCallback, on_sidebar_ctx_action, sb);
+            if (items[i].act == DTMAIL_FOLDER_ACT_EMPTY) {
+                sb->popup_empty_btn = pb;
+            }
+        }
+    }
+    XtAddEventHandler(sb->list_w, ButtonPressMask, False, on_sidebar_popup_event, sb);
 
     XtVaSetValues(XtParent(sb->list_w),
         XmNtopAttachment, XmATTACH_WIDGET,

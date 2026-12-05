@@ -52,6 +52,7 @@
 #include "DtMailHelp.hh"
 #include "Help.hh"	// Remove after fixing problem with empty time headers
 #include "MailMsg.h"
+#include "MailThreadRules.h"
 #include "MemUtils.hh"
 #include "MsgHndArray.hh"
 #include "MsgScrollingList.hh"
@@ -140,7 +141,7 @@ MsgScrollingList::MsgScrollingList(
     _header_info.header_name[3] = strdup(DtMailMessageSubject);
     _header_info.header_name[4] = strdup(DtMailMessageTo);
 
-    /* Add an "unread" rendition with a theme-aware accent foreground color */
+    /* Add "unread" (bold + theme-aware accent), "starred" (amber), and "attach" (teal) renditions */
     if (_w) {
         Display *dpy = XtDisplay(_w);
         Colormap cmap = DefaultColormapOfScreen(XtScreen(_w));
@@ -152,27 +153,139 @@ MsgScrollingList::MsgScrollingList(
         bgc.pixel = bg;
         if (dpy && XQueryColor(dpy, cmap, &bgc)) {
             int luma = (int)((bgc.red * 299UL + bgc.green * 587UL + bgc.blue * 114UL) / 1000UL);
-            XColor accent;
+            int dark = (luma < 32768);
+            XColor accent, star_c, att_c;
             memset(&accent, 0, sizeof(accent));
-            if (luma < 32768) {
-                /* Dark theme: crisp sky-blue unread accent */
+            memset(&star_c, 0, sizeof(star_c));
+            memset(&att_c, 0, sizeof(att_c));
+            if (dark) {
                 accent.red = 0x7e7e; accent.green = 0xc8c8; accent.blue = 0xffff;
+                star_c.red = 0xffff; star_c.green = 0xd1d1; star_c.blue = 0x6666;
+                att_c.red  = 0x8e8e; att_c.green  = 0xcaca; att_c.blue  = 0xe6e6;
             } else {
-                /* Light theme: deep cobalt unread accent */
                 accent.red = 0x1616; accent.green = 0x4e4e; accent.blue = 0x9c9c;
+                star_c.red = 0xb8b8; star_c.green = 0x7a7a; star_c.blue = 0x0000;
+                att_c.red  = 0x2a2a; att_c.green  = 0x6f6f; att_c.blue  = 0x9797;
             }
-            accent.flags = DoRed | DoGreen | DoBlue;
-            if (XAllocColor(dpy, cmap, &accent)) {
-                Arg rargs[2];
-                XtSetArg(rargs[0], XmNrenditionForeground, accent.pixel);
-                XmRendition rend = XmRenditionCreate(_w, (char *)"unread", rargs, 1);
-                if (rend) {
-                    XmRenderTable rt = XmRenderTableCopy(rt_old, NULL, 0);
-                    rt = XmRenderTableAddRenditions(rt, &rend, 1, XmMERGE_REPLACE);
-                    XtVaSetValues(_w, XmNrenderTable, rt, NULL);
-                    XmRenditionFree(rend);
-                    XmRenderTableFree(rt);
+            accent.flags = star_c.flags = att_c.flags = DoRed | DoGreen | DoBlue;
+
+            /* Preserve the list's exact base font metrics on all custom renditions
+             * so unread/starred/attach rows stay column-aligned with read rows. */
+            char base_fname[256] = "";
+            char bold_font[256] = "";
+            XmFontType base_ftype = XmFONT_IS_FONT;
+            XtPointer base_font_ptr = NULL;
+            int has_base_font = 0;
+            if (rt_old) {
+                auto inspect_rendition = [&](XmRendition base_r) {
+                    if (!base_r || has_base_font) return;
+                    XmFontType ftype = XmFONT_IS_FONT;
+                    String fname = NULL;
+                    XtPointer fptr = NULL;
+                    Arg qargs[3];
+                    XtSetArg(qargs[0], XmNfontType, &ftype);
+                    XtSetArg(qargs[1], XmNfontName, &fname);
+                    XtSetArg(qargs[2], XmNfont, &fptr);
+                    XmRenditionRetrieve(base_r, qargs, 3);
+                    if (ftype == XmFONT_IS_XFT && fname && fname[0] && fname != (String)XmAS_IS) {
+                        snprintf(base_fname, sizeof(base_fname), "%s", fname);
+                        base_ftype = ftype;
+                        has_base_font = 1;
+                        if (!strstr(fname, "bold")) {
+                            snprintf(bold_font, sizeof(bold_font), "%s:bold", fname);
+                        }
+                    } else if (fptr && fptr != (XtPointer)XmAS_IS) {
+                        base_font_ptr = fptr;
+                        base_ftype = ftype;
+                        has_base_font = 1;
+                    } else if (fname && fname[0] && fname != (String)XmAS_IS &&
+                               !strstr(fname, "dtsymbol")) {
+                        snprintf(base_fname, sizeof(base_fname), "%s", fname);
+                        base_ftype = ftype;
+                        has_base_font = 1;
+                    }
+                };
+                XmRendition def_r = XmRenderTableGetRendition(rt_old, XmFONTLIST_DEFAULT_TAG);
+                if (def_r) {
+                    inspect_rendition(def_r);
+                    XmRenditionFree(def_r);
                 }
+                if (!has_base_font) {
+                    XmStringTag *tags = NULL;
+                    int ntags = XmRenderTableGetTags(rt_old, &tags);
+                    for (int ti = 0; ti < ntags; ti++) {
+                        if (!has_base_font && tags[ti] &&
+                            strcmp(tags[ti], "attach") != 0 &&
+                            strcmp(tags[ti], "unread") != 0 &&
+                            strcmp(tags[ti], "starred") != 0) {
+                            XmRendition base_r = XmRenderTableGetRendition(rt_old, tags[ti]);
+                            if (base_r) {
+                                inspect_rendition(base_r);
+                                XmRenditionFree(base_r);
+                            }
+                        }
+                        XtFree(tags[ti]);
+                    }
+                    if (tags) XtFree((char *)tags);
+                }
+            }
+
+            XmRendition rends[3];
+            int nrends = 0;
+            if (XAllocColor(dpy, cmap, &accent)) {
+                Arg rargs[5];
+                int rc = 0;
+                XtSetArg(rargs[rc], XmNrenditionForeground, accent.pixel); rc++;
+                if (bold_font[0]) {
+                    XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
+                    XtSetArg(rargs[rc], XmNfontName, bold_font); rc++;
+                } else if (base_fname[0]) {
+                    XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
+                    XtSetArg(rargs[rc], XmNfontName, base_fname); rc++;
+                } else if (base_font_ptr) {
+                    XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
+                    XtSetArg(rargs[rc], XmNfont, base_font_ptr); rc++;
+                    XtSetArg(rargs[rc], XmNloadModel, XmLOAD_IMMEDIATE); rc++;
+                }
+                XmRendition r = XmRenditionCreate(_w, (char *)"unread", rargs, rc);
+                if (r) rends[nrends++] = r;
+            }
+            if (XAllocColor(dpy, cmap, &star_c)) {
+                Arg rargs[5];
+                int rc = 0;
+                XtSetArg(rargs[rc], XmNrenditionForeground, star_c.pixel); rc++;
+                if (base_fname[0]) {
+                    XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
+                    XtSetArg(rargs[rc], XmNfontName, base_fname); rc++;
+                } else if (base_font_ptr) {
+                    XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
+                    XtSetArg(rargs[rc], XmNfont, base_font_ptr); rc++;
+                    XtSetArg(rargs[rc], XmNloadModel, XmLOAD_IMMEDIATE); rc++;
+                }
+                XmRendition r = XmRenditionCreate(_w, (char *)"starred", rargs, rc);
+                if (r) rends[nrends++] = r;
+            }
+            if (XAllocColor(dpy, cmap, &att_c)) {
+                Arg rargs[5];
+                int rc = 0;
+                XtSetArg(rargs[rc], XmNrenditionForeground, att_c.pixel); rc++;
+                if (base_fname[0]) {
+                    XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
+                    XtSetArg(rargs[rc], XmNfontName, base_fname); rc++;
+                } else if (base_font_ptr) {
+                    XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
+                    XtSetArg(rargs[rc], XmNfont, base_font_ptr); rc++;
+                    XtSetArg(rargs[rc], XmNloadModel, XmLOAD_IMMEDIATE); rc++;
+                }
+                XmRendition r = XmRenditionCreate(_w, (char *)"attach", rargs, rc);
+                if (r) rends[nrends++] = r;
+            }
+            if (nrends > 0) {
+                XmRenderTable rt = XmRenderTableCopy(rt_old, NULL, 0);
+                rt = XmRenderTableAddRenditions(rt, rends, nrends, XmMERGE_REPLACE);
+                XtVaSetValues(_w, XmNrenderTable, rt, NULL);
+                for (int ri = 0; ri < nrends; ri++) XmRenditionFree(rends[ri]);
+                XmRenderTableFree(rt);
             }
         }
     }
@@ -233,87 +346,112 @@ void
 MsgScrollingList::select_next_item()
 {
     INSERT_STACK_PROBE
-    int num_msgs = 0;
-    FORCE_SEGV_DECL(MsgStruct, tmpMS);
+    int num_vis = 0;
     DtMailEnv mail_error;
-
-    // Initialize the mail_error.
     mail_error.clear();
 
-    XtVaGetValues( _w,
-		   XmNitemCount, &num_msgs,
-		   NULL );
-    
-    _selected_item_position = _displayed_item_position + 1;
+    XtVaGetValues(_w, XmNitemCount, &num_vis, NULL);
+    if (num_vis <= 0) return;
 
-    if (_selected_item_position <= num_msgs && 
-	_selected_item_position > 0 ) {
+    int cur_vis = _parent->modelPosToVisiblePos(_displayed_item_position);
+    int next_vis = (cur_vis > 0) ? (cur_vis + 1) : 1;
+    if (next_vis > num_vis) return;
 
-	tmpMS = get_message_struct(_selected_item_position);
-	if (tmpMS == NULL) {
-	    return;
-	}
-	else {
-	    // Deselect all items currently selected.
-	    // display_and_select_message() will select, highlight
-	    // and display the "next" message.
+    int model_pos = _parent->visiblePosToModelPos(next_vis);
+    MsgStruct *tmpMS = get_message_struct(model_pos);
+    if (tmpMS == NULL) return;
 
-	    XmListDeselectAllItems(_w);
-
-	    this->display_and_select_message(mail_error,
-					tmpMS->message_handle);
-	    if (mail_error.isSet()) {
-		// Post an exception here...
-	    }
-	}
-    }
-    else {
-	return;
-    }
+    _selected_item_position = model_pos;
+    XmListDeselectAllItems(_w);
+    XmListSelectPos(_w, next_vis, False);
+    this->display_message(mail_error, tmpMS->message_handle);
 }
 
 void
 MsgScrollingList::select_prev_item()
 {
     INSERT_STACK_PROBE
-    int num_msgs;
-    FORCE_SEGV_DECL(MsgStruct, tmpMS);
+    int num_vis = 0;
     DtMailEnv mail_error;
-
-    // Initialize the mail_error.
     mail_error.clear();
 
-    XtVaGetValues( _w,
-		   XmNitemCount, &num_msgs,
-		   NULL );
-    
-    if( _displayed_item_position != 1 )
-	_selected_item_position = _displayed_item_position - 1 ;
-    else
-	_selected_item_position = _displayed_item_position ;
-    
-    if (_selected_item_position >= 1) {
-	tmpMS = get_message_struct(_selected_item_position);
-	if (tmpMS == NULL) {
-	    return;
-	}
-	else {
-	    // Deselect all items currently selected.
-	    // display_and_select_message() will select, highlight
-	    // and display the "previous" message.
+    XtVaGetValues(_w, XmNitemCount, &num_vis, NULL);
+    if (num_vis <= 0) return;
 
-	    XmListDeselectAllItems(_w);
+    int cur_vis = _parent->modelPosToVisiblePos(_displayed_item_position);
+    int prev_vis = (cur_vis > 1) ? (cur_vis - 1) : 1;
+    if (prev_vis < 1 || prev_vis > num_vis) return;
 
-	    this->display_and_select_message(mail_error,
-					tmpMS->message_handle);
-	    if (mail_error.isSet()) {
-		// Post an exception here...
-	    }
-	}
+    int model_pos = _parent->visiblePosToModelPos(prev_vis);
+    MsgStruct *tmpMS = get_message_struct(model_pos);
+    if (tmpMS == NULL) return;
+
+    _selected_item_position = model_pos;
+    XmListDeselectAllItems(_w);
+    XmListSelectPos(_w, prev_vis, False);
+    this->display_message(mail_error, tmpMS->message_handle);
+}
+
+void
+MsgScrollingList::select_next_unread()
+{
+    int num_vis = 0;
+    XtVaGetValues(_w, XmNitemCount, &num_vis, NULL);
+    if (num_vis <= 0) return;
+    DtMail::MailBox *mbox = parent()->mailbox();
+    if (!mbox) return;
+
+    int cur_vis = _parent->modelPosToVisiblePos(_displayed_item_position);
+    if (cur_vis < 0) cur_vis = 0;
+
+    DtMailEnv err;
+    for (int step = 1; step <= num_vis; step++) {
+        int cand_vis = ((cur_vis - 1 + step) % num_vis) + 1;
+        int model_pos = _parent->visiblePosToModelPos(cand_vis);
+        MsgStruct *ms = get_message_struct(model_pos);
+        if (!ms) continue;
+        err.clear();
+        DtMail::Message *msg = mbox->getMessage(err, ms->message_handle);
+        if (msg && !err.isSet() && msg->flagIsSet(err, DtMailMessageNew) == DTM_TRUE) {
+            _selected_item_position = model_pos;
+            XmListDeselectAllItems(_w);
+            XmListSelectPos(_w, cand_vis, False);
+            display_message(err, ms->message_handle);
+            return;
+        }
     }
-    else {
-	return;
+    parent()->message((char *)"No more unread messages.");
+}
+
+void
+MsgScrollingList::select_prev_unread()
+{
+    int num_vis = 0;
+    XtVaGetValues(_w, XmNitemCount, &num_vis, NULL);
+    if (num_vis <= 0) return;
+    DtMail::MailBox *mbox = parent()->mailbox();
+    if (!mbox) return;
+
+    int cur_vis = _parent->modelPosToVisiblePos(_displayed_item_position);
+    if (cur_vis <= 0) cur_vis = num_vis + 1;
+
+    DtMailEnv err;
+    for (int step = 1; step <= num_vis; step++) {
+        int cand_vis = ((cur_vis - 1 - step + num_vis * 2) % num_vis) + 1;
+        int model_pos = _parent->visiblePosToModelPos(cand_vis);
+        MsgStruct *ms = get_message_struct(model_pos);
+        if (!ms) continue;
+        err.clear();
+        DtMail::Message *msg = mbox->getMessage(err, ms->message_handle);
+        if (msg && !err.isSet() && msg->flagIsSet(err, DtMailMessageNew) == DTM_TRUE) {
+            _selected_item_position = model_pos;
+            XmListDeselectAllItems(_w);
+            XmListSelectPos(_w, cand_vis, False);
+            display_message(err, ms->message_handle);
+            return;
+        }
     }
+    parent()->message((char *)"No previous unread messages.");
 }
 
 DtMailMessageHandle
@@ -459,7 +597,10 @@ MsgScrollingList::load_headers(
 				info,
 				ms->indexNumber,
 				show_with_attachments(msg),
-				msg->flagIsSet(error, DtMailMessageNew));
+				msg->flagIsSet(error, DtMailMessageNew),
+				isMessageStarred(msg),
+				msg->flagIsSet(error, DtMailMessageAnswered),
+				isMessageForwarded(msg));
 
  
 	if (msg->flagIsSet(error, DtMailMessageNew) == DTM_TRUE) {
@@ -505,7 +646,6 @@ MsgScrollingList::load_headers(
     	    _xmstr_collector->GetNumItems(), 0);
 
     display_message_summary();
-    display_message(mail_error, select_item);
 
     _xtarg_collector->SetValues(_w);
     if (_selected_items)
@@ -584,7 +724,10 @@ MsgScrollingList::load_headers(
 				info,
 				ms->indexNumber,
 				show_with_attachments(msg),
-				msg->flagIsSet(error, DtMailMessageNew));
+				msg->flagIsSet(error, DtMailMessageNew),
+				isMessageStarred(msg),
+				msg->flagIsSet(error, DtMailMessageAnswered),
+				isMessageForwarded(msg));
 
 	if (msg->flagIsSet(error, DtMailMessageNew) == DTM_TRUE) {
 	    num_new_messages++;
@@ -735,11 +878,14 @@ MsgScrollingList::deleteSelected(Boolean silent)
 
     first_selected_pos = *position_list;
     undel_dialog = parent()->get_undel_dialog();
+    Boolean view_mapped = _parent->isViewMapped();
 
     for (i=0; i < position_count; i++ )
     {
-	position_in_list = *(position_list + i);
+	int vis_pos = *(position_list + i);
+	position_in_list = _parent->visiblePosToModelPos(vis_pos);
 	a_del_msg_struct = get_message_struct(position_in_list);
+	if (!a_del_msg_struct) continue;
 	_msgs->mark_for_delete(position_in_list - 1);
 	_deleted_messages->append(a_del_msg_struct);
 	if (undel_dialog)
@@ -771,8 +917,9 @@ MsgScrollingList::deleteSelected(Boolean silent)
     _msgs->compact(0);
 
     // Delete the items from the scrolling list
-
-     XmListDeletePositions(_w, position_list, position_count);
+    if (!view_mapped) {
+        XmListDeletePositions(_w, position_list, position_count);
+    }
     num_deleted_messages += position_count;
 
     // XnListGetSelectedPos allocated memory for the array and
@@ -794,14 +941,36 @@ MsgScrollingList::deleteSelected(Boolean silent)
 
     if (num_msgs == 0)
     {
-	//No more messages left; clear the editor.
+	// No more messages left; clear editor, header card, signature, iTip, menus, sidebar.
+	if (view_mapped) {
+	    parent()->clearFilterSnapshot();
+	    XmListDeleteAllItems(_w);
+	}
 	parent()->get_editor()->textEditor()->set_contents("", 1);
-
-	// NOTE: Need to obtain the attachArea and clear it up too
+	parent()->get_editor()->showMessageSignature(NULL);
+	parent()->clearMessageHeaderCard();
+	parent()->clearItipBanner();
+	parent()->deactivate_default_message_menu();
+	parent()->setPreviewEmpty(TRUE);
+	parent()->updateListEmptyState();
+	parent()->updateUndeleteSensitivity();
+	parent()->refreshFolderSidebar();
 
 	_displayed_item_position = 0;	// Not displaying any.
 	_selected_item_position = 0;	// Reset...
-	free(position_list);
+	_selection_on = FALSE;
+	XtFree((char*) position_list);
+	display_message_summary();
+	return;
+    }
+
+    if (view_mapped) {
+	XtFree((char*) position_list);
+	_displayed_item_position = 0;
+	_selected_item_position = 0;
+	_parent->rebuildMessageListView();
+	parent()->updateUndeleteSensitivity();
+	parent()->refreshFolderSidebar();
 	display_message_summary();
 	return;
     }
@@ -867,6 +1036,9 @@ MsgScrollingList::deleteSelected(Boolean silent)
     }
 
     updateListItems(-1, TRUE, NULL);
+    parent()->updateListEmptyState();
+    parent()->updateUndeleteSensitivity();
+    parent()->refreshFolderSidebar();
     display_message_summary();
 
     XtFree((char*) position_list);
@@ -997,8 +1169,9 @@ MsgScrollingList::copySelected(
         parent()->busyCursor() ;
 
     for (i=0; i < position_count; i++) {
-	position = *(position_list + i);
+	position = _parent->visiblePosToModelPos(*(position_list + i));
 	msg = msgno(position);
+	if (!msg) continue;
 	DtMail::Message * dtmsg = mbox->getMessage(mail_error, msg);
 	if (mail_error.isSet()) {
             parent()->normalCursor() ;
@@ -1115,10 +1288,11 @@ MsgScrollingList::selected()
     MsgHndArray *msgList = new MsgHndArray(position_count);
 
     for (i=0; i < position_count; i++ ) {
-	position_in_list = *(position_list + i);
+	position_in_list = _parent->visiblePosToModelPos(*(position_list + i));
 	a_msg_struct = get_message_struct(position_in_list);
-	msgList->append(a_msg_struct);
+	if (a_msg_struct) msgList->append(a_msg_struct);
     }
+    XtFree((char *)position_list);
     return msgList;
 }
 
@@ -1175,7 +1349,8 @@ MsgScrollingList::show_with_attachments(DtMail::Message * msg)
 void
 MsgScrollingList::display_message(
     DtMailEnv	&mail_error,
-    DtMailMessageHandle   msg_num
+    DtMailMessageHandle   msg_num,
+    Boolean mark_read
 )
 {
     int			item_index;
@@ -1199,9 +1374,11 @@ MsgScrollingList::display_message(
     if (item_index < 0) return;
 	
     _displayed_item_position = item_index + 1;
+    int vis_pos = _parent->modelPosToVisiblePos(_displayed_item_position);
 
     // Make sure the header is visible in the scrolling list.
-    this->scroll_to_position(_displayed_item_position);
+    if (vis_pos > 0)
+        this->scroll_to_position(vis_pos);
 
     // Retrieve the header text and insert it. We need to retrieve
     // message from the handle and inset the headers.
@@ -1212,25 +1389,11 @@ MsgScrollingList::display_message(
 
     parent()->get_editor()->showMessageSignature(msg);
 
-    // There are multiple paths to this place:
-    // 1) user has already read this message but is re-reading it;
-    // 2) user has undeleted this message (implicitly, they have
-    //    read this message);
-    // 3) user has not read this message yet.
-    //
-    // For (1), we don't need to do anything fancy.
-    // For (2), we have already reset the IsDeleted flag while 
-    // undeleting.
-    // For (3), we need to reset the flag in store to indicate
-    // its read.
-
     cur_state = msg->flagIsSet(mail_error, DtMailMessageNew);
 
-    // If the message was previously new, we need to reset the list
-    // item to remove the "N" on the item.  We do this by reconstructing
-    // the header line without the "N".
-    //
-    if (cur_state == DTM_TRUE) {
+    // If the message was previously new and mark_read is requested,
+    // mark it read in the store and refresh its row in the scrolling list.
+    if (cur_state == DTM_TRUE && mark_read) {
 	DtMailHeaderLine  info;
 
 	msg->resetFlag(mail_error, DtMailMessageNew);
@@ -1249,93 +1412,40 @@ MsgScrollingList::display_message(
 			    info,
 			    ms->indexNumber,
 			    show_with_attachments(msg),
-			    msg->flagIsSet(mail_error, DtMailMessageNew));
+			    msg->flagIsSet(mail_error, DtMailMessageNew),
+			    isMessageStarred(msg),
+			    msg->flagIsSet(mail_error, DtMailMessageAnswered),
+			    isMessageForwarded(msg));
 
 	mbox->clearMessageSummary(info);
 
-	XmListReplaceItemsPos(_w, &complete_header,1, _displayed_item_position);
+	if (vis_pos > 0) {
+	    XmListReplaceItemsPos(_w, &complete_header, 1, vis_pos);
+	}
 	XmStringFree(complete_header);
-
-	// The default selection policy is extended_select.
-	// Problem:
-	// User extend selects multiple items
-	// The last item selected is a "N" message
-	// We display the "N" message and have to replace it without
-	// the "N".
-	// There is no way to replace with something else and select at 
-	// the same time.  
-	// Therefre, we need to explicitly select the replacement.
-	// The problem is: selecting the replacement deselects the other
-	// selected items.
-	// To work around this, we switch temporarily to MULTIPLE_SELECT,
-	// select the replacement, and switch back to extend_select.
-	// This will select the replacement and *not*  drop the
-	// selection on the other selected items.
-	// Say "Amen" to  OSF for such convoluted thinking!
 
 	XtVaGetValues(_w,
 	    XmNselectedItemCount, &num_selected,
 	    NULL);
 
-	if (num_selected > 1) {
-	    // Change to MULTIPLE_SELECT.
-	    // Select item
-	    // Change back to EXTEND_SELECT
-	    XtVaSetValues (_w,
-		XmNselectionPolicy, XmMULTIPLE_SELECT,
-		XmNselectionMode,   XmNORMAL_MODE,
-		NULL);
-	  
-	   // When loading mail headers, we need to make sure that
-	   // the XmList resources are all set at the same time to
-	   // avoid painting multiple times.  So here we collect
-	   // these resources.
-	   if (_xtarg_collector && _xmstr_collector)
-	   {
-		XmString *items = _xmstr_collector->GetItems();
-	
-		// Keep a handle to the malloced string copy so that
-		// we can free it after the XtSetValues
-		_selected_items 
-		    = XmStringCopy (items[_displayed_item_position - 1]);
-
-		_xtarg_collector->AddItemToList (XmNselectedItems,
-		    (XtArgVal) &_selected_items);
-		_xtarg_collector->AddItemToList (
-		    XmNselectedItemCount, 1);
-		_xtarg_collector->AddItemToList (
-		    XmNselectionPolicy, XmEXTENDED_SELECT);
-	    }
-	    else
-	    {
-	        XmListSelectPos(_w, _displayed_item_position, FALSE);
-
-	        XtVaSetValues (_w,
+	if (vis_pos > 0) {
+	    if (num_selected > 1) {
+		XtVaSetValues (_w,
+		    XmNselectionPolicy, XmMULTIPLE_SELECT,
+		    XmNselectionMode,   XmNORMAL_MODE,
+		    NULL);
+		XmListSelectPos(_w, vis_pos, FALSE);
+		XtVaSetValues (_w,
 		    XmNselectionPolicy, XmEXTENDED_SELECT,
 		    XmNselectionMode,   XmNORMAL_MODE,
 		    NULL);
-	    }
-	}
-	else {
-	   if (_xtarg_collector && _xmstr_collector)
-	   {
-		XmString *items = _xmstr_collector->GetItems();
-
-		_selected_items 
-		    = XmStringCopy (items[_displayed_item_position - 1]);
-
-		_xtarg_collector->AddItemToList (XmNselectedItems,
-		    (XtArgVal) &_selected_items);
-		_xtarg_collector->AddItemToList (
-		    XmNselectedItemCount, 1);
-	    }
-	    else
-	    {
-	        XmListSelectPos(_w, _displayed_item_position, FALSE);
+	    } else {
+		XmListSelectPos(_w, vis_pos, FALSE);
 	    }
 	}
 
-	num_new_messages--;
+	if (num_new_messages > 0) num_new_messages--;
+	parent()->refreshFolderSidebar();
     }
 
     display_message_summary();
@@ -1886,6 +1996,16 @@ MsgScrollingList::extended_selection(
     int position 
 )
 {
+   extended_selection_ex(mail_error, position, TRUE);
+}
+
+void
+MsgScrollingList::extended_selection_ex(
+    DtMailEnv &mail_error,
+    int position,
+    Boolean mark_read
+)
+{
    FORCE_SEGV_DECL(MsgStruct, tmpMS);
 
    // Disable the SaveAttachments menu item first.  
@@ -1901,6 +2021,9 @@ MsgScrollingList::extended_selection(
        return;
    }
 
+   int model_pos = _parent->visiblePosToModelPos(position);
+   if (model_pos <= 0) return;
+
    // if there were no selected item(s) before and now we
    // have one/some, we need to turn on the message menu at
    // the parent level.
@@ -1913,11 +2036,11 @@ MsgScrollingList::extended_selection(
    // If selected message is the displayed message, return.
    // No need to redisplay the same message.
 
-   if (position == _selected_item_position) return;
+   if (model_pos == _selected_item_position) return;
 
    // Retrieve message...
    // Display the selected message...
-   _selected_item_position = position;
+   _selected_item_position = model_pos;
 
    tmpMS = get_message_struct(_selected_item_position);
    if (tmpMS == NULL) {
@@ -1925,7 +2048,7 @@ MsgScrollingList::extended_selection(
     }
    else {
        display_message_summary();
-       this->display_message(mail_error, tmpMS->message_handle);
+       this->display_message(mail_error, tmpMS->message_handle, mark_read);
        if (mail_error.isSet()) {
 	   return;
        }
@@ -2132,6 +2255,9 @@ MsgScrollingList::undelete_messages(MsgHndArray *tmpMHlist)
     updateListItems(-1, TRUE, selected_messages);
     delete selected_messages;
 
+    parent()->updateListEmptyState();
+    parent()->updateUndeleteSensitivity();
+    parent()->refreshFolderSidebar();
     display_message_summary();
 }
 
@@ -2212,7 +2338,10 @@ MsgScrollingList::undelete_last_deleted()
 			info,
 			tmpMS->indexNumber,
 			show_with_attachments(msg),
-			msg->flagIsSet(mail_error, DtMailMessageNew));
+			msg->flagIsSet(mail_error, DtMailMessageNew),
+			isMessageStarred(msg),
+			msg->flagIsSet(mail_error, DtMailMessageAnswered),
+			isMessageForwarded(msg));
 
     mbox->clearMessageSummary(info);
 
@@ -2222,7 +2351,9 @@ MsgScrollingList::undelete_last_deleted()
 
     _deleted_messages->remove_entry(len - 1);
     num_deleted_messages--;
-    XmListAddItemUnselected(_w, complete_header, entry_position);
+    if (!_parent->isViewMapped()) {
+	XmListAddItemUnselected(_w, complete_header, entry_position);
+    }
     XmStringFree(complete_header);
 
     
@@ -2244,6 +2375,9 @@ MsgScrollingList::undelete_last_deleted()
     if (mail_error.isSet()) return;
 
     updateListItems(-1, TRUE, NULL);
+    parent()->updateListEmptyState();
+    parent()->updateUndeleteSensitivity();
+    parent()->refreshFolderSidebar();
     display_message_summary();
 }
 
@@ -2311,29 +2445,38 @@ MsgScrollingList::checkDisplayProp(void)
     // lists. These will contain the new header lines.
     //
     DtMailHeaderLine info;
-    XmString * normal_list = new XmString[_msgs->length()];
+    if (_parent->isViewMapped()) {
+	_parent->rebuildMessageListView();
+    } else {
+	XmString * normal_list = new XmString[_msgs->length()];
 
-    for (int m = 0; m < _msgs->length(); m++) {
-	MsgStruct * ms = _msgs->at(m);
+	for (int m = 0; m < _msgs->length(); m++) {
+	    MsgStruct * ms = _msgs->at(m);
 
-	DtMail::Message * msg =
-			mbox->getMessage(mail_error, ms->message_handle);
-	mbox->getMessageSummary(
-			mail_error, ms->message_handle,
-			_header_info, info);
-	normal_list[m] = formatHeader(
-			    info,
-			    ms->indexNumber,
-			    show_with_attachments(msg),
-			    msg->flagIsSet(mail_error, DtMailMessageNew));
-	mbox->clearMessageSummary(info);
+	    DtMail::Message * msg =
+			    mbox->getMessage(mail_error, ms->message_handle);
+	    mbox->getMessageSummary(
+			    mail_error, ms->message_handle,
+			    _header_info, info);
+	    normal_list[m] = formatHeader(
+				info,
+				ms->indexNumber,
+				show_with_attachments(msg),
+				msg->flagIsSet(mail_error, DtMailMessageNew),
+				isMessageStarred(msg),
+				msg->flagIsSet(mail_error, DtMailMessageAnswered),
+				isMessageForwarded(msg));
+	    mbox->clearMessageSummary(info);
+	}
+
+	if (_msgs->length() > 0) {
+	    XmListReplaceItemsPos(_w, normal_list, _msgs->length(), 1);
+	}
+	for (int fr = 0; fr < _msgs->length(); fr++) {
+	    XmStringFree(normal_list[fr]);
+	}
+	delete [] normal_list;
     }
-
-    XmListReplaceItemsPos(_w, normal_list, _msgs->length(), 1);
-    for (int fr = 0; fr < _msgs->length(); fr++) {
-	XmStringFree(normal_list[fr]);
-    }
-    delete [] normal_list;
 
     UndelFromListDialog * del_dialog = _parent->get_undel_dialog();
     if (del_dialog) {
@@ -2351,7 +2494,10 @@ MsgScrollingList::checkDisplayProp(void)
 			     info,
 			     ms->indexNumber,
 			     show_with_attachments(msg),
-			     msg->flagIsSet(mail_error, DtMailMessageNew));
+			     msg->flagIsSet(mail_error, DtMailMessageNew),
+			     isMessageStarred(msg),
+			     msg->flagIsSet(mail_error, DtMailMessageAnswered),
+			     isMessageForwarded(msg));
 	    mbox->clearMessageSummary(info);
 	}
 	
@@ -2383,6 +2529,11 @@ MsgScrollingList::updateListItems(int current,
 
     if (current < 0) current = _displayed_item_position;
     resetIndexNums();
+
+    if (_parent->isViewMapped()) {
+        _parent->rebuildMessageListView();
+        return;
+    }
 
     mailrc->getValue(mail_error, "showmsgnum", &value);
     if (mail_error.isSet() && renumber_only) return;
@@ -2435,7 +2586,10 @@ MsgScrollingList::updateListItems(int current,
 			info,
 			ms->indexNumber,
 			show_with_attachments(msg),
-			msg->flagIsSet(mail_error, DtMailMessageNew));
+			msg->flagIsSet(mail_error, DtMailMessageNew),
+			isMessageStarred(msg),
+			msg->flagIsSet(mail_error, DtMailMessageAnswered),
+			isMessageForwarded(msg));
 	}
 
 	// Free the space allocated for info
@@ -2443,7 +2597,9 @@ MsgScrollingList::updateListItems(int current,
 	mbox->clearMessageSummary(info);
     }
 
-    XmListReplaceItemsPos(_w, newList, session_message_number, 1);
+    if (nmsgs > 0) {
+        XmListReplaceItemsPos(_w, newList, nmsgs, 1);
+    }
     for (int fr = 0; fr < nmsgs; fr++)
       XmStringFree(newList[fr]);
 
@@ -2475,11 +2631,86 @@ MsgScrollingList::updateListItems(int current,
     delete [] newList;
 }
 
+void
+MsgScrollingList::adjustNewCount(int delta)
+{
+    num_new_messages += delta;
+    if (num_new_messages < 0) num_new_messages = 0;
+}
+
+DtMailBoolean
+MsgScrollingList::isMessageStarred(DtMail::Message *msg)
+{
+    if (!msg) return DTM_FALSE;
+    DtMailEnv err;
+    err.clear();
+    DtMail::Envelope *env = msg->getEnvelope(err);
+    if (!env || err.isSet()) return DTM_FALSE;
+    DtMailValueSeq vals;
+    env->getHeader(err, "X-DtMail-Starred", DTM_FALSE, vals);
+    if (!err.isSet() && vals.length() > 0) {
+        const char *v = vals[0]->raw();
+        if (v && (v[0] == '1' || v[0] == 'y' || v[0] == 'Y' || v[0] == 't' || v[0] == 'T')) {
+            return DTM_TRUE;
+        }
+    }
+    return DTM_FALSE;
+}
+
+DtMailBoolean
+MsgScrollingList::isMessageForwarded(DtMail::Message *msg)
+{
+    if (!msg) return DTM_FALSE;
+    DtMailEnv err;
+    err.clear();
+    DtMail::Envelope *env = msg->getEnvelope(err);
+    if (!env || err.isSet()) return DTM_FALSE;
+    DtMailValueSeq vals;
+    env->getHeader(err, "X-DtMail-Forwarded", DTM_FALSE, vals);
+    if (!err.isSet() && vals.length() > 0) {
+        const char *v = vals[0]->raw();
+        if (v && (v[0] == '1' || v[0] == 'y' || v[0] == 'Y')) {
+            return DTM_TRUE;
+        }
+    }
+    return DTM_FALSE;
+}
+
+XmString
+MsgScrollingList::formatHeaderForMessage(int model_pos, const char *thread_prefix)
+{
+    DtMail::MailBox *mbox = parent()->mailbox();
+    MsgStruct *ms = get_message_struct(model_pos);
+    if (!mbox || !ms) return XmStringCreateLocalized((char *)"");
+    DtMailEnv err;
+    err.clear();
+    DtMail::Message *msg = mbox->getMessage(err, ms->message_handle);
+    if (!msg || err.isSet()) return XmStringCreateLocalized((char *)"");
+    DtMailHeaderLine info;
+    err.clear();
+    mbox->getMessageSummary(err, ms->message_handle, _header_info, info);
+    XmString res = formatHeader(
+        info,
+        ms->indexNumber,
+        show_with_attachments(msg),
+        msg->flagIsSet(err, DtMailMessageNew),
+        isMessageStarred(msg),
+        msg->flagIsSet(err, DtMailMessageAnswered),
+        isMessageForwarded(msg),
+        thread_prefix);
+    mbox->clearMessageSummary(info);
+    return res;
+}
+
 XmString
 MsgScrollingList::formatHeader(DtMailHeaderLine & info,
 			       int sess_num,
 			       DtMailBoolean has_attachments,
-			       DtMailBoolean new_msg)
+			       DtMailBoolean new_msg,
+			       DtMailBoolean starred,
+			       DtMailBoolean replied,
+			       DtMailBoolean forwarded,
+			       const char *thread_prefix)
 {
     char *buf = new char[BUFSIZ];
     memset(buf, 0, BUFSIZ);
@@ -2491,18 +2722,23 @@ MsgScrollingList::formatHeader(DtMailHeaderLine & info,
     int msg_num = sess_num + 1;
     static XmString attachment_glyph = NULL;
     static XmString no_attachment_glyph = NULL;
-    static XmString new_status = NULL;
+    static XmString starred_glyph = NULL;
+    static XmString no_starred_glyph = NULL;
     static XmString read_status = NULL;
-    static unsigned char attach_symbol[16];
+    static XmString replied_status = NULL;
+    static XmString forwarded_status = NULL;
     Boolean showto = FALSE;
 
     if (!attachment_glyph) {
-	attach_symbol[0] = 168;
-	attach_symbol[1] = 0;
-	attachment_glyph = XmStringCreate((char *)attach_symbol, "attach");
-	no_attachment_glyph = XmStringCreateLocalized(" ");
-	new_status = XmStringCreateLocalized(CATGETS(DT_catd, 1, 114, "N"));
-	read_status = XmStringCreateLocalized(" ");
+	/* UTF-8/ASCII-safe 1-column attachment marker (no legacy dtsymbol 0xA8);
+	 * use XmStringGenerate so Motif 2.x rendition foreground/bold applies. */
+	attachment_glyph = XmStringGenerate((XtPointer)"+", NULL, XmCHARSET_TEXT, (char *)"attach");
+	no_attachment_glyph = XmStringCreateLocalized((char *)" ");
+	starred_glyph = XmStringGenerate((XtPointer)"*", NULL, XmCHARSET_TEXT, (char *)"starred");
+	no_starred_glyph = XmStringCreateLocalized((char *)" ");
+	read_status = XmStringCreateLocalized((char *)" ");
+	replied_status = XmStringCreateLocalized((char *)"R");
+	forwarded_status = XmStringCreateLocalized((char *)"F");
     }
     
     // strip out the Name of sender and retain only the address.
@@ -2626,12 +2862,7 @@ MsgScrollingList::formatHeader(DtMailHeaderLine & info,
     }
     else
     {
-	tm epoch;
-	memset(&epoch, 0, sizeof(tm));
-
-        /* Refer to strftime man page for explanation of the date format.  */
-	dateformat = CATGETS(DT_catd, 1, 259, "%a %b %d  %Y");
-	SafeStrftime(date, BUFSIZ, dateformat, &epoch);
+	snprintf(date, BUFSIZ, "--");
     }
     
     if (info.header_values[2].length() > 0) {
@@ -2664,44 +2895,34 @@ MsgScrollingList::formatHeader(DtMailHeaderLine & info,
 
     const char * value = NULL;
     mailrc->getValue(mail_error, "showmsgnum", &value);
-    if (mail_error.isSet()) {
-        // No message numbers ... keep usual "35" col. "Subject".
-      if (showto)
-              sprintf(buf, " To %-15.15s %-35.35s %-17.17s %-5.5s",
-                      from,
-                      subject,
-                      date,
-                      contentStr);
-      else
-              sprintf(buf, " %-18.18s %-35.35s %-17.17s %-5.5s",
-                      from,
-                      subject,
-                      date,
-                      contentStr);
+    int subj_cols = mail_error.isSet() ? 35 : 30;
+    char from_col[128], subj_col[256], date_col[96], size_col[32];
+    char full_subj[512];
+    if (thread_prefix && thread_prefix[0]) {
+        snprintf(full_subj, sizeof(full_subj), "%s%s", thread_prefix, subject);
+    } else {
+        snprintf(full_subj, sizeof(full_subj), "%s", subject);
     }
-    else {
-        //  To keep 80 column format use 5 less columns of
-        //  subject , when msg numbers are on.
-      if (showto)
-              sprintf(buf, " To %-15.15s %-30.30s %-17.17s %-5.5s",
-                      from,
-                      subject,
-                      date,
-                      contentStr);
-      else
-              sprintf(buf, " %-18.18s %-30.30s %-17.17s %-5.5s",
-                      from,
-                      subject,
-                      date,
-                      contentStr);
+    if (showto) {
+        dtmail_utf8_pad_or_trunc(from, 15, from_col, sizeof(from_col));
+        dtmail_utf8_pad_or_trunc(full_subj, subj_cols, subj_col, sizeof(subj_col));
+        dtmail_utf8_pad_or_trunc(date, 17, date_col, sizeof(date_col));
+        dtmail_utf8_pad_or_trunc(contentStr, 5, size_col, sizeof(size_col));
+        snprintf(buf, BUFSIZ, " To %s %s %s %s", from_col, subj_col, date_col, size_col);
+    } else {
+        dtmail_utf8_pad_or_trunc(from, 18, from_col, sizeof(from_col));
+        dtmail_utf8_pad_or_trunc(full_subj, subj_cols, subj_col, sizeof(subj_col));
+        dtmail_utf8_pad_or_trunc(date, 17, date_col, sizeof(date_col));
+        dtmail_utf8_pad_or_trunc(contentStr, 5, size_col, sizeof(size_col));
+        snprintf(buf, BUFSIZ, " %s %s %s %s", from_col, subj_col, date_col, size_col);
     }
     if (NULL != value)
       free((void*) value);
 
     XmString header_text = (new_msg == DTM_TRUE)
-        ? XmStringCreate(buf, (char *)"unread")
+        ? XmStringGenerate((XtPointer)buf, NULL, XmCHARSET_TEXT, (char *)"unread")
         : XmStringCreateLocalized(buf);
-    XmString item, item2, complete_header;
+    XmString item, item_star, item2, complete_header;
 
     if (has_attachments == DTM_TRUE) {
 	item = XmStringConcat(attachment_glyph, header_text);
@@ -2712,15 +2933,28 @@ MsgScrollingList::formatHeader(DtMailHeaderLine & info,
 	XmStringFree(header_text);
     }
 
-    if (new_msg == DTM_FALSE) {
-	item2 = XmStringConcat(read_status, item);
+    if (starred == DTM_TRUE) {
+	item_star = XmStringConcat(starred_glyph, item);
+	XmStringFree(item);
+    } else {
+	item_star = XmStringConcat(no_starred_glyph, item);
 	XmStringFree(item);
     }
-    else {
-	XmString unread_marker = XmStringCreate((char *)"N", (char *)"unread");
-	item2 = XmStringConcat(unread_marker, item);
+
+    if (new_msg == DTM_TRUE) {
+	XmString unread_marker = XmStringGenerate((XtPointer)"N", NULL, XmCHARSET_TEXT, (char *)"unread");
+	item2 = XmStringConcat(unread_marker, item_star);
 	XmStringFree(unread_marker);
-	XmStringFree(item);
+	XmStringFree(item_star);
+    } else if (replied == DTM_TRUE) {
+	item2 = XmStringConcat(replied_status, item_star);
+	XmStringFree(item_star);
+    } else if (forwarded == DTM_TRUE) {
+	item2 = XmStringConcat(forwarded_status, item_star);
+	XmStringFree(item_star);
+    } else {
+	item2 = XmStringConcat(read_status, item_star);
+	XmStringFree(item_star);
     }
 
     value = NULL;
@@ -2835,14 +3069,16 @@ MsgScrollingList::display_message_summary()
 void
 MsgScrollingList::display_message(
     DtMailEnv &mail_error,
-    int pos
+    int pos,
+    Boolean mark_read
 )
 {
-    if ((pos > 0) && (pos <= session_message_number)) {
+    if ((pos > 0) && (pos <= _msgs->length())) {
 	// When loading mail headers, we need to make sure that
 	// the XmList resources are all set at the same time to
 	// avoid painting multiple times.  So here we collect
 	// these resources.
+	int vis_pos = _parent->modelPosToVisiblePos(pos);
 	if (_xtarg_collector && _xmstr_collector)
 	{
 	    XmString *items = _xmstr_collector->GetItems();
@@ -2858,10 +3094,10 @@ MsgScrollingList::display_message(
 	}
 	else
 	{
-	    XmListSelectPos(_w, pos, FALSE);
+	    if (vis_pos > 0) XmListSelectPos(_w, vis_pos, FALSE);
         }
 
-	this->extended_selection(mail_error, pos);
+	this->extended_selection_ex(mail_error, vis_pos > 0 ? vis_pos : pos, mark_read);
 	if (mail_error.isSet()) {
 	    // Return whatever error mailbox->get_next_msg() returned.
 	    return;
@@ -2947,7 +3183,7 @@ MsgScrollingList::sort_messages(void)
     sortby = _parent->last_sorted_by();
 
     // Sort array of message handles
-    current_msg = _sorter->sortMessages(this, mbox, sortby);
+    current_msg = _sorter->sortMessages(this, mbox, sortby, _parent->sortDescending());
 
     // The array of message handles is sorted. Now we need to update
     // the display preserving the selected state of the messages.
