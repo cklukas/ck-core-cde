@@ -1556,14 +1556,28 @@ _DtPerfChkpntMsgSend("Begin XtInitialize");
    extraLargeIconHeight = application_args.extraLargeIconHeight;
    user_font = application_args.user_font;
    if (user_font == nullptr)
+   {
+      XmRenderTable rt = nullptr;
+      XtVaGetValues(toplevel, XmNtextRenderTable, &rt, nullptr);
+      if (rt != nullptr)
+         user_font = XmFontListCopy(rt);
+   }
+   if (user_font == nullptr)
       user_font = XmeGetDefaultRenderTable(toplevel, XmTEXT_FONTLIST);
    showGoUp = application_args.show_go_up;
    /* Icon labels follow the desktop font used by labels and menus:
     * Dtfile*iconLabelFont, else *systemFont, else the label render table
-    * the toolkit resolves for this application (*labelFontList). */
+    * on the VendorShell (*labelRenderTable / *labelFontList). */
    icon_label_font = application_args.icon_label_font;
    if (icon_label_font == nullptr)
       icon_label_font = application_args.system_font;
+   if (icon_label_font == nullptr)
+   {
+      XmRenderTable rt = nullptr;
+      XtVaGetValues(toplevel, XmNlabelRenderTable, &rt, nullptr);
+      if (rt != nullptr)
+         icon_label_font = XmFontListCopy(rt);
+   }
    if (icon_label_font == nullptr)
       icon_label_font = XmeGetDefaultRenderTable(toplevel, XmLABEL_FONTLIST);
    if (icon_label_font == nullptr)

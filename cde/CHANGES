@@ -6,9 +6,11 @@
     `_DtTbInstanceRebuild()` on live DPI changes, scaling toolbar icons and
     row heights across `dtfile`, `dtcm`, `dtmail`, `dtpad`, and `dtinfo`.
   - dtfile (Main.h, Main.c, FileMgr.c, IconicPath.c): replace the hardcoded
-    `"Fixed"` default on `userFont` with `XmeGetDefaultRenderTable()`, rescale
-    `icon_label_font` and `user_font` via `_XmRenderTableCloneForDpi()` in
-    `FileMgrScaleRelayoutTimeoutCB` before redisplaying icons, recompute
+    `"Fixed"` default on `userFont` and read `XmNlabelRenderTable` /
+    `XmNtextRenderTable` directly from the `ApplicationShell` `toplevel`
+    (since `XmeGetDefaultRenderTable(toplevel, ...)` only walks ancestors),
+    rescale `icon_label_font` and `user_font` via `_XmRenderTableCloneForDpi()`
+    in `FileMgrScaleRelayoutTimeoutCB` before redisplaying icons, recompute
     `shelf_frame` and `current_directory_frame` heights and rebuild the shelf
     on live DPI change, and update `IconicPath` `SetValues` to resize
     `ip->core.height`/`width` directly so Xt negotiates the new height with
