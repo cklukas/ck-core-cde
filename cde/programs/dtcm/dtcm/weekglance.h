@@ -56,6 +56,7 @@
 
 typedef struct week {
         int     start_date;
+        int     num_days;
         Dimension     canvas_w;
         Dimension     canvas_h;
         int     width;
@@ -89,6 +90,7 @@ extern void paint_weekview(Calendar*, XRectangle*);
 extern void	print_week_range(Calendar*, Tick, Tick);
 extern int  count_multi_appts(CSA_entry_handle*, int, Calendar*);
 extern void	week_button(Widget, XtPointer, XtPointer);
+extern void	workweek_button(Widget, XtPointer, XtPointer);
 extern void	week_event(XEvent*);
 extern void	cleanup_after_weekview(Calendar*);
 extern void	resize_weekview(Calendar *, Boundary *);

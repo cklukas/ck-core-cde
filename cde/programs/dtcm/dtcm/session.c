@@ -146,6 +146,8 @@ CMSaveSessionCB (
 			fprintf (fp, "*defaultView: day\n");
 		else if (calendar->view->glance == weekGlance)
 			fprintf (fp, "*defaultView: week\n");
+		else if (calendar->view->glance == workweekGlance)
+			fprintf (fp, "*defaultView: workweek\n");
 		else if (calendar->view->glance == monthGlance)
 			fprintf (fp, "*defaultView: month\n");
 		else

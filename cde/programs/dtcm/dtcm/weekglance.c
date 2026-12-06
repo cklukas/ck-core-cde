@@ -94,6 +94,15 @@
 #endif
 #include <X11/Xos_r.h>
 
+/* Motif ABI 9 live DPI scaling API (libXm.so.9) */
+extern Boolean _XmGetWidgetDpiScale(Widget widget, double *scale);
+
+static int
+week_num_days(Calendar *c)
+{
+	return (c && c->view && c->view->glance == workweekGlance) ? 5 : 7;
+}
+
 static Tick week_xytoclock(Week *w, int x, int y);
 static int week_xytohour(Week *w, int x, int y);
 static void fill_day(Calendar *, Week *, int, int, int, Paint_cache *, int,
@@ -124,14 +133,20 @@ static Boolean print_week (Calendar *c,
                 ((x) >= (w)->chart_x && (x) < ((w)->chart_x + (w)->chart_width) && \
                  (y) >= (w)->y && (y) <= ((w)->chart_y + (w)->chart_height))
 
-extern void
-format_week_header(Tick date, OrderingType order, char *buf)
+static void
+format_week_header_for_glance(Tick date, OrderingType order, Glance glance, char *buf)
 {
         Calendar *c = calendar;
 	struct tm *tm;
 	_Xltimeparams localtime_buf;
 
+	(void)order;
 	tm = _XLocaltime(&date, localtime_buf);
+
+	if (glance == workweekGlance) {
+		strftime(buf, 80, "Work Week Starting %A, %B %e, %Y", tm);
+		return;
+	}
 
 	/* NL_COMMENT
 	   Attention Translator:
@@ -150,6 +165,12 @@ format_week_header(Tick date, OrderingType order, char *buf)
 	*/
 	strftime(buf, 80, 
 		CATGETS(c->DT_catd, 1, 993, "Week Starting %A, %B %e, %Y"), tm);
+}
+
+extern void
+format_week_header(Tick date, OrderingType order, char *buf)
+{
+	format_week_header_for_glance(date, order, weekGlance, buf);
 }
  
 static int
@@ -386,38 +407,70 @@ count_multi_appts(CSA_entry_handle *list, int num_entries, Calendar *c)
 }        
  
 /*
- * handler for week view menu item.
+ * handler for week / work-week view menu items and toolbar buttons.
  */
-void
-week_button (Widget widget, XtPointer data, XtPointer cbs)
+static void
+switch_to_week_view(Calendar *c, Glance target)
 {
-        Calendar *c = calendar;
-
-	if (c->view->glance == weekGlance)
+	if (!c || !c->view)
+		return;
+	if (c->view->glance == target)
 		return;
 
 	switch (c->view->glance) {
+		case weekGlance:
+		case workweekGlance:
+			c->view->glance = target;
+			invalidate_cache(c);
+			if (c->view->week_info != nullptr) {
+				Boundary b;
+				resize_weekview(c, &b);
+			}
+			paint_weekview(c, nullptr);
+			dtcm_sync_menus(c);
+			break;
 		case dayGlance:
-			c->view->glance = weekGlance;
+			c->view->glance = target;
 			cleanup_after_dayview(c);
-        		paint_weekview(c, nullptr);
+			paint_weekview(c, nullptr);
+			dtcm_sync_menus(c);
 			break;
 		case yearGlance:
-			c->view->glance = weekGlance;
+			c->view->glance = target;
 			cleanup_after_yearview(c);
 			XtMapWidget(c->canvas);
+			dtcm_sync_menus(c);
 			break;
 		case monthGlance:
-			c->view->glance = weekGlance;
+			c->view->glance = target;
 			cleanup_after_monthview(c);
+			dtcm_sync_menus(c);
 			break;
 		case agendaGlance:
-			c->view->glance = weekGlance;
+			c->view->glance = target;
 			cleanup_after_agenda(c);
+			dtcm_sync_menus(c);
 			break;
 		default:
+			c->view->glance = target;
+			paint_weekview(c, nullptr);
+			dtcm_sync_menus(c);
 			break;
 	}
+}
+
+void
+week_button (Widget widget, XtPointer data, XtPointer cbs)
+{
+	(void)widget; (void)data; (void)cbs;
+	switch_to_week_view(calendar, weekGlance);
+}
+
+void
+workweek_button (Widget widget, XtPointer data, XtPointer cbs)
+{
+	(void)widget; (void)data; (void)cbs;
+	switch_to_week_view(calendar, workweekGlance);
 }
 
 /*
@@ -535,9 +588,16 @@ init_week(Calendar *c, Boundary *boundary)
         int     num_hrs,        day_of_week;
         int     empty_space, day_box;
 	int	skip_days = 0;
+	int	ndays = week_num_days(c);
+	double	scale = 1.0;
 	XFontSetExtents regfontextents, boldfontextents;
 
 	*boundary = okay;
+	w->num_days = ndays;
+	if (c->frame || c->canvas)
+		(void)_XmGetWidgetDpiScale(c->frame ? c->frame : c->canvas, &scale);
+	if (!(scale > 0.0))
+		scale = 1.0;
 
         /*
          * The week view starts on Monday.  Map Sunday to the last day of the
@@ -548,7 +608,8 @@ init_week(Calendar *c, Boundary *boundary)
         else
                 day_of_week--;
 
-        ((Selection*)w->current_selection)->col = day_of_week;
+        ((Selection*)w->current_selection)->col =
+                (day_of_week < ndays) ? day_of_week : (ndays - 1);
 
         w->start_date = lowerbound(c->view->date - (day_of_week * daysec));
 	/* make sure date is within bounds */
@@ -558,7 +619,7 @@ init_week(Calendar *c, Boundary *boundary)
 			*boundary = lower;
 		}
 	}
-	else if (year(next_ndays(w->start_date, 7)) > year(get_eot())) {
+	else if (year(next_ndays(w->start_date, ndays)) > year(get_eot())) {
 			*boundary = upper;
 	}
 
@@ -582,7 +643,48 @@ init_week(Calendar *c, Boundary *boundary)
 
 	char_height = regfontextents.max_logical_extent.height;
         char_width = regfontextents.max_logical_extent.width;
-        w->label_height = max(24, char_height + 10);
+
+        /* Size the day header buttons from the actual scaled font height and
+         * the PushButton widget's own renderTable + shadow/highlight/margin
+         * chrome so weekday labels are never vertically clipped at 100-200%+ DPI. */
+        {
+                int btn_req_h = (int)(24.0 * scale + 0.5);
+                int min_from_font = char_height + (int)(16.0 * scale + 0.5);
+                if (min_from_font > btn_req_h)
+                        btn_req_h = min_from_font;
+                if (w->hot_button && w->hot_button[0]) {
+                        Dimension shadow_t = 0, hl_t = 0, margin_h = 0,
+                                  margin_t = 0, margin_b = 0;
+                        XmRenderTable btn_rt = nullptr;
+                        XtVaGetValues(w->hot_button[0],
+                                      XmNshadowThickness, &shadow_t,
+                                      XmNhighlightThickness, &hl_t,
+                                      XmNmarginHeight, &margin_h,
+                                      XmNmarginTop, &margin_t,
+                                      XmNmarginBottom, &margin_b,
+                                      XmNrenderTable, &btn_rt,
+                                      nullptr);
+                        int text_h = char_height;
+                        if (btn_rt) {
+                                XmString sample = XmStringCreateLocalized("Mon 30");
+                                if (sample) {
+                                        Dimension sh = XmStringHeight(btn_rt, sample);
+                                        XmStringFree(sample);
+                                        if ((int)sh > text_h)
+                                                text_h = (int)sh;
+                                }
+                        }
+                        int chrome_h = 2 * ((int)shadow_t + (int)hl_t + (int)margin_h) +
+                                       (int)margin_t + (int)margin_b;
+                        int min_chrome = (int)(12.0 * scale + 0.5);
+                        if (chrome_h < min_chrome)
+                                chrome_h = min_chrome;
+                        int needed_btn_h = text_h + chrome_h + (int)(4.0 * scale + 0.5);
+                        if (needed_btn_h + 2 > btn_req_h)
+                                btn_req_h = needed_btn_h + 2;
+                }
+                w->label_height = btn_req_h;
+        }
 
         p = (Props *)c->properties;
         w->begin_hour = get_int_prop(p, CP_DAYBEGIN);
@@ -590,22 +692,24 @@ init_week(Calendar *c, Boundary *boundary)
         num_hrs = w->end_hour - w->begin_hour;
         if (num_hrs < 1) num_hrs = 1;
 
-        /* Unified 7-column proportional week grid (Mon..Sun side-by-side)
+        /* Unified 5- or 7-column proportional week grid (Mon..Fri or Mon..Sun)
          * Compute left time-gutter width dynamically from actual font metrics
          * so HiDPI fonts never overlap the grid border or All-Day label. */
         int time_lbl_w = 0, dummy = 0;
         CalTextExtents(w->small_bold_font, "12:00", 5, &dummy, &dummy, &time_lbl_w, &dummy);
-        int gutter_w = max(WEEK_GUTTER_W, time_lbl_w + 22);
+        int gutter_w = max((int)(WEEK_GUTTER_W * scale + 0.5),
+                           time_lbl_w + (int)(22.0 * scale + 0.5));
         w->chart_x = w->x + gutter_w;
         int avail_w = (int)w->canvas_w - w->chart_x - w->x;
-        if (avail_w < 140) avail_w = 140;
-        w->chart_day_width = avail_w / 7;
+        if (avail_w < ndays * 20) avail_w = ndays * 20;
+        w->chart_day_width = avail_w / ndays;
         if (w->chart_day_width < 20) w->chart_day_width = 20;
         w->day_width = w->chart_day_width;
-        w->chart_width = w->chart_day_width * 7;
+        w->chart_width = w->chart_day_width * ndays;
         w->width = w->chart_width;
 
-        int allday_h = max(WEEK_ALLDAY_H, char_height + 10);
+        int allday_h = max((int)(WEEK_ALLDAY_H * scale + 0.5),
+                           char_height + (int)(10.0 * scale + 0.5));
         w->chart_y = w->y + w->label_height + allday_h;
         int avail_h = (int)w->canvas_h - w->chart_y - 10;
         if (avail_h < num_hrs * 18) avail_h = num_hrs * 18;
@@ -616,7 +720,7 @@ init_week(Calendar *c, Boundary *boundary)
         w->day_height = w->label_height + allday_h + w->chart_height;
         w->height = w->day_height;
 
-        w->segs_in_array = BOX_SEG * num_hrs * 7;
+        w->segs_in_array = BOX_SEG * num_hrs * ndays;
         if (w->time_array != nullptr)
                 free(w->time_array);
         w->time_array = (char*)ckalloc(w->segs_in_array);
@@ -640,7 +744,8 @@ paint_week_create_preview(Calendar *c, Week *w, XRectangle *rect)
 		g_week_preview_active = False;
 		return;
 	}
-	if (g_week_preview_col < 0 || g_week_preview_col > 6)
+	int max_col = (w->num_days > 0 ? w->num_days : 7) - 1;
+	if (g_week_preview_col < 0 || g_week_preview_col > max_col)
 		return;
 
 	int day_start = w->begin_hour * 60;
@@ -712,9 +817,14 @@ paint_weekview(
 	XRectangle 	*rect)
 {
 	Boundary 	 boundary;
+	Glance		 target = (c->view->glance == workweekGlance)
+				  ? workweekGlance : weekGlance;
 
-	dtcm_toolbar_sync_view(c, "viewWeek");
-        c->view->glance = weekGlance;
+	if (target == workweekGlance)
+		dtcm_toolbar_sync_view(c, "viewWorkWeek");
+	else
+		dtcm_toolbar_sync_view(c, "viewWeek");
+        c->view->glance = target;
 
 	/* allocate weekview storage if it's never been used before */
 	if (c->view->week_info == nullptr) {
@@ -903,10 +1013,11 @@ resize_weekview(
 
         init_week(c, boundary);
 
+	int ndays = w->num_days > 0 ? w->num_days : week_num_days(c);
 	y = w->y;
 	x = w->chart_x;
 
-        for (n = 0; n < 7; n++)  {
+        for (n = 0; n < ndays; n++)  {
 		XtVaSetValues(w->hot_button[n],
 				XmNx,		x + 1,
 				XmNy,		y + 1,
@@ -914,6 +1025,9 @@ resize_weekview(
 				XmNheight,	w->label_height > 2 ? w->label_height - 2 : w->label_height,
 				nullptr);
                 x += w->day_width;
+        }
+        for (n = ndays; n < 7; n++) {
+                clear_hot_btn(c, n);
         }
 }
 
@@ -1084,12 +1198,14 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
         int i;
         XFontSetExtents regfontextents;
 
+        int ndays = w->num_days > 0 ? w->num_days : week_num_days(c);
+
         CalFontExtents(w->font, &regfontextents);
         char_height = regfontextents.max_logical_extent.height;
         start_date = w->start_date;
 
         start = (time_t)lowerbound(start_date);
-        stop = (time_t)next_ndays(start, 7) - 1;
+        stop = (time_t)next_ndays(start, ndays) - 1;
 
         if (c->paint_cache == nullptr) {
                 time_t lookup_start = dtcm_multiday_lookup_start(start, 31);
@@ -1109,18 +1225,18 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
         int cur_allday_h = w->chart_y - (w->y + w->label_height);
         if (cur_allday_h < WEEK_ALLDAY_H) cur_allday_h = WEEK_ALLDAY_H;
 
-        /* Week title header */
-        format_week_header(start_date, ot, label);
+        /* Week / Work Week title header */
+        format_week_header_for_glance(start_date, ot, c->view->glance, label);
         gr_text(xc, w->chart_x, w->y - char_height / 2, w->font, label, rect);
 
-        /* Subtle weekend column tint (Saturday = col 5, Sunday = col 6) */
-        {
+        /* Subtle weekend column tint (Saturday = col 5, Sunday = col 6; 7-day view only) */
+        if (ndays > 5) {
                 Pixel wknd_px = week_alloc_blended_pixel(xc, 0x7070, 0x7878, 0x8888, 0.10);
                 XSetForeground(xc->display, xc->gc, wknd_px);
                 XFillRectangle(xc->display, xc->xid, xc->gc,
                                w->chart_x + 5 * w->day_width,
                                w->y + w->label_height,
-                               (unsigned int)(2 * w->day_width),
+                               (unsigned int)((ndays - 5) * w->day_width),
                                (unsigned int)(cur_allday_h + w->chart_height));
                 XSetForeground(xc->display, xc->gc, xc->foreground);
         }
@@ -1128,7 +1244,7 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
         /* Subtle Today column wash + crisp Today header accent bar */
         time_t cur_now = now();
         int today_col = -1;
-        for (n = 0; n < 7; n++) {
+        for (n = 0; n < ndays; n++) {
                 Tick day_t = start_date + (Tick)n * daysec;
                 if (dtcm_is_same_day(day_t, cur_now)) {
                         today_col = n;
@@ -1144,8 +1260,8 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
                 }
         }
 
-        /* Position and display 7 unified day header buttons (Mon..Sun) */
-        for (n = 0; n < 7; n++) {
+        /* Position and display 5 or 7 unified day header buttons (Mon..Fri or Mon..Sun) */
+        for (n = 0; n < ndays; n++) {
                 Tick day_t = start_date + (Tick)n * daysec;
                 XtVaSetValues(w->hot_button[n],
                               XmNx, w->chart_x + n * w->day_width + 1,
@@ -1157,6 +1273,9 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
                         display_hot_btn(c, n, dom(day_t));
                 else
                         clear_hot_btn(c, n);
+        }
+        for (n = ndays; n < 7; n++) {
+                clear_hot_btn(c, n);
         }
 
         /* Muted horizontal hour & half-hour gridlines + time gutter labels */
@@ -1210,14 +1329,14 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
         }
 
         /* Muted vertical day column dividers */
-        for (n = 1; n < 7; n++) {
+        for (n = 1; n < ndays; n++) {
                 int vx = w->chart_x + n * w->day_width;
                 gr_draw_muted_line(xc, vx, w->y + w->label_height,
                                    vx, w->chart_y + w->chart_height,
                                    gr_solid, rect);
         }
 
-        /* Outer frame around unified 7-column grid */
+        /* Outer frame around unified 5- or 7-column grid */
         gr_draw_box(xc, w->chart_x, w->y, w->chart_width,
                     w->label_height + cur_allday_h + w->chart_height, rect);
 
@@ -1241,7 +1360,7 @@ draw_week(Calendar *c, XRectangle *rect, Boundary boundary)
         int grid_end_min = w->end_hour * 60;
         DtcmOverlayOccurrence ovl_week[128];
         int novl_week = dtcm_overlay_query_range(start, stop, ovl_week, 128);
-        for (n = 0; n < 7; n++) {
+        for (n = 0; n < ndays; n++) {
                 Tick day_t = start_date + (Tick)n * daysec;
                 Tick day_lo = lowerbound(day_t);
                 Tick day_hi = next_ndays(day_lo, 1);
@@ -2169,11 +2288,13 @@ static Tick
 week_xytoclock(Week *w, int x, int y)
 {
         int col;
+        int max_col;
         if (!w || w->day_width <= 0 || !inweek(w, x, y))
                 return 0;
+        max_col = (w->num_days > 0 ? w->num_days : 7) - 1;
         col = (x - w->chart_x) / w->day_width;
         if (col < 0) col = 0;
-        if (col > 6) col = 6;
+        if (col > max_col) col = max_col;
         return w->start_date + (Tick)col * daysec;
 }
 
@@ -2219,9 +2340,16 @@ display_hot_btn(
 	XmString 	 str;
 	char 		 buf[BUFSIZ];
 
+	double		 scale = 1.0;
+
+	if (c->frame || c->canvas)
+		(void)_XmGetWidgetDpiScale(c->frame ? c->frame : c->canvas, &scale);
+	if (!(scale > 0.0))
+		scale = 1.0;
+
 	/* REVISIT: I18N wrap the string for day name */
 	const char *dname = (n == 6) ? days[0] : days[n + 1];
-	if (w->day_width > 0 && w->day_width < 70 && strlen(dname) > 2)
+	if (w->day_width > 0 && w->day_width < (int)(70.0 * scale + 0.5) && strlen(dname) > 2)
 		snprintf(buf, sizeof(buf), "%.2s %d", dname, date);
 	else
 		snprintf(buf, sizeof(buf), "%s %d", dname, date);

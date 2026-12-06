@@ -47,7 +47,8 @@
 typedef enum {
 	TB_NEW_APPOINTMENT, TB_NEW_TODO, TB_QUICK_ADD,
 	TB_PREVIOUS, TB_TODAY, TB_NEXT, TB_GO_TO_DATE,
-	TB_VIEW_DAY, TB_VIEW_WEEK, TB_VIEW_MONTH, TB_VIEW_YEAR, TB_VIEW_AGENDA,
+	TB_VIEW_DAY, TB_VIEW_WORKWEEK, TB_VIEW_WEEK, TB_VIEW_MONTH,
+	TB_VIEW_YEAR, TB_VIEW_AGENDA,
 	TB_APPOINTMENT_LIST, TB_TODO_LIST, TB_FIND, TB_FILTER, TB_CALENDARS,
 	TB_PRINT, TB_UNDO, TB_DELETE, TB_TIME_ZONE
 } TbCommand;
@@ -110,6 +111,9 @@ static const TbDef tb_defs[] = {
 	TB_ITEM("viewDay", 15, "Day",
 		16, "Show one day (Ctrl+D)",
 		"view-calendar-day", TB_GROUP_VIEW, DtTOOLBAR_RADIO, 0, TB_VIEW_DAY),
+	TB_ITEM("viewWorkWeek", 43, "Work Week",
+		44, "Show the work week, Monday to Friday (Ctrl+K)",
+		"view-calendar-week", TB_GROUP_VIEW, DtTOOLBAR_RADIO, 0, TB_VIEW_WORKWEEK),
 	TB_ITEM("viewWeek", 17, "Week",
 		18, "Show one week (Ctrl+W)",
 		"view-calendar-week", TB_GROUP_VIEW, DtTOOLBAR_RADIO, 0, TB_VIEW_WEEK),
@@ -158,7 +162,7 @@ static const char *const tb_default_layout[] = {
 	DtTOOLBAR_SEPARATOR,
 	"goPrevious", "goToday", "goNext",
 	DtTOOLBAR_FLEXIBLE_SPACE,
-	"viewDay", "viewWeek", "viewMonth", "viewYear", "viewAgenda",
+	"viewDay", "viewWorkWeek", "viewWeek", "viewMonth", "viewYear", "viewAgenda",
 	DtTOOLBAR_FLEXIBLE_SPACE,
 	"find", "print",
 	nullptr
@@ -189,6 +193,7 @@ tb_view_id(Glance g)
 {
 	switch (g) {
 	case dayGlance:		return "viewDay";
+	case workweekGlance:	return "viewWorkWeek";
 	case weekGlance:	return "viewWeek";
 	case monthGlance:	return "viewMonth";
 	case yearGlance:	return "viewYear";
@@ -238,6 +243,10 @@ tb_activate(DtToolbarCallbackStruct *cbs, XtPointer item_data)
 	case TB_VIEW_DAY:
 		if (cbs->set)
 			day_button(w, nullptr, nullptr);
+		break;
+	case TB_VIEW_WORKWEEK:
+		if (cbs->set)
+			workweek_button(w, nullptr, nullptr);
 		break;
 	case TB_VIEW_WEEK:
 		if (cbs->set)

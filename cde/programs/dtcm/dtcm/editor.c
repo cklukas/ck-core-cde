@@ -1168,6 +1168,7 @@ set_list_title(Editor *e) {
 				sprintf(buffer, header, buffer2);
 				break;
 		case weekGlance:
+		case workweekGlance:
 				header = CATGETS(c->DT_catd, 1, 706, "Week of %s");
 				format_date(e->view_list_date+1, get_int_prop(p, CP_DATEORDERING), buffer2, 1, 0, 0);
 				sprintf(buffer, header, buffer2);
@@ -1206,6 +1207,10 @@ build_editor_list(Editor *e, Tick date, Glance glance,
 	case weekGlance:
 		start = first_dow(date);
 		stop = nextweek(start) - 1;
+		break;
+	case workweekGlance:
+		start = first_dow(date);
+		stop = next_ndays(start, 5) - 1;
 		break;
 	case dayGlance:
 	default:

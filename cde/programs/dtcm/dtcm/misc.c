@@ -865,6 +865,7 @@ get_range(Glance glance, time_t date, time_t *start, time_t *stop) {
 		*stop = last_dom(date);
 		break;
 	case weekGlance:
+	case workweekGlance:
 		*start = first_dow(date);
 		*stop = last_dow(date);
 		break;

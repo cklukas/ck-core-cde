@@ -275,8 +275,8 @@ Initialize(
 
        B_Pixmap (new_g) =
 		   XmGetScaledPixmap ((Widget) mw, B_ImageName (new_g),
-				   M_BottomShadowColor (mw),
-				   M_TopShadowColor (mw),
+				   M_Foreground (mw),
+				   M_Background (mw),
 				   DefaultDepthOfScreen (XtScreen (new_g)), 0.0);
        B_Mask (new_g) =
 		   XmeGetScaledMask (XtScreen (new_g), (Widget) mw, B_ImageName (new_g), 0.0);
@@ -538,8 +538,8 @@ SetValues(
 
       B_Pixmap (new_g) =
          XmGetScaledPixmap ((Widget) mw, B_ImageName (new_g),
-                      M_BottomShadowColor (mw),
-                      M_TopShadowColor (mw),
+                      M_Foreground (mw),
+                      M_Background (mw),
                       DefaultDepthOfScreen (XtScreen (new_g)), 0.0);
       B_Mask (new_g) =
          XmeGetScaledMask (XtScreen (new_g), (Widget) mw, B_ImageName (new_g), 0.0);
@@ -818,11 +818,11 @@ VisualChange(
     DtButtonGadget   bg = (DtButtonGadget) w ;
     Boolean          update = False;
 
-    /* If the parent foreground or background has changed,
-     * then update gcs and pixmap.
-     */
+    /* If the parent colors have changed, then update gcs and pixmap. */
     if (M_Foreground (current) != M_Foreground (new_m) ||
-        M_Background (current) != M_Background (new_m))
+        M_Background (current) != M_Background (new_m) ||
+        M_TopShadowColor (current) != M_TopShadowColor (new_m) ||
+        M_BottomShadowColor (current) != M_BottomShadowColor (new_m))
     {
        UpdateGCs(w);
        update = True;
@@ -839,8 +839,8 @@ VisualChange(
 		XmDestroyPixmap (XtScreen(w), B_Pixmap (bg));
 
 	     B_Pixmap (bg) = XmGetScaledPixmap ((Widget) new_m, B_ImageName (bg),
-					 M_TopShadowColor (new_m),
-					 M_BottomShadowColor (new_m),
+					 M_Foreground (new_m),
+					 M_Background (new_m),
 					 DefaultDepthOfScreen (XtScreen (bg)), 0.0);
 
 	     if (B_Pixmap (bg) != XmUNSPECIFIED_PIXMAP)

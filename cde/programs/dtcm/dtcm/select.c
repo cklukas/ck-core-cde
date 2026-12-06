@@ -231,8 +231,11 @@ select_weekday(Calendar *c, Boolean select)
 		return;
 	foreground_pixel = xc->hilight_color;
 
-        /* Unified 7-column week view: highlight selected column header bar */
+        /* Unified 5- or 7-column week view: highlight selected column header bar */
+        int ndays = (w->num_days > 0) ? w->num_days : 7;
         (n = dow(c->view->date)) == 0 ? n = 6 : n--;
+        if (n < 0 || n >= ndays)
+                return;
         x = w->chart_x + n * w->day_width;
         y = w->y + w->label_height;
 
@@ -428,6 +431,7 @@ calendar_deselect (Calendar *c)
 		k=s->row;
 		switch(c->view->glance) {
 		case weekGlance:
+		case workweekGlance:
 			select_weekday(c, False);
 			deactivate_selection (s);
 			break;
@@ -720,6 +724,7 @@ paint_selection(Calendar *c)
                         calendar_select(c, hourSelect, (caddr_t)nullptr);
                         break;
                 case weekGlance:
+                case workweekGlance:
                         sel = (Selection*)w->current_selection;
                         sel->row = hour(c->view->date) - beg;
                         sel->col =  (d = dow(c->view->date)) == 0 ? 6 : --d;                        	calendar_select(c, weekdaySelect, (caddr_t)nullptr);

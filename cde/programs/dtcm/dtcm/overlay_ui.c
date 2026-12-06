@@ -197,7 +197,7 @@ repaint_active_view(Calendar *c)
         paint_agendaview(c);
     else if (c->view->glance == monthGlance)
         prepare_to_paint_monthview(c, nullptr);
-    else if (c->view->glance == weekGlance)
+    else if (c->view->glance == weekGlance || c->view->glance == workweekGlance)
         paint_weekview(c, nullptr);
     else if (c->view->glance == dayGlance)
         paint_dayview(c, True, nullptr, False);

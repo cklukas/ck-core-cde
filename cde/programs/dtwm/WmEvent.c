@@ -60,7 +60,10 @@
 #include "WmICCC.h"
 #include "WmProperty.h"
 #include "WmWinInfo.h"
+#include <ctype.h>
 #include <math.h>
+#include <X11/Xatom.h>
+#include <X11/Xresource.h>
 #include <X11/keysym.h>
 #ifdef HAVE_XRANDR
 #include <X11/extensions/Xrandr.h>
@@ -135,7 +138,8 @@ void InitEventHandling (void)
      * manage client windows.  Setup accelerator event processing.
      */
 
-    base_mask = SubstructureRedirectMask | FocusChangeMask | KeyReleaseMask;
+    base_mask = SubstructureRedirectMask | FocusChangeMask | KeyReleaseMask |
+		PropertyChangeMask;
 
     /* handle entry of root window */
     base_mask |= EnterWindowMask | LeaveWindowMask;
@@ -884,6 +888,292 @@ WmHandleRandrDpiEvent (XEvent *event)
 }
 #endif /* HAVE_XRANDR */
 
+static XtIntervalId wmAppearanceRestartTimer = (XtIntervalId)0;
+
+static Boolean
+WmAppearanceTokenEquals (const char *raw, const char *canon)
+{
+    const unsigned char *p;
+    const unsigned char *end;
+    const unsigned char *q;
+
+    if (raw == nullptr || canon == nullptr)
+	return False;
+
+    p = (const unsigned char *)raw;
+    while (*p != '\0' && isspace (*p))
+	p++;
+    end = p + strlen ((const char *)p);
+    while (end > p && isspace (end[-1]))
+	end--;
+
+    q = (const unsigned char *)canon;
+    while (p < end && *q != '\0')
+    {
+	unsigned char ca = (unsigned char)tolower (*p);
+	unsigned char cb = (unsigned char)tolower (*q);
+	if (ca == '_')
+	    ca = '-';
+	if (cb == '_')
+	    cb = '-';
+	if (ca != cb)
+	    return False;
+	p++;
+	q++;
+    }
+    return (p == end && *q == '\0') ? True : False;
+}
+
+static Boolean
+WmParseAppearanceProfile (const char *name, XmAppearanceProfile *profile_out)
+{
+    if (WmAppearanceTokenEquals (name, "classic"))
+    {
+	*profile_out = XmAPPEARANCE_CLASSIC;
+	return True;
+    }
+    if (WmAppearanceTokenEquals (name, "modern-light"))
+    {
+	*profile_out = XmAPPEARANCE_MODERN_LIGHT;
+	return True;
+    }
+    if (WmAppearanceTokenEquals (name, "modern-dark"))
+    {
+	*profile_out = XmAPPEARANCE_MODERN_DARK;
+	return True;
+    }
+    if (WmAppearanceTokenEquals (name, "high-contrast"))
+    {
+	*profile_out = XmAPPEARANCE_HIGH_CONTRAST;
+	return True;
+    }
+    return False;
+}
+
+static Boolean
+WmParseAppearanceDensity (const char *name, XmAppearanceDensity *density_out)
+{
+    if (WmAppearanceTokenEquals (name, "comfortable"))
+    {
+	*density_out = XmAPPEARANCE_DENSITY_COMFORTABLE;
+	return True;
+    }
+    if (WmAppearanceTokenEquals (name, "compact"))
+    {
+	*density_out = XmAPPEARANCE_DENSITY_COMPACT;
+	return True;
+    }
+    return False;
+}
+
+static char *
+WmReadRootStringProperty (Display *dpy, Window root, Atom prop)
+{
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0;
+    unsigned long bytes_after = 0;
+    unsigned char *data = nullptr;
+    char *copy;
+
+    if (dpy == nullptr || root == None || prop == None)
+	return nullptr;
+
+    if (XGetWindowProperty (dpy, root, prop, 0L, 0x100000L, False,
+			    AnyPropertyType, &actual_type, &actual_format,
+			    &nitems, &bytes_after, &data) != Success ||
+	data == nullptr)
+    {
+	if (data != nullptr)
+	    XFree (data);
+	return nullptr;
+    }
+
+    if (actual_format != 8 || nitems == 0)
+    {
+	XFree (data);
+	return nullptr;
+    }
+
+    copy = (char *)malloc (nitems + 1);
+    if (copy != nullptr)
+    {
+	memcpy (copy, data, nitems);
+	copy[nitems] = '\0';
+    }
+    XFree (data);
+    return copy;
+}
+
+static Boolean
+WmParseThemeStateKey (const char *state, const char *key,
+		      char *buf, size_t bufsz)
+{
+    size_t key_len;
+    const char *p;
+
+    if (state == nullptr || key == nullptr || buf == nullptr || bufsz == 0)
+	return False;
+
+    key_len = strlen (key);
+    p = state;
+    while (*p != '\0')
+    {
+	const char *tok_start;
+	const char *tok_end;
+	size_t val_len;
+
+	while (*p != '\0' && isspace ((unsigned char)*p))
+	    p++;
+	tok_start = p;
+	while (*p != '\0' && !isspace ((unsigned char)*p))
+	    p++;
+	tok_end = p;
+
+	if ((size_t)(tok_end - tok_start) > key_len + 1 &&
+	    strncmp (tok_start, key, key_len) == 0 &&
+	    tok_start[key_len] == '=')
+	{
+	    const char *val_start = tok_start + key_len + 1;
+	    val_len = (size_t)(tok_end - val_start);
+	    if (val_len >= bufsz)
+		val_len = bufsz - 1;
+	    memcpy (buf, val_start, val_len);
+	    buf[val_len] = '\0';
+	    return True;
+	}
+    }
+    return False;
+}
+
+static void
+WmQueryTargetAppearance (Display *dpy, Window root,
+			 XmAppearanceProfile *prof_out,
+			 XmAppearanceDensity *dens_out)
+{
+    XmAppearanceProfile target_prof = wmGD.appearanceProfile;
+    XmAppearanceDensity target_dens = wmGD.appearanceDensity;
+    Boolean got_prof = False;
+    Boolean got_dens = False;
+    char *rm_str;
+
+    (void)XmGetAppearanceProfile (dpy, &target_prof);
+    (void)XmGetAppearanceDensity (dpy, &target_dens);
+
+    rm_str = WmReadRootStringProperty (dpy, DefaultRootWindow (dpy),
+				       XA_RESOURCE_MANAGER);
+    if (rm_str != nullptr)
+    {
+	XrmDatabase rm_db = XrmGetStringDatabase (rm_str);
+	free (rm_str);
+	if (rm_db != nullptr)
+	{
+	    char *type = nullptr;
+	    XrmValue val = { 0, nullptr };
+
+	    if ((XrmGetResource (rm_db, "dtwm.appearanceProfile",
+				 "Dtwm.AppearanceProfile", &type, &val) ||
+		 XrmGetResource (rm_db, "mwm.appearanceProfile",
+				 "Mwm.AppearanceProfile", &type, &val)) &&
+		val.addr != nullptr &&
+		WmParseAppearanceProfile (val.addr, &target_prof))
+	    {
+		got_prof = True;
+	    }
+
+	    val.addr = nullptr;
+	    if ((XrmGetResource (rm_db, "dtwm.appearanceDensity",
+				 "Dtwm.AppearanceDensity", &type, &val) ||
+		 XrmGetResource (rm_db, "mwm.appearanceDensity",
+				 "Mwm.AppearanceDensity", &type, &val)) &&
+		val.addr != nullptr &&
+		WmParseAppearanceDensity (val.addr, &target_dens))
+	    {
+		got_dens = True;
+	    }
+
+	    XrmDestroyDatabase (rm_db);
+	}
+    }
+
+    if (!got_prof || !got_dens)
+    {
+	Atom state_atom = XInternAtom (dpy, "_DT_COLOR_THEME_STATE", True);
+	char *state_str = (state_atom != None)
+			  ? WmReadRootStringProperty (dpy, root, state_atom)
+			  : nullptr;
+	if (state_str != nullptr)
+	{
+	    char val_buf[64];
+	    if (!got_prof &&
+		WmParseThemeStateKey (state_str, "profile",
+				      val_buf, sizeof (val_buf)))
+	    {
+		(void)WmParseAppearanceProfile (val_buf, &target_prof);
+	    }
+	    if (!got_dens &&
+		WmParseThemeStateKey (state_str, "density",
+				      val_buf, sizeof (val_buf)))
+	    {
+		(void)WmParseAppearanceDensity (val_buf, &target_dens);
+	    }
+	    free (state_str);
+	}
+    }
+
+    *prof_out = target_prof;
+    *dens_out = target_dens;
+}
+
+static void
+WmAppearanceRestartTimeoutCB (XtPointer client_data, XtIntervalId *id)
+{
+    Window root;
+    XmAppearanceProfile new_prof = wmGD.appearanceProfile;
+    XmAppearanceDensity new_dens = wmGD.appearanceDensity;
+
+    (void)client_data;
+    (void)id;
+    wmAppearanceRestartTimer = (XtIntervalId)0;
+
+    if (DISPLAY == nullptr)
+	return;
+
+    root = (ACTIVE_PSD != nullptr) ? ACTIVE_ROOT : DefaultRootWindow (DISPLAY);
+    WmQueryTargetAppearance (DISPLAY, root, &new_prof, &new_dens);
+
+    if (new_prof != wmGD.appearanceProfile ||
+	new_dens != wmGD.appearanceDensity)
+    {
+	RestartWm (MWM_INFO_STARTUP_CUSTOM);
+    }
+}
+
+static Boolean
+WmHandleRootPropertyNotify (const XPropertyEvent *ev)
+{
+    static Atom themeStateAtom = None;
+
+    if (ev == nullptr || DISPLAY == nullptr)
+	return False;
+
+    if (themeStateAtom == None)
+	themeStateAtom = XInternAtom (DISPLAY, "_DT_COLOR_THEME_STATE", False);
+
+    if (ev->atom != XA_RESOURCE_MANAGER && ev->atom != themeStateAtom)
+	return False;
+
+    if (wmAppearanceRestartTimer != (XtIntervalId)0)
+    {
+	XtRemoveTimeOut (wmAppearanceRestartTimer);
+	wmAppearanceRestartTimer = (XtIntervalId)0;
+    }
+    wmAppearanceRestartTimer = XtAppAddTimeOut (wmGD.mwmAppContext, 150,
+						WmAppearanceRestartTimeoutCB,
+						nullptr);
+    return True;
+}
+
 /*************************************<->*************************************
  *
  *  WmDispatchWsEvent (event)
@@ -1123,6 +1413,15 @@ Boolean WmDispatchWsEvent (XEvent *event)
 	}
 
 	case PropertyNotify:
+	{
+	    WmFpUpdateTrashOpenIcon (DISPLAY);
+	    if (WmHandleRootPropertyNotify (&event->xproperty))
+	    {
+		dispatchEvent = True;
+	    }
+	    break;
+	}
+
 	case MapNotify:
 	{
 	    WmFpUpdateTrashOpenIcon (DISPLAY);

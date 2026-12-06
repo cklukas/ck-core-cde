@@ -1186,6 +1186,7 @@ day_button (Widget widget, XtPointer data, XtPointer cbs)
 
 	switch (c->view->glance) {
 		case weekGlance:
+		case workweekGlance:
 			c->view->glance = dayGlance;
 			cleanup_after_weekview(c);
 			break;

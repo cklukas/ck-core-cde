@@ -405,6 +405,7 @@ cache_dims(Calendar *c, Dimension w, Dimension h)
 	glance = c->view->glance;
 	switch(glance) {
 		case weekGlance:
+		case workweekGlance:
 			c->view->boxw = (int)(w-2*margin)/5;
 			break;
 		case monthGlance: {
@@ -459,7 +460,7 @@ resize_proc(
 	/* If the weekGlance has been initialized then we need to update
 	 * its size information reguardless of the current view.
 	 */
-	if (glance != weekGlance && c->view->week_info != nullptr) {
+	if (glance != weekGlance && glance != workweekGlance && c->view->week_info != nullptr) {
 		Boundary	b;
                 resize_weekview(c, &b);
 	}
@@ -473,7 +474,8 @@ resize_proc(
         case yearGlance:
         case agendaGlance:
 		return;
-        case weekGlance: {
+        case weekGlance:
+        case workweekGlance: {
 		Boundary	b;
 		XtUnmapWidget(c->canvas);
                 resize_weekview(c, &b);
@@ -780,6 +782,7 @@ prev_button(Widget w, XtPointer client_data, XtPointer cbs)
 	xc = c->xcontext;
 	switch(c->view->glance) {
 		case weekGlance:
+		case workweekGlance:
 			date = last_ndays(c->view->date, 7);
 			if (timeok(date) ||
 			    ((date = get_bot()) != c->view->date)) {
@@ -869,6 +872,7 @@ next_button(Widget w, XtPointer client_data, XtPointer cbs)
 	xc = c->xcontext;
 	switch(c->view->glance) {
 		case weekGlance:
+		case workweekGlance:
 			date = next_ndays(c->view->date, 7);
 			if (timeok(date) ||
 			    ((date = get_eot()) != c->view->date)) {
@@ -968,6 +972,7 @@ today_button(Widget w, XtPointer client_data, XtPointer cbs)
 	calendar_deselect(c);
 	switch(c->view ->glance) {
 	case weekGlance:
+	case workweekGlance:
 		if (mo_da != mo_to || dom(date) != dom(today) ||
 			year(date) != year(today)) {
 			paint_weekview(c, nullptr);
@@ -1066,6 +1071,8 @@ set_default_view(Calendar *c)
 			calendar->view->glance = monthGlance;
 		else if (!strcmp(calendar->app_data->default_view, "week"))
 			calendar->view->glance = weekGlance;
+		else if (!strcmp(calendar->app_data->default_view, "workweek"))
+			calendar->view->glance = workweekGlance;
 		else if (!strcmp(calendar->app_data->default_view, "agenda"))
 			calendar->view->glance = agendaGlance;
 		else if (!strcmp(calendar->app_data->default_view, "day")) 
@@ -1106,6 +1113,7 @@ void view_year_cb( Widget w, XtPointer data, XtPointer cbs)
 }
 
 static Widget g_view_day_mi = nullptr;
+static Widget g_view_workweek_mi = nullptr;
 static Widget g_view_week_mi = nullptr;
 static Widget g_view_month_mi = nullptr;
 static Widget g_view_year_mi = nullptr;
@@ -1128,11 +1136,12 @@ view_radio_cb(Widget w, XtPointer client_data, XtPointer call_data)
 		return;
 	Glance target = (Glance)(intptr_t)client_data;
 	switch (target) {
-	case dayGlance:    day_button(w, nullptr, nullptr); break;
-	case weekGlance:   week_button(w, nullptr, nullptr); break;
-	case monthGlance:  month_button(w, nullptr, nullptr); break;
-	case yearGlance:   year_button(w, nullptr, nullptr); break;
-	case agendaGlance: agenda_button(w, nullptr, nullptr); break;
+	case dayGlance:      day_button(w, nullptr, nullptr); break;
+	case workweekGlance: workweek_button(w, nullptr, nullptr); break;
+	case weekGlance:     week_button(w, nullptr, nullptr); break;
+	case monthGlance:    month_button(w, nullptr, nullptr); break;
+	case yearGlance:     year_button(w, nullptr, nullptr); break;
+	case agendaGlance:   agenda_button(w, nullptr, nullptr); break;
 	}
 	dtcm_sync_menus(calendar);
 }
@@ -1177,6 +1186,22 @@ make_view_menu(Calendar *c)
         XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
         g_view_day_mi = XmCreateToggleButtonGadget(view_menu, "day", al, ac);
         XtAddCallback(g_view_day_mi, XmNvalueChangedCallback, view_radio_cb, (XtPointer)(intptr_t)dayGlance);
+
+        {
+                XmString workweek_str = XmStringCreateLocalized("Work Week");
+                XmString workweek_acc = XmStringCreateLocalized("Ctrl+K");
+                ac = 0;
+                XtSetArg(al[ac], XmNlabelString, workweek_str); ac++;
+                XtSetArg(al[ac], XmNmnemonic, 'k'); ac++;
+                XtSetArg(al[ac], XmNaccelerator, "Ctrl<Key>k"); ac++;
+                XtSetArg(al[ac], XmNacceleratorText, workweek_acc); ac++;
+                XtSetArg(al[ac], XmNindicatorType, XmONE_OF_MANY); ac++;
+                XtSetArg(al[ac], XmNvisibleWhenOff, True); ac++;
+                g_view_workweek_mi = XmCreateToggleButtonGadget(view_menu, "workweek", al, ac);
+                XtAddCallback(g_view_workweek_mi, XmNvalueChangedCallback, view_radio_cb, (XtPointer)(intptr_t)workweekGlance);
+                XmStringFree(workweek_str);
+                XmStringFree(workweek_acc);
+        }
 
         ac = 0;
         XtSetArg(al[ac], XmNlabelString, week_str); ac++;
@@ -2688,6 +2713,8 @@ dtcm_sync_menus(Calendar *c)
         Glance g = c->view ? c->view->glance : dayGlance;
         if (g_view_day_mi)
                 XmToggleButtonGadgetSetState(g_view_day_mi, g == dayGlance, False);
+        if (g_view_workweek_mi)
+                XmToggleButtonGadgetSetState(g_view_workweek_mi, g == workweekGlance, False);
         if (g_view_week_mi)
                 XmToggleButtonGadgetSetState(g_view_week_mi, g == weekGlance, False);
         if (g_view_month_mi)
@@ -2764,6 +2791,7 @@ dtcm_repaint_current_view(Calendar *c)
                 prepare_to_paint_monthview(c, nullptr);
                 break;
         case weekGlance:
+        case workweekGlance:
                 paint_weekview(c, nullptr);
                 break;
         case dayGlance:
@@ -3008,6 +3036,10 @@ dtcm_handle_view_key(Calendar *c, XKeyEvent *kev)
                 dtcm_quick_add_toggle(c, !dtcm_quick_add_is_visible());
                 return;
         }
+        if (ctrl && (ks == XK_k || ks == XK_K)) {
+                workweek_button(c->canvas, nullptr, nullptr);
+                return;
+        }
         if (ctrl && (ks == XK_g || ks == XK_G)) {
                 agenda_button(c->canvas, nullptr, nullptr);
                 return;
@@ -3065,6 +3097,10 @@ dtcm_handle_view_key(Calendar *c, XKeyEvent *kev)
         if (!ctrl && !alt) {
                 if (ks == XK_d || ks == XK_D) {
                         day_button(c->canvas, nullptr, nullptr);
+                        return;
+                }
+                if (ks == XK_k || ks == XK_K) {
+                        workweek_button(c->canvas, nullptr, nullptr);
                         return;
                 }
                 if (ks == XK_w || ks == XK_W) {
@@ -3128,7 +3164,8 @@ dtcm_handle_view_key(Calendar *c, XKeyEvent *kev)
                                         calendar_deselect(c);
                                         calendar_select(c, daySelect, (caddr_t)nullptr);
                                 }
-                        } else if (c->view->glance == weekGlance) {
+                        } else if (c->view->glance == weekGlance ||
+                                   c->view->glance == workweekGlance) {
                                 invalidate_cache(c);
                                 paint_weekview(c, nullptr);
                         } else if (c->view->glance == dayGlance) {
@@ -3341,7 +3378,7 @@ canvas_hover_handler(Widget w, XtPointer client_data, XEvent *event, Boolean *co
                 return;
         }
         if (c->view->glance == monthGlance || c->view->glance == weekGlance ||
-            c->view->glance == dayGlance)
+            c->view->glance == workweekGlance || c->view->glance == dayGlance)
                 canvas_tip_track(c, &event->xmotion);
         else
                 canvas_tip_hide();
@@ -3416,7 +3453,7 @@ now_line_timer_cb(XtPointer client_data, XtIntervalId *id)
                 return;
         if (c->view->glance == dayGlance && dtcm_is_same_day(c->view->date, now())) {
                 paint_dayview(c, False, nullptr, False);
-        } else if (c->view->glance == weekGlance) {
+        } else if (c->view->glance == weekGlance || c->view->glance == workweekGlance) {
                 paint_weekview(c, nullptr);
         }
         XtAppAddTimeOut(c->xcontext->app, 60000, now_line_timer_cb, (XtPointer)c);
@@ -3441,7 +3478,7 @@ handle_view_event(XEvent *event)
         }
         if (c->view->glance == monthGlance)
                 month_event(event);
-        else if (c->view->glance == weekGlance)
+        else if (c->view->glance == weekGlance || c->view->glance == workweekGlance)
                 week_event(event);
         else if (c->view->glance == dayGlance)
                 day_event(event);
@@ -4114,6 +4151,7 @@ paint_canvas(
                 stat = paint_year(c);
                 break;
         case weekGlance:
+        case workweekGlance:
                 paint_weekview(c, rect);
                 break;
         case dayGlance:
@@ -4539,7 +4577,8 @@ dtcm_scale_changed_cb(
 		if (XtIsRealized(c->canvas)) {
 			if (c->view->glance == monthGlance) {
 				prepare_to_paint_monthview(c, nullptr);
-			} else if (c->view->glance == weekGlance) {
+			} else if (c->view->glance == weekGlance ||
+				   c->view->glance == workweekGlance) {
 				Boundary b;
 				resize_weekview(c, &b);
 				XClearArea(dpy, XtWindow(c->canvas), 0, 0, 0, 0, True);

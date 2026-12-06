@@ -509,6 +509,7 @@ month_button(Widget widget, XtPointer data, XtPointer cbs)
 			cleanup_after_dayview(c);
 			break;
 		case weekGlance:
+		case workweekGlance:
 			c->view->glance = monthGlance;
 			cleanup_after_weekview(c);
 			break;

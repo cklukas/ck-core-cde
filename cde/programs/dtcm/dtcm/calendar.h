@@ -90,7 +90,7 @@ typedef enum {gr_mono, gr_color} GR_depth;
 typedef enum {BOLD, MEDIUM} Font_Weight;
  
 typedef enum {
-	yearGlance, monthGlance, weekGlance, dayGlance, agendaGlance
+	yearGlance, monthGlance, weekGlance, workweekGlance, dayGlance, agendaGlance
 } Glance;
 
 typedef enum {

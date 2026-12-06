@@ -1022,6 +1022,8 @@ $ available buttons.  Keep key names in parentheses as they are.
 40	"Delete the selected appointment (Del)"
 41	"Time Zone"
 42	"Show the calendar in another time zone"
+43	"Work Week"
+44	"Show the work week, Monday to Friday (Ctrl+K)"
 100	"Calendar"
 101	"New"
 102	"Go"

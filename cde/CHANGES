@@ -1,4 +1,18 @@
 2026-12-06
+- dtwm (WmEvent.c, Button.c): watch `RESOURCE_MANAGER` and
+  `_DT_COLOR_THEME_STATE` on the root window for live `*appearanceProfile` and
+  `*appearanceDensity` changes and trigger a debounced seamless `RestartWm` so
+  window decorations and the Front Panel switch live across Classic, Modern
+  Light, Modern Dark, and High Contrast styles; fix `DtButtonGadget`
+  (`Button.c`) to load Front Panel up-arrow pixmaps against `M_Background`
+  rather than `M_TopShadowColor` so up-arrows blend seamlessly with the panel
+  surface in all styles.
+- dtcm (weekglance.{c,h}, calendarA.c, calendar.h, toolbar.c, dtcm.msg,
+  Dtcm.ad, DtCalendar.ad, and view modules): size Week view day-header buttons
+  from scaled font metrics and button chrome so weekday labels no longer clip
+  vertically at 200% DPI, and add a 5-day **Work Week (Mon–Fri)** view
+  (`workweekGlance`, `View → Work Week`, `Ctrl+K`, toolbar toggle, `-v workweek`,
+  and full Prev/Next/Today/mini-calendar navigation).
 - dtwm (WmEvent.c, WmFP.c), dtstyle (MainWin.c): fix Front Panel horizontal
   centering on DPI restarts and Style Manager main window live relayout:
   - dtwm: mark DPI-triggered restarts (`DTWM_DPI_RESTART=1`) so `WmFP.c`

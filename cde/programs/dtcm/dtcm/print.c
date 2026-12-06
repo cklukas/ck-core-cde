@@ -1223,7 +1223,8 @@ create_print_dialog(Calendar *c)
 	/* Set report type and dates according to current view/day. */
 	switch (c->view->glance) {
 	case dayGlance : reportType = PR_DAY_VIEW; break;
-	case weekGlance : reportType = PR_WEEK_VIEW; break;
+	case weekGlance :
+	case workweekGlance : reportType = PR_WEEK_VIEW; break;
 	case yearGlance : reportType = PR_YEAR_VIEW; break;
 	default:
 	case monthGlance : reportType = PR_MONTH_VIEW; break;

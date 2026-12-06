@@ -132,7 +132,7 @@ Dtcm.applicationFontFamily:  %|nls-64-#application#|
 ! The buttons, labels and visibility are per-user settings kept in
 ! ~/.dt/toolbars/dtcm.conf (View > Show Toolbar, right-click >
 ! Customize Toolbar...).  These resources set the defaults, e.g.:
-! Dtcm.toolbar.main.defaultItems: newAppointment, newTodo, separator, goPrevious, goToday, goNext, space, viewDay, viewWeek, viewMonth, viewYear, viewAgenda, space, find, print
+! Dtcm.toolbar.main.defaultItems: newAppointment, newTodo, separator, goPrevious, goToday, goNext, space, viewDay, viewWorkWeek, viewWeek, viewMonth, viewYear, viewAgenda, space, find, print
 ! Dtcm.toolbar.main.showToolbar: True
 ! Dtcm.toolbar.main.showLabels: False
 ! Dtcm.toolbar.main.iconSize: 24

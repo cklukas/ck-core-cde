@@ -228,6 +228,7 @@ help_view_cb(Widget w, XtPointer clientData, XtPointer callData)
 			help_cb(w, (XtPointer)CALENDAR_HELP_DAY_WINDOW, callData);
 			break;
 		case weekGlance:
+		case workweekGlance:
 			help_cb(w, (XtPointer)CALENDAR_HELP_WEEK_WINDOW, callData);
 			break;
 		case monthGlance:

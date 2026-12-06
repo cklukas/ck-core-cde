@@ -149,7 +149,8 @@ insp_sash_event_cb(Widget w, XtPointer cd, XEvent *ev, Boolean *cont)
             if (parent)
                 XtVaSetValues(parent, XmNresizePolicy, g_insp_saved_rp, nullptr);
             if (g_insp_cal) {
-                if (g_insp_cal->view->glance == weekGlance)
+                if (g_insp_cal->view->glance == weekGlance ||
+                    g_insp_cal->view->glance == workweekGlance)
                     paint_weekview(g_insp_cal, nullptr);
                 else if (g_insp_cal->view->glance == dayGlance)
                     paint_dayview(g_insp_cal, False, nullptr, False);

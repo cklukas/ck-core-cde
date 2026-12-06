@@ -124,7 +124,7 @@ def main():
               "command %s is not dispatched in tb_activate" % cmd)
 
     radio = [it["id"] for it in items if it["kind"] == "DtTOOLBAR_RADIO"]
-    check(radio == ["viewDay", "viewWeek", "viewMonth", "viewYear", "viewAgenda"],
+    check(radio == ["viewDay", "viewWorkWeek", "viewWeek", "viewMonth", "viewYear", "viewAgenda"],
           "unexpected radio items %s" % radio)
     for rid in radio:
         check(('dtcm_toolbar_sync_view(c, "%s")' % rid) in "".join(
@@ -153,9 +153,9 @@ def main():
     check(layout and layout[0] != "separator" and layout[-1] != "separator",
           "layout starts or ends with a separator")
     check(layout == ["newAppointment", "newTodo", "separator", "goPrevious",
-                     "goToday", "goNext", "space", "viewDay", "viewWeek",
-                     "viewMonth", "viewYear", "viewAgenda", "space", "find",
-                     "print"], "default layout differs from the approved one")
+                     "goToday", "goNext", "space", "viewDay", "viewWorkWeek",
+                     "viewWeek", "viewMonth", "viewYear", "viewAgenda", "space",
+                     "find", "print"], "default layout differs from the approved one")
 
     for ad, app in (("Dtcm.ad", "Dtcm"), ("DtCalendar.ad", "DtCalendar")):
         text = open(os.path.join(DTCM, ad), encoding="latin-1").read()

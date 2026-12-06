@@ -2082,6 +2082,7 @@ set_list_title(ToDo *t) {
 				sprintf(buffer, header, buffer2);
 				break;
 		case weekGlance:
+		case workweekGlance:
 				format_date(t->view_list_date+1, get_int_prop(p, CP_DATEORDERING), buffer2, 1, 0, 0);
 				header = CATGETS(c->DT_catd, 1, 808, "Week of %s");
 				sprintf(buffer, header, buffer2);
@@ -2124,6 +2125,10 @@ build_todo_list(ToDo *t, Tick date, Glance glance, CSA_entry_handle **a, CSA_uin
 	case weekGlance:
 		start = first_dow(date);
 		stop = nextweek(start) - 1;
+		break;
+	case workweekGlance:
+		start = first_dow(date);
+		stop = next_ndays(start, 5) - 1;
 		break;
 	case dayGlance:
 	default:
