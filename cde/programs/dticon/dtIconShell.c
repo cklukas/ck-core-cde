@@ -52,6 +52,7 @@
 #include <Xm/Form.h>
 #include <Xm/MainW.h>
 #include <X11/Shell.h>
+#include <X11/Xatom.h>
 #include <Dt/TitleBox.h>
 
 #define PIXMAP_HEIGHT   48
@@ -1266,6 +1267,7 @@ build_dtIconShell( void )
                         XmNmarginBottom, 0,
                         XmNtopWidget, cmdButtonMgr,
                         XmNtopAttachment, XmATTACH_WIDGET,
+                        XmNbottomAttachment, XmATTACH_FORM,
                         XmNrightAttachment, XmATTACH_FORM,
                         XmNleftAttachment, XmATTACH_FORM,
                         XmNshadowThickness, 0,
@@ -2714,6 +2716,89 @@ static void NewGraphicsOp(void)
         a callback function.
 *******************************************************************************/
 
+static XtEventDispatchProc dticon_prev_prop_dispatcher = nullptr;
+static Atom dticon_theme_state_atom = None;
+static XtIntervalId dticon_theme_timer = 0;
+
+static void
+dticon_refresh_shell_height(void)
+{
+        Dimension sh_h = 0, mf_h = 0, instr_h = 0, cmd_h = 0;
+        Dimension mgr_h = 0, fill_h = 0;
+        XtWidgetGeometry fill_pref = {0};
+        XtWidgetGeometry cmd_pref = {0};
+        int need_tools_h, need_mf_h, target_sh_h;
+
+        if (dtIconShell == nullptr || mainForm == nullptr ||
+            cmdButtonMgr == nullptr || fillToggle == nullptr ||
+            cmdForm == nullptr || instructionText == nullptr)
+                return;
+        if (!XtIsRealized(dtIconShell))
+                return;
+
+        XtVaGetValues(dtIconShell, XmNheight, &sh_h, nullptr);
+        XtVaGetValues(mainForm, XmNheight, &mf_h, nullptr);
+        XtVaGetValues(instructionText, XmNheight, &instr_h, nullptr);
+        XtVaGetValues(cmdButtonMgr, XmNheight, &mgr_h, nullptr);
+        XtVaGetValues(cmdForm, XmNheight, &cmd_h, nullptr);
+
+        XtQueryGeometry(fillToggle, nullptr, &fill_pref);
+        fill_h = (fill_pref.request_mode & CWHeight) ? fill_pref.height : 32;
+        if (fill_h < 20) fill_h = 20;
+
+        XtQueryGeometry(cmdForm, nullptr, &cmd_pref);
+        if ((cmd_pref.request_mode & CWHeight) && cmd_pref.height > cmd_h)
+                cmd_h = cmd_pref.height;
+
+        need_tools_h = (int)mgr_h + (int)fill_h + 6;
+        if (need_tools_h < VIEWPORT_INITIAL_HEIGHT)
+                need_tools_h = VIEWPORT_INITIAL_HEIGHT;
+        need_mf_h = (int)instr_h + 10 + need_tools_h + 10 + (int)cmd_h + 10;
+
+        if (mf_h > 0 && need_mf_h != (int)mf_h) {
+                target_sh_h = (int)sh_h - (int)mf_h + need_mf_h;
+                if (target_sh_h > 0 && target_sh_h != (int)sh_h) {
+                        XtVaSetValues(dtIconShell,
+                                      XmNallowShellResize, True,
+                                      XmNheight, (Dimension)target_sh_h,
+                                      nullptr);
+                }
+        }
+}
+
+static void
+dticon_theme_timer_cb(XtPointer client_data, XtIntervalId *id)
+{
+        (void)client_data;
+        (void)id;
+        dticon_theme_timer = 0;
+        dticon_refresh_shell_height();
+}
+
+static Boolean
+dticon_property_dispatcher(XEvent *event)
+{
+        Boolean handled = False;
+
+        if (dticon_prev_prop_dispatcher != nullptr)
+                handled = dticon_prev_prop_dispatcher(event);
+
+        if (event != nullptr &&
+            event->type == PropertyNotify &&
+            dtIconShell != nullptr && AppContext != nullptr &&
+            event->xproperty.window ==
+                DefaultRootWindow(XtDisplay(dtIconShell)) &&
+            ((dticon_theme_state_atom != None &&
+              event->xproperty.atom == dticon_theme_state_atom) ||
+             event->xproperty.atom == XA_RESOURCE_MANAGER)) {
+                if (dticon_theme_timer != 0)
+                        XtRemoveTimeOut(dticon_theme_timer);
+                dticon_theme_timer = XtAppAddTimeOut(
+                    AppContext, 180, dticon_theme_timer_cb, nullptr);
+        }
+        return handled;
+}
+
 Widget
 create_dtIconShell( void )
 {
@@ -2736,6 +2821,17 @@ create_dtIconShell( void )
         w = build_dtIconShell();
 
         Init_Editor(w);
+
+        if (w != nullptr && XtDisplay(w) != nullptr) {
+                dticon_theme_state_atom =
+                    XInternAtom(XtDisplay(w), "_DT_COLOR_THEME_STATE", False);
+                dticon_prev_prop_dispatcher = XtSetEventDispatcher(
+                    XtDisplay(w), PropertyNotify, dticon_property_dispatcher);
+                if (AppContext != nullptr) {
+                        dticon_theme_timer = XtAppAddTimeOut(
+                            AppContext, 50, dticon_theme_timer_cb, nullptr);
+                }
+        }
 
         return (w);
 }

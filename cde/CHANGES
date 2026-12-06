@@ -1,4 +1,13 @@
 2026-12-06
+- dtcalc (motif.c): watch both `XA_RESOURCE_MANAGER` and `_DT_COLOR_THEME_STATE`
+  in `dtcalc_property_dispatcher()` so the first Classic->Modern transition
+  cannot race ahead of Motif live sync, and recompute saved shadows for flat
+  disabled keys via `XmGetColors()` so repeated theme refreshes do not corrupt
+  restored shadow colors.
+- dticon (dtIconShell.c): attach `fillToggle` to the bottom of `cmdButtonForm`
+  and resize `dtIconShell` height on startup and live `XA_RESOURCE_MANAGER` /
+  `_DT_COLOR_THEME_STATE` theme switches so `Fill Solids` and the bottom tool
+  palette row are never clipped when `Dynamic Colors` grows in Modern Motif.
 - dtcalc (motif.c): watch `_DT_COLOR_THEME_STATE` via a debounced `PropertyNotify`
   dispatcher so live Classic/Modern and palette switches recompute keypad and
   display label contrast (`style_key_label`, disabled flat shadows) and resize

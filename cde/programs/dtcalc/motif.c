@@ -2491,11 +2491,13 @@ dtcalc_refresh_theme(void)
                 sample = w;
             style_key_label(w);
             if (key_flat[row][column] && !BlackWhite) {
-                Pixel bg = 0;
-                XtVaGetValues(w, XmNbackground, &bg,
-                              XmNtopShadowColor, &key_top_shadow[row][column],
-                              XmNbottomShadowColor, &key_bottom_shadow[row][column],
+                Pixel bg = 0, fg_u = 0, ts = 0, bs = 0, sel_u = 0;
+                Colormap cmap = DefaultColormapOfScreen(XtScreen(w));
+                XtVaGetValues(w, XmNbackground, &bg, XmNcolormap, &cmap,
                               nullptr);
+                XmGetColors(XtScreen(w), cmap, bg, &fg_u, &ts, &bs, &sel_u);
+                key_top_shadow[row][column] = ts;
+                key_bottom_shadow[row][column] = bs;
                 XtVaSetValues(w, XmNtopShadowColor, bg,
                               XmNbottomShadowColor, bg, nullptr);
             }
@@ -2571,12 +2573,13 @@ dtcalc_property_dispatcher(XEvent *event)
     if (event != nullptr &&
         event->type == PropertyNotify &&
         X != nullptr && X->dpy != nullptr && X->app != nullptr &&
-        dt_theme_state_atom != None &&
         event->xproperty.window == RootWindow(X->dpy, X->screen) &&
-        event->xproperty.atom == dt_theme_state_atom) {
+        ((dt_theme_state_atom != None &&
+          event->xproperty.atom == dt_theme_state_atom) ||
+         event->xproperty.atom == XA_RESOURCE_MANAGER)) {
         if (dtcalc_theme_timer != 0)
             XtRemoveTimeOut(dtcalc_theme_timer);
-        dtcalc_theme_timer = XtAppAddTimeOut(X->app, 120,
+        dtcalc_theme_timer = XtAppAddTimeOut(X->app, 180,
                                              dtcalc_theme_timer_cb, nullptr);
     }
     return handled;
