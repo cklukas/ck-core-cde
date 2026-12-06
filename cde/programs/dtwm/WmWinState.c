@@ -1142,13 +1142,58 @@ void SetClientWMState (ClientData *pCD, int wmState, int mwmState)
  *  --------
  ******************************<->***********************************/
 void
+CancelSlideOut (ClientData *pCD)
+{
+    SlideOutRec *pSOR;
+
+    if (pCD == nullptr || pCD->pSOR == nullptr)
+    {
+	return;
+    }
+
+    pSOR = pCD->pSOR;
+    pCD->pSOR = nullptr;
+
+    if (pSOR->timerId != (XtIntervalId)0)
+    {
+	XtRemoveTimeOut (pSOR->timerId);
+	pSOR->timerId = (XtIntervalId)0;
+    }
+    if (pSOR->coverWin != None)
+    {
+	XDestroyWindow (DISPLAY, pSOR->coverWin);
+	pSOR->coverWin = None;
+    }
+    if (wmGD.iSlideUpsInProgress > 0)
+    {
+	wmGD.iSlideUpsInProgress -= 1;
+    }
+    XtFree ((char *)pSOR);
+}
+
+void
 SlideOutTimerProc ( XtPointer client_data, XtIntervalId *id)
 {
     SlideOutRec *pSOR = (SlideOutRec *) client_data;
     Boolean bDone = False;
 
+    (void)id;
     if (pSOR)
     {
+	pSOR->timerId = (XtIntervalId)0;
+	if (pSOR->pCD == nullptr)
+	{
+	    if (pSOR->coverWin != None)
+	    {
+		XDestroyWindow (DISPLAY, pSOR->coverWin);
+	    }
+	    XtFree ((char *)pSOR);
+	    if (wmGD.iSlideUpsInProgress > 0)
+	    {
+		wmGD.iSlideUpsInProgress -= 1;
+	    }
+	    return;
+	}
 	/*
 	 * compute next increment;
 	 */
@@ -1227,27 +1272,47 @@ SlideOutTimerProc ( XtPointer client_data, XtIntervalId *id)
 	 */
 	if (bDone)
 	{
-	    if (!pSOR->mapping)
+	    ClientData *pCD = pSOR->pCD;
+	    Boolean wasMapping = pSOR->mapping;
+	    Widget wSubpanel = pSOR->wSubpanel;
+	    Window coverWin = pSOR->coverWin;
+
+	    /*
+	     * Detach and clean up before unmanaging or notifying, because
+	     * XtUnmanageChild() may withdraw and free pCD.
+	     */
+	    if (pCD != nullptr && pCD->pSOR == pSOR)
+	    {
+		pCD->pSOR = nullptr;
+	    }
+	    if (coverWin != None)
+	    {
+		XDestroyWindow (DISPLAY, coverWin);
+	    }
+	    XtFree ((char *)pSOR);
+	    if (wmGD.iSlideUpsInProgress > 0)
+	    {
+		wmGD.iSlideUpsInProgress -= 1;
+	    }
+
+	    if (!wasMapping)
 	    {
 		/* Time to really unmanage the slide-up */
-		XtUnmanageChild (pSOR->wSubpanel);
+		if (wSubpanel != nullptr)
+		{
+		    XtUnmanageChild (wSubpanel);
+		}
 	    }
-            else
-            {
-                WmSubpanelPosted (DISPLAY1, pSOR->pCD->client);
-                SendConfigureNotify(pSOR->pCD);
-            }
-
-	    /* done! clean up */
-	    XDestroyWindow (DISPLAY, pSOR->coverWin);
-	    pSOR->pCD->pSOR = nullptr;
-	    XtFree ((char *)pSOR);
-	    wmGD.iSlideUpsInProgress -= 1;
+	    else if (pCD != nullptr)
+	    {
+		WmSubpanelPosted (DISPLAY1, pCD->client);
+		SendConfigureNotify(pCD);
+	    }
 	}
 	else
 	{
 	    /* re-arm the timer */
-	    XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
+	    pSOR->timerId = XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
 			    SlideOutTimerProc, (XtPointer)pSOR);
 	    XSync (DISPLAY, False);
 	}
@@ -1339,10 +1404,12 @@ SlideWindowOut (ClientData *pCD)
 	 * Set up data for processing slide up
 	 */
 	pSOR->pCD = pCD;
+	pSOR->coverWin = None;
 	pSOR->interval = SLIDE_UP_INTERVAL;
 	pSOR->direction = pCD->slideDirection;
 	pSOR->mapping = True;
 	pSOR->wSubpanel = nullptr;
+	pSOR->timerId = (XtIntervalId)0;
 	pSOR->pCD->pSOR = pSOR;
 	
 	switch (pSOR->direction)
@@ -1397,7 +1464,7 @@ SlideWindowOut (ClientData *pCD)
 	XMapWindow (DISPLAY, pCD->clientFrameWin);
 	XSync (DISPLAY, False);
 
-	XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
+	pSOR->timerId = XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
 			SlideOutTimerProc, (XtPointer)pSOR);
 	
 	wmGD.iSlideUpsInProgress += 1;
@@ -1499,10 +1566,12 @@ SlideSubpanelBackIn (ClientData *pCD, Widget wSubpanel)
 	 * Set up data for processing slide up
 	 */
 	pSOR->pCD = pCD;
+	pSOR->coverWin = None;
 	pSOR->interval = SLIDE_UP_INTERVAL;
 	pSOR->direction = pCD->slideDirection;
 	pSOR->mapping = False;
 	pSOR->wSubpanel = wSubpanel;
+	pSOR->timerId = (XtIntervalId)0;
 	pSOR->pCD->pSOR = pSOR;
 	
 	pSOR->incWidth = 0;
@@ -1562,7 +1631,7 @@ SlideSubpanelBackIn (ClientData *pCD, Widget wSubpanel)
 	    XSync (DISPLAY, False);
 	}
 
-	XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
+	pSOR->timerId = XtAppAddTimeOut(wmGD.mwmAppContext, pSOR->interval,
 			SlideOutTimerProc, (XtPointer)pSOR);
 
 	wmGD.iSlideUpsInProgress += 1;

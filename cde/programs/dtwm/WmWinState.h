@@ -40,3 +40,4 @@ extern void ShowAllIconsForMinimizedClient (ClientData *pCD);
 extern void ShowIconForOpenClient (WmWorkspaceData *pWS, ClientData *pCD);
 extern void ShowAllIconsForOpenClient (ClientData *pCD);
 extern void SlideSubpanelBackIn (ClientData *pCD, Widget wSubpanel);
+extern void CancelSlideOut (ClientData *pCD);

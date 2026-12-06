@@ -1,4 +1,11 @@
 2026-12-06
+- dtwm (WmGlobal.h, WmWinState.{c,h}, WmIDecor.{c,h}, WmManage.c): fix heap
+  use-after-free corruption when Front Panel subpanels or minimized clients are
+  withdrawn while an animation timer is still active. Store the `XtIntervalId`
+  in `SlideOutRec`, detach and clean up `SlideOutRec` before calling
+  `XtUnmanageChild()` in `SlideOutTimerProc()`, and cancel active slide-out
+  (`CancelSlideOut`) and minimize-icon blink (`CancelMinimizeIconBlink`) timers
+  in `WithdrawWindow()` before freeing `ClientData`.
 - dtwm (WmEvent.c, Button.c): watch `RESOURCE_MANAGER` and
   `_DT_COLOR_THEME_STATE` on the root window for live `*appearanceProfile` and
   `*appearanceDensity` changes and trigger a debounced seamless `RestartWm` so

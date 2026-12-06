@@ -1156,10 +1156,12 @@ void WithdrawWindow (ClientData *pCD)
 
 
     /*
-     * Delete client window manager timers:
+     * Delete client window manager timers and cancel active animations:
      */
 
     DeleteClientWmTimers (pCD);
+    CancelSlideOut (pCD);
+    CancelMinimizeIconBlink (pCD);
 
 
     /*

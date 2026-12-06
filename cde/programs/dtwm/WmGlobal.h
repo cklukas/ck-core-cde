@@ -1529,6 +1529,7 @@ typedef struct _SlideOutRec
     SlideDirection	direction;
     Boolean		mapping;
     Widget		wSubpanel;
+    XtIntervalId	timerId;
 } SlideOutRec;
 
 /*

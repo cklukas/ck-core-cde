@@ -565,6 +565,22 @@ void StartMinimizeIconBlink (ClientData *pcd)
 				     (XtPointer)blink);
 }
 
+void CancelMinimizeIconBlink (ClientData *pcd)
+{
+    IconBlinkData *blink;
+
+    if (!pcd)
+    {
+	return;
+    }
+
+    blink = FindIconBlink(pcd);
+    if (blink)
+    {
+	RemoveIconBlink(blink);
+    }
+}
+
 
 /*************************************<->*************************************
  *
