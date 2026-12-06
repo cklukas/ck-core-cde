@@ -12,7 +12,8 @@ EXTRA_DIST = tests/check-session-properties.py tests/check-database-write.py \
              tests/check-client-start.py \
              tests/check-ice-authority.py \
              tests/check-startup-resources.py \
-             tests/check-debug-code.py
+             tests/check-debug-code.py \
+             tests/check-xft-session-resources.py
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-session-properties.py
@@ -31,6 +32,9 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-ice-authority.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-startup-resources.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-debug-code.py
+	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS) $(X_LIBS)" \
+	DTSESSION_BUILDDIR="$(abs_builddir)" \
+	python3 $(srcdir)/tests/check-xft-session-resources.py
 
 bin_SCRIPTS = dtsession_res
 

@@ -1,4 +1,12 @@
 2026-12-06
+- dtsession: switch default X11 session font resources (`sys.resources.src`,
+  `sys.font.src`) from legacy core X11 XLFD bitmap `*FontList` overrides
+  (`-dt-interface ...`) to scalable Motif `FONT_IS_XFT` render tables
+  (`*renderTable`, `*labelRenderTable`, `*buttonRenderTable`, `*textRenderTable`,
+  `*XmText*renderTable`, `*XmTextField*renderTable`, `*DtEditor*renderTable`)
+  so Motif/CDE applications on X11 render anti-aliased fonts and rescale live
+  when `Xft.dpi` or per-output RandR `DPI` changes. Added automated regression
+  test `dtsession/tests/check-xft-session-resources.py`.
 - dtwm, dtstyle: enable live X11 DPI scaling on stock X.Org via XRandR >= 1.2:
   - dtwm (WmInitWs.c, WmEvent.c): publish `_MOTIF_RANDR_OUTPUT_DPI = 1`
     (`XA_CARDINAL`, format 32) on the root window at X11 startup before the
