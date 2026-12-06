@@ -1,4 +1,18 @@
 2026-12-06
+- libDtWidget, dtfile: fix live X11 DPI scaling for `DtToolbar` and `dtfile`
+  icon labels, shelf height, and iconic path geometry:
+  - libDtWidget (Toolbar.c): register `_XmRegisterScaleChange` on each
+    `DtToolbar` container (unregistered on destroy/detach) to call
+    `_DtTbInstanceRebuild()` on live DPI changes, scaling toolbar icons and
+    row heights across `dtfile`, `dtcm`, `dtmail`, `dtpad`, and `dtinfo`.
+  - dtfile (Main.h, Main.c, FileMgr.c, IconicPath.c): replace the hardcoded
+    `"Fixed"` default on `userFont` with `XmeGetDefaultRenderTable()`, rescale
+    `icon_label_font` and `user_font` via `_XmRenderTableCloneForDpi()` in
+    `FileMgrScaleRelayoutTimeoutCB` before redisplaying icons, recompute
+    `shelf_frame` and `current_directory_frame` heights and rebuild the shelf
+    on live DPI change, and update `IconicPath` `SetValues` to resize
+    `ip->core.height`/`width` directly so Xt negotiates the new height with
+    `XmForm` without squashing the path icons.
 - dtwm, dtstyle, dtcm, dtcalc, dtpad, dtmail: fix desktop icon label fonts,
   Style Manager framing/preview canvas, Calendar Xft/mini-calendar DPI scaling,
   and wider CDE application live DPI relayout:

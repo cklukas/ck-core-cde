@@ -40,6 +40,13 @@
 
 #include "ToolbarI.h"
 
+extern Boolean _XmRegisterScaleChange(Widget widget,
+                                      void (*proc)(Widget, double, double, XtPointer),
+                                      XtPointer closure);
+extern void _XmUnregisterScaleChange(Widget widget,
+                                     void (*proc)(Widget, double, double, XtPointer),
+                                     XtPointer closure);
+
 /* Label resource (Motif 2.3 Appearance.h, not pulled in by Xm/Xm.h).  An
  * older toolkit without it simply ignores the setting. */
 #ifndef XmNinsensitiveForeground
@@ -1693,12 +1700,24 @@ instance_free(DtToolbar tb)
 }
 
 static void
+toolbar_scale_cb(Widget w, double old_scale, double new_scale, XtPointer client)
+{
+    DtToolbar tb = (DtToolbar)client;
+    (void)w;
+    if (!tb || tb->destroying || fabs(new_scale - old_scale) < 0.02)
+        return;
+    _DtTbInstanceRebuild(tb);
+}
+
+static void
 container_destroy_cb(Widget w, XtPointer client, XtPointer call)
 {
     DtToolbar tb = (DtToolbar)client;
     (void)w;
     (void)call;
     tb->destroying = True;
+    if (tb->container)
+        _XmUnregisterScaleChange(tb->container, toolbar_scale_cb, tb);
     instance_free(tb);
 }
 
@@ -1712,9 +1731,11 @@ _DtTbInstanceDetach(DtToolbar tb)
     if (tb->update_id)
         XtRemoveTimeOut(tb->update_id);
     tb->update_id = 0;
-    if (tb->container && !tb->container->core.being_destroyed)
+    if (tb->container && !tb->container->core.being_destroyed) {
+        _XmUnregisterScaleChange(tb->container, toolbar_scale_cb, tb);
         XtRemoveCallback(tb->container, XmNdestroyCallback,
                          container_destroy_cb, tb);
+    }
     if (tb->shell && !tb->shell->core.being_destroyed)
         XtRemoveEventHandler(tb->shell, FocusChangeMask, False, focus_eh, tb);
     tb->shell = NULL;
@@ -1824,6 +1845,7 @@ DtToolbarCreate(DtToolbarCatalog cat, Widget parent, const char *name,
     if (cat->keyboard_focus)
         XtAddEventHandler(tb->row, KeyPressMask, False, key_eh, tb);
     XtAddCallback(tb->container, XmNdestroyCallback, container_destroy_cb, tb);
+    (void)_XmRegisterScaleChange(tb->container, toolbar_scale_cb, tb);
 
     tb->shell = parent;
     while (tb->shell && !XtIsShell(tb->shell))

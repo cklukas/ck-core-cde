@@ -2076,23 +2076,10 @@ SetValues(
     if (XtHeight(ip) != DESIRED_HEIGHT(ip)
         || (Dimension)XtWidth(ip) < (Dimension)DESIRED_WIDTH(ip))
     {
-       XtWidgetGeometry request;
-       XtWidgetGeometry reply;
-
-       request.request_mode = 0;
        if (XtHeight(ip) != DESIRED_HEIGHT(ip))
-       {
-          request.request_mode |= CWHeight;
-          request.height = DESIRED_HEIGHT(ip);
-       }
+          ip->core.height = DESIRED_HEIGHT(ip);
        if ((Dimension)XtWidth(ip) < (Dimension)DESIRED_WIDTH(ip))
-       {
-          request.request_mode |= CWWidth;
-          request.width = DESIRED_WIDTH(ip);
-       }
-
-       if (XtMakeGeometryRequest(nw, &request, &reply) != XtGeometryNo)
-          Update(ip, file_mgr_rec, file_mgr_data);
+          ip->core.width = DESIRED_WIDTH(ip);
 
        redisplay = True;
     }

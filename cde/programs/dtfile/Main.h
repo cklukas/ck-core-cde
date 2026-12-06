@@ -292,6 +292,7 @@ extern Boolean special_view;
 extern Boolean TrashView;
 extern XmFontList user_font;
 extern XmFontList icon_label_font;
+extern void DtfileUpdateFontsForScale(Widget ref_w, double new_scale);
 extern Boolean showGoUp;
 extern Boolean showFilesystem;
 extern Boolean showDropZone;

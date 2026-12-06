@@ -3497,6 +3497,53 @@ FileMgrScaleRelayoutTimeoutCB(
    if (file_mgr_data == nullptr)
       return;
 
+   {
+      double scale = 1.0;
+      if (XmGetWidgetScale(file_mgr_rec->shell, &scale) && scale > 0.25)
+         DtfileUpdateFontsForScale(file_mgr_rec->shell, scale);
+
+      if (file_mgr_rec->current_directory_text != nullptr)
+      {
+         XmFontList fl = nullptr;
+         Dimension hl = 0, sh = 0, cur_dir_offset = 0;
+         int r_h = 0, r_a = 0, r_d = 0;
+         int shelf_icon_px = 16;
+         Dimension font_h, curdir_h;
+
+         XtVaGetValues(file_mgr_rec->current_directory_text,
+                       XmNfontList, &fl,
+                       XmNhighlightThickness, &hl,
+                       XmNshadowThickness, &sh,
+                       nullptr);
+         if (fl != nullptr)
+            XmRenderTableGetDefaultFontExtents(fl, &r_h, &r_a, &r_d);
+         font_h = (r_h > 0) ? (Dimension)r_h : (Dimension)lround(16.0 * scale);
+         curdir_h = font_h + 2 * (hl + sh);
+
+         if (file_mgr_rec->shelf_frame != nullptr)
+         {
+            Dimension shelf_h;
+            (void)ShelfGetIconSize(file_mgr_data, &shelf_icon_px);
+            shelf_h = (Dimension)(shelf_icon_px + font_h + 2 * (hl + sh) +
+                                  (int)lround(8.0 * scale));
+            file_mgr_rec->shelf_row_height = shelf_h;
+            XtVaSetValues(file_mgr_rec->shelf_frame, XmNheight, shelf_h, nullptr);
+         }
+         if (file_mgr_rec->current_directory != nullptr)
+         {
+            XtVaGetValues(file_mgr_rec->current_directory,
+                          XmNtopOffset, &cur_dir_offset, nullptr);
+            XtVaSetValues(file_mgr_rec->current_directory,
+                          XmNheight, curdir_h, nullptr);
+            if (file_mgr_rec->current_directory_frame != nullptr)
+               XtVaSetValues(file_mgr_rec->current_directory_frame,
+                             XmNheight, curdir_h + 2 * cur_dir_offset, nullptr);
+         }
+      }
+      if (file_mgr_rec->shelf_frame != nullptr)
+         ShelfRequestRebuild(file_mgr_rec->shelf_frame);
+   }
+
    UpdateHeaders(file_mgr_rec, file_mgr_data, True);
    FileMgrRedisplayFiles(file_mgr_rec, file_mgr_data, False);
    if (file_mgr_rec->iconic_path_da != nullptr &&

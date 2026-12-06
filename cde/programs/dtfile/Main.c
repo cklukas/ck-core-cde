@@ -580,6 +580,42 @@ XmFontList user_font;
  *  view, whose columns are aligned with spaces. */
 XmFontList icon_label_font;
 
+extern Boolean _XmRenderTableNeedsXftDpi(XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi(XmRenderTable table,
+                                               Display *display,
+                                               double dpi);
+
+void
+DtfileUpdateFontsForScale(Widget ref_w, double new_scale)
+{
+   Display *dpy;
+   double target_dpi;
+
+   if (ref_w == nullptr || !(new_scale > 0.25))
+      return;
+   dpy = XtDisplayOfObject(ref_w);
+   if (dpy == nullptr)
+      return;
+   target_dpi = new_scale * 96.0;
+
+   if (icon_label_font != nullptr &&
+       _XmRenderTableNeedsXftDpi(icon_label_font, target_dpi))
+   {
+      XmRenderTable scaled = _XmRenderTableCloneForDpi(
+         icon_label_font, dpy, target_dpi);
+      if (scaled != nullptr)
+         icon_label_font = scaled;
+   }
+   if (user_font != nullptr &&
+       _XmRenderTableNeedsXftDpi(user_font, target_dpi))
+   {
+      XmRenderTable scaled = _XmRenderTableCloneForDpi(
+         user_font, dpy, target_dpi);
+      if (scaled != nullptr)
+         user_font = scaled;
+   }
+}
+
 /*  show the ".." entry in folder views (resource showGoUp)  */
 Boolean showGoUp;
 
@@ -803,7 +839,7 @@ static XtResource resources[] =
 
    {
      "userFont", "XmCFontList", XmRFontList, sizeof (XmFontList),
-     XtOffset (ApplicationArgsPtr, user_font), XmRString, (XtPointer) "Fixed",
+     XtOffset (ApplicationArgsPtr, user_font), XmRImmediate, (XtPointer) nullptr,
    },
 
    {
@@ -1519,6 +1555,8 @@ _DtPerfChkpntMsgSend("Begin XtInitialize");
    extraLargeIconWidth = application_args.extraLargeIconWidth;
    extraLargeIconHeight = application_args.extraLargeIconHeight;
    user_font = application_args.user_font;
+   if (user_font == nullptr)
+      user_font = XmeGetDefaultRenderTable(toplevel, XmTEXT_FONTLIST);
    showGoUp = application_args.show_go_up;
    /* Icon labels follow the desktop font used by labels and menus:
     * Dtfile*iconLabelFont, else *systemFont, else the label render table
@@ -1530,6 +1568,13 @@ _DtPerfChkpntMsgSend("Begin XtInitialize");
       icon_label_font = XmeGetDefaultRenderTable(toplevel, XmLABEL_FONTLIST);
    if (icon_label_font == nullptr)
       icon_label_font = user_font;
+   if (user_font == nullptr)
+      user_font = icon_label_font;
+   {
+      double init_scale = 1.0;
+      if (XmGetWidgetScale(toplevel, &init_scale) && init_scale > 0.25)
+         DtfileUpdateFontsForScale(toplevel, init_scale);
+   }
    dragThreshold = application_args.dragThreshold;
    rereadTime = application_args.rereadTime;
    checkBrokenLink = application_args.checkBrokenLink;
