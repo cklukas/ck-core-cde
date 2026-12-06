@@ -824,6 +824,7 @@ WmDpiRestartTimeoutCB (XtPointer client_data, XtIntervalId *id)
 
     if (fabs (new_scale - wmGD.dpiScale) >= 0.02)
     {
+	setenv ("DTWM_DPI_RESTART", "1", 1);
 	RestartWm (MWM_INFO_STARTUP_CUSTOM);
     }
 }

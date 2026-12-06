@@ -166,30 +166,45 @@ MainWinRelayoutTimeoutCB(XtPointer client_data, XtIntervalId *id)
         XtVaSetValues(mainRCWidget, XmNspacing, scaled_sp, NULL);
     }
 
+    Dimension max_child_h = 0;
+    Dimension sum_child_w = 0;
+    Cardinal managed_count = 0;
+    Dimension rc_spacing = 0, rc_mw = 0, rc_mh = 0;
+
     {
         WidgetList children = nullptr;
         Cardinal num_children = 0;
         XtVaGetValues(mainRCWidget,
                       XmNchildren, &children,
                       XmNnumChildren, &num_children,
+                      XmNspacing, &rc_spacing,
+                      XmNmarginWidth, &rc_mw,
+                      XmNmarginHeight, &rc_mh,
                       NULL);
         for (Cardinal i = 0; i < num_children; ++i)
         {
             if (children[i] != nullptr && XtIsManaged(children[i]))
             {
                 XtWidgetGeometry cpref;
+                Dimension cw, ch;
                 memset(&cpref, 0, sizeof(cpref));
                 XtQueryGeometry(children[i], nullptr, &cpref);
-                if ((cpref.request_mode & (CWWidth | CWHeight)) == (CWWidth | CWHeight) &&
-                    cpref.width > 0 && cpref.height > 0 &&
-                    (cpref.width != XtWidth(children[i]) ||
-                     cpref.height != XtHeight(children[i])))
+                cw = ((cpref.request_mode & CWWidth) && cpref.width > 0)
+                    ? cpref.width : XtWidth(children[i]);
+                ch = ((cpref.request_mode & CWHeight) && cpref.height > 0)
+                    ? cpref.height : XtHeight(children[i]);
+                if (cw > 0 && ch > 0 &&
+                    (cw != XtWidth(children[i]) || ch != XtHeight(children[i])))
                 {
                     XtVaSetValues(children[i],
-                                  XmNwidth, cpref.width,
-                                  XmNheight, cpref.height,
+                                  XmNwidth, cw,
+                                  XmNheight, ch,
                                   NULL);
                 }
+                if (ch > max_child_h)
+                    max_child_h = ch;
+                sum_child_w = (Dimension)(sum_child_w + cw);
+                managed_count++;
             }
         }
     }
@@ -207,25 +222,41 @@ MainWinRelayoutTimeoutCB(XtPointer client_data, XtIntervalId *id)
         XtVaGetValues(mainFrameWidget, XmNshadowThickness, &frame_st, NULL);
     XtVaGetValues(style.mainWindow, XmNshadowThickness, &mw_st, NULL);
 
-    want_w = (mw_pref.request_mode & CWWidth) ? mw_pref.width : XtWidth(style.mainWindow);
-    want_h = (mw_pref.request_mode & CWHeight) ? mw_pref.height : XtHeight(style.mainWindow);
-
-    if (rc_pref.request_mode & CWWidth)
     {
-        want_w = (Dimension)(rc_pref.width + 2 * (frame_st + mw_st));
-        if ((menu_pref.request_mode & CWWidth) && menu_pref.width > want_w)
-            want_w = menu_pref.width;
-    }
-    if (rc_pref.request_mode & CWHeight)
-    {
+        Dimension rc_w = (rc_pref.request_mode & CWWidth) ? rc_pref.width : 0;
+        Dimension rc_h = (rc_pref.request_mode & CWHeight) ? rc_pref.height : 0;
+        Dimension calc_w = (Dimension)(sum_child_w + 2 * rc_mw +
+            ((managed_count > 1) ? (managed_count - 1) * rc_spacing : 0));
+        Dimension calc_h = (Dimension)(max_child_h + 2 * rc_mh);
         Dimension mh = (menu_pref.request_mode & CWHeight)
             ? menu_pref.height
             : (mainMenuWidget ? XtHeight(mainMenuWidget) : 0);
-        want_h = (Dimension)(mh + rc_pref.height + 2 * (frame_st + mw_st));
+
+        if (calc_w > rc_w)
+            rc_w = calc_w;
+        if (calc_h > rc_h)
+            rc_h = calc_h;
+
+        want_w = (Dimension)(rc_w + 2 * (frame_st + mw_st));
+        if ((menu_pref.request_mode & CWWidth) && menu_pref.width > want_w)
+            want_w = menu_pref.width;
+        if ((mw_pref.request_mode & CWWidth) && mw_pref.width > want_w)
+            want_w = mw_pref.width;
+
+        want_h = (Dimension)(mh + rc_h + 2 * (frame_st + mw_st));
+        if ((mw_pref.request_mode & CWHeight) && mw_pref.height > want_h)
+            want_h = mw_pref.height;
     }
 
     if (want_w > 0 && want_h > 0)
     {
+        int scr_w = WidthOfScreen(XtScreen(shell));
+        int scr_h = HeightOfScreen(XtScreen(shell));
+        if (scr_w > 64 && (int)want_w > scr_w - 32)
+            want_w = (Dimension)(scr_w - 32);
+        if (scr_h > 128 && (int)want_h > scr_h - 64)
+            want_h = (Dimension)(scr_h - 64);
+
         XtVaSetValues(shell,
                       XmNallowShellResize, True,
                       XmNminWidth, XtUnspecifiedShellInt,
@@ -235,14 +266,25 @@ MainWinRelayoutTimeoutCB(XtPointer client_data, XtIntervalId *id)
                       XmNwidth, want_w,
                       XmNheight, want_h,
                       NULL);
-        if (save.restoreFlag && XtIsRealized(shell))
+        XtResizeWidget(style.mainWindow, want_w, want_h, XtBorderWidth(style.mainWindow));
+        if (XtIsRealized(shell))
         {
             XSizeHints hints;
-            hints.min_width  = want_w;
-            hints.min_height = want_h;
-            hints.max_width  = want_w;
-            hints.max_height = want_h;
-            hints.flags      = PMinSize | PMaxSize;
+            memset(&hints, 0, sizeof(hints));
+            if (save.restoreFlag)
+            {
+                hints.min_width  = want_w;
+                hints.min_height = want_h;
+                hints.max_width  = want_w;
+                hints.max_height = want_h;
+                hints.flags      = PMinSize | PMaxSize;
+            }
+            else
+            {
+                hints.min_width  = want_w;
+                hints.min_height = want_h;
+                hints.flags      = PMinSize;
+            }
             XSetWMNormalHints(style.display, XtWindow(shell), &hints);
         }
     }

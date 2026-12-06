@@ -1,4 +1,12 @@
 2026-12-06
+- dtwm (WmEvent.c, WmFP.c), dtstyle (MainWin.c): fix Front Panel horizontal
+  centering on DPI restarts and Style Manager main window live relayout:
+  - dtwm: mark DPI-triggered restarts (`DTWM_DPI_RESTART=1`) so `WmFP.c`
+    ignores stale 1x `FrontPanel*geometry` offsets and re-centers the Front
+    Panel horizontally after `UpdateSwitchGeometry()` computes its final width.
+  - dtstyle: compute Style Manager's scaled target width/height directly from
+    its managed `mainRC` icon children and update `style.mainWindow` and
+    `WM_NORMAL_HINTS` so the main window never clips its 2x icons.
 - dtwm (UI.c): set `XmNfontList` to `panel.font_list` for `CONTROL_DATE`
   controls inside Front Panel subpanels so the date entry (`12/06/26`) uses the
   same DPI-scaled Xft font as sibling subpanel items.

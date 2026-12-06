@@ -1009,6 +1009,16 @@ WmPanelistShow (Widget w)
    screen_width = WidthOfScreen (XtScreen (panel.shell));
    display = XtDisplay (panel.shell);
 
+   {
+      const char *dpi_restart = getenv ("DTWM_DPI_RESTART");
+      if (dpi_restart != nullptr && dpi_restart[0] == '1')
+      {
+         unsetenv ("DTWM_DPI_RESTART");
+         shell_geometry = nullptr;
+      }
+   }
+
+   Boolean auto_centered = False;
    if (shell_geometry == nullptr)
    {
       Position  x;
@@ -1022,6 +1032,7 @@ WmPanelistShow (Widget w)
          x = (screen_width > width) ? (Position)(screen_width - width) / 2 : 0;
          snprintf (geometry_buffer, 32 - 1, "+%d-0", x);
          shell_geometry = geometry_buffer;
+         auto_centered = True;
       }
       
       XtSetArg (al[0], XmNgeometry, shell_geometry);
@@ -1040,6 +1051,7 @@ WmPanelistShow (Widget w)
       /*  Reposition or adjust the front panel if it is either off  */
       /*  the right edge of the screen or larger than the screen    */
 
+      width = XtWidth (panel.shell);
       if (width > screen_width)
       {
          Arg al[1];
@@ -1055,6 +1067,16 @@ WmPanelistShow (Widget w)
             width = XtWidth (panel.shell);
          }
       }
+   }
+
+   if (auto_centered)
+   {
+      width = XtWidth (panel.shell);
+      x = (screen_width > width) ? (Position)(screen_width - width) / 2 : 0;
+      snprintf (geometry_buffer, 32 - 1, "+%d-0", x);
+      shell_geometry = geometry_buffer;
+      XtSetArg (al[0], XmNgeometry, shell_geometry);
+      XtSetValues (panel.shell, al, 1);
    }
 
    SetGeometry (panel.shell, shell_geometry, &x, &y);
