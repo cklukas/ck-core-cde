@@ -1,4 +1,7 @@
 2026-12-06
+- dtwm (UI.c): set `XmNfontList` to `panel.font_list` for `CONTROL_DATE`
+  controls inside Front Panel subpanels so the date entry (`12/06/26`) uses the
+  same DPI-scaled Xft font as sibling subpanel items.
 - libDtHelp: fix HiDPI and live X11 DPI scaling for Help canvas text, headings,
   and volume titles:
   - Font.c, XInterface.c, Format.c, DisplayAreaP.h, FontI.h: add first-class

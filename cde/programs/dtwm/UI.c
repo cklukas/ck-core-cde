@@ -2010,6 +2010,7 @@ ControlSetBehavior (ControlData * control_data,
 	         }
 	         else
 	         {
+	            XtSetArg (al[*ac], XmNfontList, panel.font_list);	     (*ac)++;
 	            XtSetArg (al[*ac], XmNuseEmbossedText, True);	     (*ac)++;
 	         }
       }
