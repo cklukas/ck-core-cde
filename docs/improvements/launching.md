@@ -94,9 +94,18 @@ add `PUSH_RECALL True` and `CLIENT_NAME` with the client's `WM_CLASS` name
   windows (`zwlr_foreign_toplevel_manager_v1` on Wayland; `_NET_CLIENT_LIST` /
   `_NET_ACTIVE_WINDOW` on X11), `dtstyle` settings, and inline mathematical
   expressions.
-- **Front Panel *Applications* subpanel & native `dtopen` helpers:** Clicking the upward arrow above the
-  Front Panel `Applications` control opens `AppsSubpanel` with one-click items
-  for *Quick Launch (Super)*, *Software & Updates*, and *Reload XDG Apps*.
+- **Two-layer Front Panel registration & native `dtopen` helpers:** The default
+  `/usr/dt/appconfig/types/C/dtwm.fp` shipped by `ck-core-cde` is strictly
+  self-contained: every main-panel slot (Clock, Calendar, Home, Text Editor with
+  Terminal/Calculator/Icon Editor, Mail, Switch with Lock/Busy/Exit, Printer,
+  Desktop Style with *Monitors & Display*, Applications with *Reload XDG Apps*,
+  Information/Help Manager, and Trash) invokes only binaries and actions shipped
+  by `ck-core-cde`. When `ck-core-apps` is installed, its Layer 2 drop-in
+  overlay (`/etc/dt/appconfig/types/C/ck-core-apps.fp` and `ck-core-apps.dt`)
+  uses CDE's native `DELETE True` and additive `SUBPANEL`/`CONTROL` merging to
+  replace *Printer* and *Information/Help* with *Web Browser* and *Audio Player*,
+  enable the *Notifications* Switch lamp, and populate companion, multimedia,
+  system, and application subpanels without modifying `/usr/dt`.
   CDE's `dtopen` helper chains (`dtopen_image`, `dtopen_pdf`, `dtopen_midi`,
   `dtopen_video`) and curated `Media_Tools` / `Graphics` / `Office` / `Internet`
   Application Manager groups prioritize native CK Core Motif viewers and players

@@ -276,18 +276,13 @@ CONTROL Busy
 }
 
 
-CONTROL Notifications
+CONTROL SwitchBlank
 {
-  TYPE			icon
+  TYPE			blank
   CONTAINER_NAME	Switch
   CONTAINER_TYPE	SWITCH
   POSITION_HINTS	3
-  ICON			Fpnotif
-  ALTERNATE_ICON	FpnotifA
-  MONITOR_TYPE		file
-  FILE_NAME		$HOME/.dt/notifications.unread
-  LABEL			Notifications
-  PUSH_ACTION		CkNotify
+  ICON			Fpblank
   HELP_TOPIC		FPOnItemSwitch
   HELP_VOLUME		FPanel
 }
@@ -326,12 +321,27 @@ CONTROL Term
   HELP_VOLUME		FPanel
 }
 
-CONTROL IconEditor
+CONTROL Calculator
 {
   TYPE			icon
   CONTAINER_NAME	PersAppsSubpanel
   CONTAINER_TYPE	SUBPANEL
   POSITION_HINTS	2
+  ICON			Dtcalc
+  LABEL			Calculator
+  PUSH_ACTION		Dtcalc
+  PUSH_RECALL		True
+  CLIENT_NAME		dtcalc
+  HELP_TOPIC		FPOnItemFrontPanel
+  HELP_VOLUME		FPanel
+}
+
+CONTROL IconEditor
+{
+  TYPE			icon
+  CONTAINER_NAME	PersAppsSubpanel
+  CONTAINER_TYPE	SUBPANEL
+  POSITION_HINTS	3
   ICON			Dtpaint
   LABEL			%|nls-18015-#Icon Editor#|
   PUSH_ACTION		Dticon
@@ -369,94 +379,12 @@ SUBPANEL SystemSubpanel
    TITLE		System & Hardware
 }
 
-CONTROL SysStatus
-{
-  TYPE			icon
-  CONTAINER_NAME	SystemSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	1
-  ICON			Fpstatus
-  LABEL			System Status & Tray
-  PUSH_ACTION		CkStatus
-  HELP_TOPIC		FPOnItemStyle
-  HELP_VOLUME		FPanel
-}
-
-CONTROL PowerBattery
-{
-  TYPE			icon
-  CONTAINER_NAME	SystemSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	2
-  ICON			Fppower
-  LABEL			Power & Battery
-  PUSH_ACTION		CkPower
-  HELP_TOPIC		FPOnItemStyle
-  HELP_VOLUME		FPanel
-}
-
-CONTROL NetWifi
-{
-  TYPE			icon
-  CONTAINER_NAME	SystemSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	3
-  ICON			Fpnet
-  LABEL			Network & Wi-Fi
-  PUSH_ACTION		CkNetwork
-  HELP_TOPIC		FPOnItemStyle
-  HELP_VOLUME		FPanel
-}
-
-CONTROL BluetoothCtrl
-{
-  TYPE			icon
-  CONTAINER_NAME	SystemSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	4
-  ICON			Fpbt
-  LABEL			Bluetooth
-  PUSH_ACTION		CkBluetooth
-  HELP_TOPIC		FPOnItemStyle
-  HELP_VOLUME		FPanel
-}
-
-CONTROL AudioMixer
-{
-  TYPE			icon
-  CONTAINER_NAME	SystemSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	5
-  ICON			Dtaudio
-  LABEL			Audio Mixer
-  PUSH_ACTION		CkMixer
-  PUSH_RECALL		True
-  CLIENT_NAME		ck-mixer
-  HELP_TOPIC		FPOnItemStyle
-  HELP_VOLUME		FPanel
-}
-
-CONTROL SoundMidi
-{
-  TYPE			icon
-  CONTAINER_NAME	SystemSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	6
-  ICON			Fpsound
-  LABEL			Sound & MIDI
-  PUSH_ACTION		CkSound
-  PUSH_RECALL		True
-  CLIENT_NAME		ck-sound
-  HELP_TOPIC		FPOnItemStyle
-  HELP_VOLUME		FPanel
-}
-
 CONTROL DisplayMonitors
 {
   TYPE			icon
   CONTAINER_NAME	SystemSubpanel
   CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	7
+  POSITION_HINTS	1
   ICON			Fpdisp
   LABEL			Monitors & Display
   PUSH_ACTION		DtstyleDisplay
@@ -467,33 +395,7 @@ CONTROL DisplayMonitors
 SUBPANEL AppsSubpanel
 {
   CONTAINER_NAME	Applications
-  TITLE			Applications & Quick Launch
-}
-
-CONTROL QuickLaunchCtrl
-{
-  TYPE			icon
-  CONTAINER_NAME	AppsSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	1
-  ICON			Dtappmgr
-  LABEL			Quick Launch (Super)
-  PUSH_ACTION		CkLaunch
-  HELP_TOPIC		FPOnItemAppMgr
-  HELP_VOLUME		FPanel
-}
-
-CONTROL SoftwareCenterCtrl
-{
-  TYPE			icon
-  CONTAINER_NAME	AppsSubpanel
-  CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	2
-  ICON			Dtadskt
-  LABEL			Software & Updates
-  PUSH_ACTION		CkSoftwareCenter
-  HELP_TOPIC		FPOnItemAppMgr
-  HELP_VOLUME		FPanel
+  TITLE			Applications
 }
 
 CONTROL SyncXdgAppsCtrl
@@ -501,7 +403,7 @@ CONTROL SyncXdgAppsCtrl
   TYPE			icon
   CONTAINER_NAME	AppsSubpanel
   CONTAINER_TYPE	SUBPANEL
-  POSITION_HINTS	3
+  POSITION_HINTS	1
   ICON			Fpapps
   LABEL			Reload XDG Apps
   PUSH_ACTION		CkReloadXdgApps
@@ -583,7 +485,11 @@ XCOMM
 CONTROL OnItem
 {
   TYPE			icon
+#ifndef NO_DTINFO
   CONTAINER_NAME	InfoManagerSubpanel
+#else
+  CONTAINER_NAME	HelpSubpanel
+#endif
   CONTAINER_TYPE	SUBPANEL
   POSITION_HINTS	4
   ICON			DthonFP

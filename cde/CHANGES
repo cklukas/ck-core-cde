@@ -1,3 +1,18 @@
+2026-12-06
+- types/dtwm.fp.src: make the default CDE Front Panel strictly self-contained
+  for standalone ck-core-cde installations (Layer 1 of the two-layer Front Panel
+  registration). Every main-panel control and subpanel item now launches only
+  binaries and actions shipped by ck-core-cde: Clock, Calendar (dtcm), Home
+  (dtfile), Text Editor (dtpad, with PersAppsSubpanel containing Terminal,
+  Calculator/dtcalc, and Icon Editor), Mail (dtmail), central Switch (Lock,
+  Busy, clean SwitchBlank placeholder in slot 3, Exit), Printer (DtPrint with
+  PersPrintersSubpanel), Desktop Style (dtstyle with SystemSubpanel containing
+  Monitors & Display), Applications (dtappmgr with AppsSubpanel containing
+  Reload XDG Apps), Information/Help Manager (with InfoManagerSubpanel /
+  HelpSubpanel, also fixing OnItem container selection under NO_DTINFO), and
+  Trash. Optional ck-core-apps controls and subpanels now layer cleanly via
+  /etc/dt/appconfig/types/C/ck-core-apps.{fp,dt}.
+
 2026-12-05
 - dtmail: comprehensive UX, data-integrity, mental-map, context-menu, and
   visualization audit fixes:
