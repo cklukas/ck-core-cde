@@ -46,6 +46,10 @@
 
 #include <stdio.h>
 #include <ctype.h>
+#include <math.h>
+#ifdef HAVE_XRANDR
+#include <X11/extensions/Xrandr.h>
+#endif
 
 #include <Xm/XmP.h>
 #include <Xm/RowColumn.h>
@@ -72,6 +76,9 @@
  */
 extern XmRenderTable _XmAppearanceCreateRenderTable (Widget widget,
     unsigned char role, double scale);
+extern Boolean _XmRenderTableNeedsXftDpi (XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi (XmRenderTable table,
+    Display *display, double dpi);
 
 XmColorData *_WmGetDefaultColors (Screen *, Colormap, String);
 
@@ -3313,6 +3320,139 @@ _WmSecondariesOnTopDefault (Widget widget, int offset, XrmValue *value)
  * 
  *************************************<->***********************************/
 
+#ifdef HAVE_XRANDR
+static Boolean
+WmReadOutputDpiProperty (Display *dpy, RROutput output, Atom dpi_atom,
+			 double *dpi_out)
+{
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0;
+    unsigned long bytes_after = 0;
+    unsigned char *data = nullptr;
+    Boolean ok = False;
+
+    if (XRRGetOutputProperty (dpy, output, dpi_atom, 0, 1, False, False,
+			      AnyPropertyType, &actual_type, &actual_format,
+			      &nitems, &bytes_after, &data) == Success &&
+	data != nullptr)
+    {
+	if ((actual_type == XA_INTEGER || actual_type == XA_CARDINAL) &&
+	    actual_format == 32 && nitems == 1 && bytes_after == 0)
+	{
+	    long val = ((const long *)data)[0];
+	    if (val >= 48 && val <= 576)
+	    {
+		*dpi_out = (double)val;
+		ok = True;
+	    }
+	}
+	XFree (data);
+    }
+    return ok;
+}
+
+Boolean
+WmQueryRandrDpiScale (Display *dpy, Window root, double *scale_out)
+{
+    Atom dpi_atom;
+    XRRScreenResources *res;
+    RROutput primary;
+    double chosen_dpi = 0.0;
+    int best_rank = 0; /* 1=non-disconnected, 2=connected, 3=connected+crtc, 4=primary */
+    int i;
+
+    if (dpy == nullptr || root == None || scale_out == nullptr ||
+	!wmGD.hasRandr)
+    {
+	return False;
+    }
+
+    dpi_atom = XInternAtom (dpy, "DPI", True);
+    if (dpi_atom == None)
+    {
+	return False;
+    }
+
+    res = XRRGetScreenResourcesCurrent (dpy, root);
+    if (res == nullptr)
+    {
+	return False;
+    }
+
+    primary = XRRGetOutputPrimary (dpy, root);
+    for (i = 0; i < res->noutput; ++i)
+    {
+	RROutput out = res->outputs[i];
+	XRROutputInfo *oi = XRRGetOutputInfo (dpy, res, out);
+	Connection conn;
+	RRCrtc crtc;
+	double dpi = 0.0;
+	int rank;
+
+	if (oi == nullptr)
+	    continue;
+	conn = oi->connection;
+	crtc = oi->crtc;
+	XRRFreeOutputInfo (oi);
+
+	if (conn == RR_Disconnected)
+	    continue;
+
+	if (!WmReadOutputDpiProperty (dpy, out, dpi_atom, &dpi))
+	    continue;
+
+	if (primary != None && out == primary)
+	    rank = 4;
+	else if (conn == RR_Connected && crtc != None)
+	    rank = 3;
+	else if (conn == RR_Connected)
+	    rank = 2;
+	else
+	    rank = 1;
+
+	if (rank > best_rank)
+	{
+	    chosen_dpi = dpi;
+	    best_rank = rank;
+	    if (best_rank == 4)
+		break;
+	}
+    }
+
+    XRRFreeScreenResources (res);
+    if (best_rank > 0 && chosen_dpi >= 48.0 && chosen_dpi <= 576.0)
+    {
+	*scale_out = chosen_dpi / 96.0;
+	return True;
+    }
+    return False;
+}
+#endif /* HAVE_XRANDR */
+
+double
+WmComputeDpiScale (Display *dpy, Window root)
+{
+#ifdef HAVE_XRANDR
+    double rr_scale = 0.0;
+    if (dpy != nullptr && root != None && wmGD.hasRandr &&
+	WmQueryRandrDpiScale (dpy, root, &rr_scale))
+    {
+	return rr_scale;
+    }
+#endif
+    if (dpy != nullptr && wmGD.topLevelW != nullptr)
+    {
+	Dimension sp = 0;
+	if (XmGetAppearanceSpacing (dpy, XmAPPEARANCE_SPACING_MEDIUM, &sp) &&
+	    sp >= 12)
+	{
+	    return (double)sp / 12.0;
+	}
+    }
+    return 1.0;
+}
+
 void 
 ProcessWmResources (void)
 {
@@ -3323,15 +3463,7 @@ ProcessWmResources (void)
     {
 	(void)XmGetAppearanceProfile (DISPLAY, &wmGD.appearanceProfile);
 	(void)XmGetAppearanceDensity (DISPLAY, &wmGD.appearanceDensity);
-    }
-    if (wmGD.topLevelW != nullptr)
-    {
-	Dimension sp = 0;
-	if (XmGetAppearanceSpacing (DISPLAY, XmAPPEARANCE_SPACING_MEDIUM, &sp) &&
-	    sp >= 12)
-	{
-	    wmGD.dpiScale = (double)sp / 12.0;
-	}
+	wmGD.dpiScale = WmComputeDpiScale (DISPLAY, DefaultRootWindow (DISPLAY));
     }
 
     /*
@@ -4658,6 +4790,20 @@ MakeAppearanceResources (WmScreenData *pSD, AppearanceData *pAData, Boolean make
 	    pAData->fontList = modernTable;
 	}
     }
+    else if (pAData->fontList != nullptr && DISPLAY != nullptr &&
+	     wmGD.dpiScale > 0.25)
+    {
+	double target_dpi = wmGD.dpiScale * 96.0;
+	if (_XmRenderTableNeedsXftDpi (pAData->fontList, target_dpi))
+	{
+	    XmRenderTable scaledTable = _XmRenderTableCloneForDpi (
+		pAData->fontList, DISPLAY, target_dpi);
+	    if (scaledTable != nullptr)
+	    {
+		pAData->fontList = scaledTable;
+	    }
+	}
+    }
 
     /*
      * Extract a font from the font list.
@@ -5141,6 +5287,7 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
 	(pSD->frameBorderWidth == (Dimension)BIGSIZE))
     {
 	double xres, yres, avg_res;
+	double scale = (wmGD.dpiScale > 0.25) ? wmGD.dpiScale : 1.0;
 
 	xres = (((double) DisplayWidth(DISPLAY, pSD->screen)) / 
 		((double) DisplayWidthMM(DISPLAY, pSD->screen)));
@@ -5149,29 +5296,27 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
 
 	avg_res = (xres + yres) / 2.0;
 
-	/* Multiply times width in mm (avg. 7-8 pixels) */
+	/* Multiply times width in mm (avg. 7-8 pixels at 1x, scaled by dpiScale) */
 	if (pSD->resizeBorderWidth == (Dimension)BIGSIZE)
 	{
-	    pSD->resizeBorderWidth = (int) (avg_res * 2.2);
-
-	    /* limit size because big borders look ugly */
-		if (pSD->resizeBorderWidth > 6) pSD->resizeBorderWidth = 6;
+	    int base = (int) (avg_res * 2.2);
+	    int max_w = (int) lround (6.0 * scale);
+	    if (base > 6) base = 6;
+	    pSD->resizeBorderWidth = (Dimension) lround ((double) base * scale);
+	    if ((int) pSD->resizeBorderWidth > max_w)
+		pSD->resizeBorderWidth = (Dimension) max_w;
 	}
 
-	/* Multiply times width in mm (avg. 5-6 pixels) */
+	/* Multiply times width in mm (avg. 5-6 pixels at 1x, scaled by dpiScale) */
 	if (pSD->frameBorderWidth == (Dimension)BIGSIZE)
 	{
-	    pSD->frameBorderWidth = (int) (avg_res * 1.7);
-
-	    /* limit size because big borders look ugly */
-	    if (wmGD.frameStyle == WmSLAB)
-	    {
-		if (pSD->frameBorderWidth > 4) pSD->frameBorderWidth = 4;
-	    }
-	    else
-	    {
-		if (pSD->frameBorderWidth > 5) pSD->frameBorderWidth = 5;
-	    }
+	    int base = (int) (avg_res * 1.7);
+	    int cap = (wmGD.frameStyle == WmSLAB) ? 4 : 5;
+	    int max_w = (int) lround ((double) cap * scale);
+	    if (base > cap) base = cap;
+	    pSD->frameBorderWidth = (Dimension) lround ((double) base * scale);
+	    if ((int) pSD->frameBorderWidth > max_w)
+		pSD->frameBorderWidth = (Dimension) max_w;
 	}
     }
 

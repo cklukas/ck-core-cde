@@ -1,4 +1,23 @@
 2026-12-06
+- dtwm, libDtWidget: complete live X11 DPI scaling for window manager frames,
+  Front Panel, and `DtIconGadget` labels/icons:
+  - dtwm (WmInitWs.c, WmResource.c, WmResource.h, WmEvent.c): select RandR
+    `RRScreenChangeNotifyMask | RROutputPropertyNotifyMask` on managed X11 root
+    windows, query the active primary/connected RandR output `"DPI"` property
+    (`[48, 576]` -> `dpi / 96.0`) in `ProcessWmResources()` before falling back
+    to `XmGetAppearanceSpacing`, rescale Classic Xft appearance render tables
+    and dynamic frame/resize border widths by `wmGD.dpiScale`, and react to
+    live `"DPI"` / screen-change notifications with a 150 ms debounced seamless
+    `RestartWm(MWM_INFO_STARTUP_CUSTOM)` when `|new_scale - wmGD.dpiScale| >= 0.02`.
+    Extended `dtwm/tests/check-dtwm-x11-randr-dpi.py` to verify live 96 -> 192 -> 96
+    DPI frame rescaling, client preservation, and restart-loop immunity.
+  - libDtWidget (Icon.c): register `DtIconGadget` instances (including
+    `_DtDuplicateIcon` clones used by `dtfile`) with Motif's live scale-change
+    registry (`_XmRegisterScaleChange` / `_XmUnregisterScaleChange`) to clone
+    Xft font lists at the new DPI (`_XmRenderTableNeedsXftDpi` /
+    `_XmRenderTableCloneForDpi`), reload scaled `XmNimageName` pixmaps,
+    re-cache string height/spacing safely, and request geometry/redraw live.
+    Added `lib/DtWidget/tests/check-icon-live-scale.{py,c}`.
 - dtsession: switch default X11 session font resources (`sys.resources.src`,
   `sys.font.src`) from legacy core X11 XLFD bitmap `*FontList` overrides
   (`-dt-interface ...`) to scalable Motif `FONT_IS_XFT` render tables

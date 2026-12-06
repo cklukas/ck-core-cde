@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Verify that X11 dtwm publishes _MOTIF_RANDR_OUTPUT_DPI = 1 on startup.
+"""Verify X11 dtwm RandR output-DPI opt-in and live DPI rescaling.
 
 Launches an isolated Xvfb server with RandR >= 1.2, starts the built dtwm
-binary against it, waits for dtwm to publish _MOTIF_WM_INFO on the root
-window, and verifies via a small libX11 probe that _MOTIF_RANDR_OUTPUT_DPI
-is set on the root window as XA_CARDINAL (format 32, nitems 1, value 1).
+binary against it, and verifies:
+  1. dtwm publishes _MOTIF_RANDR_OUTPUT_DPI = 1 (XA_CARDINAL, format 32) on
+     the root window at startup.
+  2. When a live RandR output "DPI" property changes (96 -> 192 -> 96), dtwm
+     debounces and performs a seamless in-place restart that preserves open
+     client windows, rescales window title bars / frame borders to match the
+     new wmGD.dpiScale, and does not enter a restart loop.
 """
 import argparse
 import os
@@ -20,22 +24,18 @@ import time
 PROBE_C = r"""
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
+#include <X11/extensions/Xrandr.h>
 
-int main(void) {
-    Display *dpy = XOpenDisplay(NULL);
-    if (!dpy) {
-        fprintf(stderr, "XOpenDisplay failed\n");
-        return 2;
-    }
+static int check_opt_in(Display *dpy) {
     Window root = DefaultRootWindow(dpy);
     Atom wm_info = XInternAtom(dpy, "_MOTIF_WM_INFO", True);
     Atom opt_in = XInternAtom(dpy, "_MOTIF_RANDR_OUTPUT_DPI", True);
-    if (wm_info == None) {
-        XCloseDisplay(dpy);
-        return 10;
-    }
+    if (wm_info == None) return 10;
+
     Atom actual_type = None;
     int actual_format = 0;
     unsigned long nitems = 0, bytes_after = 0;
@@ -44,7 +44,6 @@ int main(void) {
                            &actual_type, &actual_format, &nitems, &bytes_after,
                            &data) != Success || !data || nitems < 2) {
         if (data) XFree(data);
-        XCloseDisplay(dpy);
         return 11;
     }
     XFree(data);
@@ -52,14 +51,12 @@ int main(void) {
 
     if (opt_in == None) {
         fprintf(stderr, "_MOTIF_RANDR_OUTPUT_DPI atom not interned\n");
-        XCloseDisplay(dpy);
         return 12;
     }
     if (XGetWindowProperty(dpy, root, opt_in, 0, 1, False, AnyPropertyType,
                            &actual_type, &actual_format, &nitems, &bytes_after,
                            &data) != Success || !data) {
         fprintf(stderr, "_MOTIF_RANDR_OUTPUT_DPI missing on root window\n");
-        XCloseDisplay(dpy);
         return 13;
     }
     long val = (actual_format == 32 && nitems >= 1) ? ((const long *)data)[0] : -1;
@@ -69,8 +66,185 @@ int main(void) {
            (unsigned long)actual_type, (unsigned long)XA_CARDINAL,
            actual_format, nitems, bytes_after, val);
     XFree(data);
-    XCloseDisplay(dpy);
     return ok ? 0 : 14;
+}
+
+static int set_randr_dpi(Display *dpy, long dpi) {
+    Window root = DefaultRootWindow(dpy);
+    int ev_base = 0, err_base = 0;
+    if (!XRRQueryExtension(dpy, &ev_base, &err_base)) {
+        fprintf(stderr, "RandR extension missing\n");
+        return 20;
+    }
+    XRRScreenResources *res = XRRGetScreenResourcesCurrent(dpy, root);
+    if (!res || res->noutput <= 0) {
+        if (res) XRRFreeScreenResources(res);
+        fprintf(stderr, "No RandR outputs\n");
+        return 21;
+    }
+    Atom dpi_atom = XInternAtom(dpy, "DPI", False);
+    RROutput out = XRRGetOutputPrimary(dpy, root);
+    if (out == None) out = res->outputs[0];
+    if (dpi <= 0) {
+        XRRDeleteOutputProperty(dpy, out, dpi_atom);
+    } else {
+        XRRChangeOutputProperty(dpy, out, dpi_atom, XA_INTEGER, 32,
+                                PropModeReplace, (const unsigned char *)&dpi, 1);
+    }
+    XSync(dpy, False);
+    XRRFreeScreenResources(res);
+    return 0;
+}
+
+static int get_client_frame_info(Display *dpy, Window client, Window *frame_out, int *top_out) {
+    Window root = DefaultRootWindow(dpy);
+    Window cur = client;
+    Window parent = None;
+    Window top_ancestor = None;
+    Window *children = NULL;
+    unsigned int nchildren = 0;
+
+    for (int depth = 0; depth < 8; ++depth) {
+        Window r = None;
+        if (!XQueryTree(dpy, cur, &r, &parent, &children, &nchildren))
+            return 0;
+        if (children) XFree(children);
+        if (parent == root) {
+            top_ancestor = cur;
+            break;
+        }
+        if (parent == None) return 0;
+        cur = parent;
+    }
+    if (top_ancestor == None || top_ancestor == client)
+        return 0;
+
+    int tx = 0, ty = 0;
+    Window child = None;
+    if (!XTranslateCoordinates(dpy, client, top_ancestor, 0, 0, &tx, &ty, &child))
+        return 0;
+
+    *frame_out = top_ancestor;
+    *top_out = ty;
+    return 1;
+}
+
+static int test_live_dpi_cycle(Display *dpy) {
+    Window root = DefaultRootWindow(dpy);
+    Window client = XCreateSimpleWindow(dpy, root, 100, 100, 240, 160, 0, 0, 0xffffff);
+    XSelectInput(dpy, client, StructureNotifyMask);
+    XStoreName(dpy, client, "RandR DPI Test Client");
+    XMapWindow(dpy, client);
+    XSync(dpy, False);
+
+    Window frame_96 = None;
+    int top_96 = 0;
+    for (int i = 0; i < 80; ++i) {
+        if (get_client_frame_info(dpy, client, &frame_96, &top_96) && top_96 > 0)
+            break;
+        usleep(50000);
+    }
+    if (frame_96 == None || top_96 <= 0) {
+        fprintf(stderr, "Client was not framed at 96 DPI\n");
+        return 30;
+    }
+    printf("96dpi frame=0x%lx top=%d\n", (unsigned long)frame_96, top_96);
+
+    /* Switch RandR output DPI to 192 (2x) and wait for debounced restart */
+    int rc = set_randr_dpi(dpy, 192);
+    if (rc != 0) return rc;
+
+    Window frame_192 = None;
+    int top_192 = 0;
+    Window last_f = None;
+    int last_t = 0;
+    for (int i = 0; i < 120; ++i) {
+        Window f = None;
+        int t = 0;
+        if (get_client_frame_info(dpy, client, &f, &t)) {
+            last_f = f;
+            last_t = t;
+            if (t >= (top_96 * 3) / 2) {
+                frame_192 = f;
+                top_192 = t;
+                break;
+            }
+        }
+        usleep(50000);
+    }
+    if (frame_192 == None || top_192 < (top_96 * 3) / 2) {
+        fprintf(stderr, "dtwm did not rescale frame/titlebar at 192 DPI "
+                "(frame_96=0x%lx top_96=%d, last_f=0x%lx last_t=%d)\n",
+                (unsigned long)frame_96, top_96,
+                (unsigned long)last_f, last_t);
+        return 31;
+    }
+    printf("192dpi frame=0x%lx top=%d\n", (unsigned long)frame_192, top_192);
+
+    /* Drain any ReparentNotify from the 192 DPI restart, then ensure no
+     * further restarts occur over a 500ms settle window. */
+    {
+        XEvent ev;
+        XSync(dpy, False);
+        while (XCheckTypedWindowEvent(dpy, client, ReparentNotify, &ev)) {}
+        usleep(500000);
+        XSync(dpy, False);
+        if (XCheckTypedWindowEvent(dpy, client, ReparentNotify, &ev)) {
+            fprintf(stderr, "dtwm restarted unexpectedly after settling at 192 DPI\n");
+            return 32;
+        }
+    }
+
+    /* Delete the RandR "DPI" property and verify dtwm falls back to 96 DPI */
+    rc = set_randr_dpi(dpy, 0);
+    if (rc != 0) return rc;
+
+    Window frame_back = None;
+    int top_back = 0;
+    Window last_bf = None;
+    int last_bt = 0;
+    for (int i = 0; i < 120; ++i) {
+        Window f = None;
+        int t = 0;
+        if (get_client_frame_info(dpy, client, &f, &t)) {
+            last_bf = f;
+            last_bt = t;
+            if (t <= top_96 + 2) {
+                frame_back = f;
+                top_back = t;
+                break;
+            }
+        }
+        usleep(50000);
+    }
+    if (frame_back == None || top_back > top_96 + 2) {
+        fprintf(stderr, "dtwm did not fall back to 96 DPI after deleting DPI property "
+                "(frame_192=0x%lx top_96=%d, last_bf=0x%lx last_bt=%d)\n",
+                (unsigned long)frame_192, top_96,
+                (unsigned long)last_bf, last_bt);
+        return 33;
+    }
+    printf("deleted_dpi frame=0x%lx top=%d\n", (unsigned long)frame_back, top_back);
+
+    XDestroyWindow(dpy, client);
+    XSync(dpy, False);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    Display *dpy = XOpenDisplay(NULL);
+    if (!dpy) {
+        fprintf(stderr, "XOpenDisplay failed\n");
+        return 2;
+    }
+    int rc;
+    if (argc > 1 && strcmp(argv[1], "--live-dpi") == 0) {
+        rc = test_live_dpi_cycle(dpy);
+    } else {
+        rc = check_opt_in(dpy);
+    }
+    XCloseDisplay(dpy);
+    return rc;
 }
 """
 
@@ -106,7 +280,7 @@ def main() -> int:
         cmd = (cc + ["-O1", "-g", str(probe_c), "-o", str(probe_bin)]
                + shlex.split(os.environ.get("CPPFLAGS", ""))
                + shlex.split(os.environ.get("LDFLAGS", ""))
-               + ["-lX11"])
+               + ["-lXrandr", "-lX11"])
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0:
             sys.stderr.write(r.stderr)
@@ -143,7 +317,9 @@ def main() -> int:
                 return 1
 
             dtwm = subprocess.Popen(
-                [str(dtwm_path), "-xrm", "Dtwm*useFrontPanel: False"],
+                [str(dtwm_path),
+                 "-xrm", "Dtwm*useFrontPanel: False",
+                 "-xrm", "*appearanceProfile: modern_light"],
                 env=env,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
@@ -153,6 +329,7 @@ def main() -> int:
             last_err = ""
             last_rc = -1
             deadline = time.monotonic() + 10.0
+            opt_in_ok = False
             while time.monotonic() < deadline:
                 if dtwm.poll() is not None:
                     err = dtwm.stderr.read().decode("utf-8", errors="replace")
@@ -163,16 +340,34 @@ def main() -> int:
                 last_out = pr.stdout.strip()
                 last_err = pr.stderr.strip()
                 if last_rc == 0:
-                    print(f"check-dtwm-x11-randr-dpi: PASS ({last_out})")
-                    return 0
+                    opt_in_ok = True
+                    break
                 if last_rc in (12, 13, 14):
-                    # _MOTIF_WM_INFO is up, so dtwm finished startup, but opt-in failed!
                     break
                 time.sleep(0.1)
 
-            print(f"check-dtwm-x11-randr-dpi: FAIL rc={last_rc} out={last_out!r} err={last_err!r}",
-                  file=sys.stderr)
-            return 1
+            if not opt_in_ok:
+                print(f"check-dtwm-x11-randr-dpi: FAIL opt-in rc={last_rc} out={last_out!r} err={last_err!r}",
+                      file=sys.stderr)
+                return 1
+
+            live = subprocess.run([str(probe_bin), "--live-dpi"], env=env,
+                                  capture_output=True, text=True, timeout=20)
+            if live.returncode != 0:
+                print(f"check-dtwm-x11-randr-dpi: FAIL live-dpi rc={live.returncode} "
+                      f"out={live.stdout.strip()!r} err={live.stderr.strip()!r}",
+                      file=sys.stderr)
+                return 1
+
+            if dtwm.poll() is not None:
+                err = dtwm.stderr.read().decode("utf-8", errors="replace")
+                print(f"check-dtwm-x11-randr-dpi: dtwm exited during live DPI test ({dtwm.returncode}): {err}",
+                      file=sys.stderr)
+                return 1
+
+            print(f"check-dtwm-x11-randr-dpi: PASS ({last_out}; "
+                  f"{' | '.join(live.stdout.strip().splitlines())})")
+            return 0
         finally:
             for proc in (dtwm, xvfb):
                 if proc and proc.poll() is None:

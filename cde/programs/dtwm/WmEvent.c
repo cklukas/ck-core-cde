@@ -60,10 +60,12 @@
 #include "WmICCC.h"
 #include "WmProperty.h"
 #include "WmWinInfo.h"
+#include <math.h>
 #include <X11/keysym.h>
 #ifdef HAVE_XRANDR
 #include <X11/extensions/Xrandr.h>
 #endif
+#include "WmResource.h"
 #include "WmWinState.h"
 #include "WmResNames.h"
 #include "WmResParse.h"
@@ -801,6 +803,86 @@ Boolean WmDispatchMenuEvent (XButtonEvent *event)
 
 
 
+#ifdef HAVE_XRANDR
+static XtIntervalId wmDpiRestartTimer = (XtIntervalId)0;
+
+static void
+WmDpiRestartTimeoutCB (XtPointer client_data, XtIntervalId *id)
+{
+    Window root;
+    double new_scale;
+
+    (void)client_data;
+    (void)id;
+    wmDpiRestartTimer = (XtIntervalId)0;
+
+    if (DISPLAY == nullptr || !wmGD.hasRandr)
+	return;
+
+    root = (ACTIVE_PSD != nullptr) ? ACTIVE_ROOT : DefaultRootWindow (DISPLAY);
+    new_scale = WmComputeDpiScale (DISPLAY, root);
+
+    if (fabs (new_scale - wmGD.dpiScale) >= 0.02)
+    {
+	RestartWm (MWM_INFO_STARTUP_CUSTOM);
+    }
+}
+
+static void
+WmHandleRandrDpiEvent (XEvent *event)
+{
+    static Atom dpiAtom = None;
+    Window root;
+    double new_scale;
+
+    if (event == nullptr || DISPLAY == nullptr || !wmGD.hasRandr)
+	return;
+
+    (void)XRRUpdateConfiguration (event);
+
+    if (event->type == wmGD.randrEventBase + RRNotify)
+    {
+	const XRRNotifyEvent *ne = (const XRRNotifyEvent *)event;
+	const XRROutputPropertyNotifyEvent *pe;
+
+	if (ne->subtype != RRNotify_OutputProperty)
+	    return;
+
+	if (dpiAtom == None)
+	    dpiAtom = XInternAtom (DISPLAY, "DPI", False);
+
+	pe = (const XRROutputPropertyNotifyEvent *)event;
+	if (pe->property != dpiAtom)
+	    return;
+    }
+    else if (event->type != wmGD.randrEventBase + RRScreenChangeNotify)
+    {
+	return;
+    }
+
+    root = (ACTIVE_PSD != nullptr) ? ACTIVE_ROOT : DefaultRootWindow (DISPLAY);
+    new_scale = WmComputeDpiScale (DISPLAY, root);
+
+    if (fabs (new_scale - wmGD.dpiScale) < 0.02)
+    {
+	if (wmDpiRestartTimer != (XtIntervalId)0)
+	{
+	    XtRemoveTimeOut (wmDpiRestartTimer);
+	    wmDpiRestartTimer = (XtIntervalId)0;
+	}
+	return;
+    }
+
+    if (wmDpiRestartTimer != (XtIntervalId)0)
+    {
+	XtRemoveTimeOut (wmDpiRestartTimer);
+	wmDpiRestartTimer = (XtIntervalId)0;
+    }
+    wmDpiRestartTimer = XtAppAddTimeOut (wmGD.mwmAppContext, 150,
+					 WmDpiRestartTimeoutCB, nullptr);
+}
+#endif /* HAVE_XRANDR */
+
 /*************************************<->*************************************
  *
  *  WmDispatchWsEvent (event)
@@ -1065,6 +1147,7 @@ Boolean WmDispatchWsEvent (XEvent *event)
 		(event->type == wmGD.randrEventBase + RRScreenChangeNotify ||
 		 event->type == wmGD.randrEventBase + RRNotify))
 	    {
+		WmHandleRandrDpiEvent (event);
 		dispatchEvent = True;
 	    }
 	    break;

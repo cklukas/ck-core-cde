@@ -33,6 +33,7 @@ libDtWidget_la_SOURCES = ComboBox.c      Control.c       DialogBox.c \
 noinst_HEADERS = ToolbarI.h ToolbarModelI.h
 
 EXTRA_DIST = tests/check-control-image-scale.py tests/check-control-image-scale.c \
+	     tests/check-icon-live-scale.py tests/check-icon-live-scale.c \
 	     tests/check-date-sheet-layout.py tests/check-date-sheet-layout.c \
 	     tests/check-editor-hscrollbar.py tests/check-editor-hscrollbar.c \
 	     tests/check-toolbar-model.py tests/check-toolbar-model.c \
@@ -48,6 +49,9 @@ check-local:
 	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
 	DTWIDGET_BUILDDIR="$(abs_builddir)" \
 	python3 $(srcdir)/tests/check-control-image-scale.py
+	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
+	DTWIDGET_BUILDDIR="$(abs_builddir)" \
+	python3 $(srcdir)/tests/check-icon-live-scale.py
 	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(X_CFLAGS)" LDFLAGS="$(LDFLAGS)" \
 	DTWIDGET_BUILDDIR="$(abs_builddir)" \
 	python3 $(srcdir)/tests/check-date-sheet-layout.py

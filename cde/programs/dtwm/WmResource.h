@@ -41,6 +41,10 @@ extern unsigned char WmResolveX11AnimMode (const char *style, Boolean isMaximize
 extern unsigned char WmResolveX11AnimSpeed (const char *speed);
 extern void ProcessWmColors (WmScreenData *pSD);
 extern void ProcessWmResources (void);
+extern double WmComputeDpiScale (Display *dpy, Window root);
+#ifdef HAVE_XRANDR
+extern Boolean WmQueryRandrDpiScale (Display *dpy, Window root, double *scale_out);
+#endif
 extern void SetStdGlobalResourceValues (void);
 extern void ProcessScreenListResource (void);
 extern void ProcessAppearanceResources (WmScreenData *pSD);

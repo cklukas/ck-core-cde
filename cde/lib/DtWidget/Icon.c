@@ -89,6 +89,24 @@ extern void	_XmSelectColorDefault ( Widget, int, XrmValue * );
 extern void _XmExtImportArgs( Widget w, ArgList args, Cardinal *num_args);
 /* From TravActI.h */
 extern void _XmEnterGadget( Widget wid, XEvent *event, String*,Cardinal*);
+/* From Motif ABI 9 live DPI scaling (libXm.so.9) */
+typedef void (*_DtXmScaleChangeProc)(Widget widget,
+                                     double old_scale,
+                                     double new_scale,
+                                     XtPointer closure);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+                                      _DtXmScaleChangeProc proc,
+                                      XtPointer closure);
+extern void _XmUnregisterScaleChange(Widget widget,
+                                     _DtXmScaleChangeProc proc,
+                                     XtPointer closure);
+extern Boolean _XmRenderTableNeedsXftDpi(XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi(XmRenderTable table,
+                                               Display *display,
+                                               double dpi);
+
+static void IconScaleChanged(Widget w, double old_scale, double new_scale,
+                             XtPointer closure);
 
 #define SPACING_DEFAULT		2
 #define MARGIN_DEFAULT		2
@@ -2030,6 +2048,163 @@ Initialize(
         if (G_Operations(new) != XmDROP_NOOP) {
 	   _DtIconRegisterDropsite(new_w);
         }
+
+	(void)_XmRegisterScaleChange(new_w, IconScaleChanged, nullptr);
+}
+
+
+
+/*-------------------------------------------------------------
+**	IconScaleChanged
+**		Rescale Xft font list and icon pixmap on live DPI change.
+*/
+static void
+IconScaleChanged(
+        Widget w,
+        double old_scale,
+        double new_scale,
+        XtPointer closure )
+{
+	DtIconGadget g = (DtIconGadget) w;
+	Display *dpy;
+	double target_dpi;
+	Boolean changed = False;
+	Boolean need_gc_update = False;
+
+	(void) old_scale;
+	(void) closure;
+
+	if (g == nullptr || !(new_scale > 0.0) || !isfinite(new_scale))
+		return;
+	dpy = XtDisplayOfObject(w);
+	if (dpy == nullptr)
+		return;
+
+	target_dpi = new_scale * 96.0;
+
+	if (G_FontList (g) != nullptr &&
+	    _XmRenderTableNeedsXftDpi (G_FontList (g), target_dpi))
+	{
+		XmRenderTable scaled_fl =
+			_XmRenderTableCloneForDpi (G_FontList (g), dpy, target_dpi);
+		if (scaled_fl != nullptr)
+		{
+			Dimension sw = 0, sh = 0;
+			DtIconCacheObjPart local_cache;
+
+			XmFontListFree (G_FontList (g));
+			G_FontList (g) = scaled_fl;
+
+			if (G_String (g) != nullptr)
+			{
+				XmStringExtent (G_FontList (g), G_String (g), &sw, &sh);
+				if (G_Underline (g))
+					sh++;
+			}
+			G_StringWidth (g) = sw;
+			QualifyIconLocalCache (g, &local_cache);
+			local_cache.string_height = sh;
+			local_cache.spacing = (Dimension)(sh / 5);
+			if (local_cache.spacing < SPACING_DEFAULT)
+				local_cache.spacing = SPACING_DEFAULT;
+			ReCacheIcon_r (&local_cache, g);
+
+			changed = True;
+			need_gc_update = True;
+		}
+	}
+
+	if (G_ImageName (g) != nullptr &&
+	    G_MaxPixmapWidth (g) == 0 && G_MaxPixmapHeight (g) == 0)
+	{
+		Pixmap new_pm = LoadIconPixmapForGadget (
+			g, G_ImageName (g), G_PixmapForeground (g), G_PixmapBackground (g));
+		if (new_pm != XmUNSPECIFIED_PIXMAP && new_pm != None)
+		{
+			if (new_pm == G_Pixmap (g))
+			{
+				XmDestroyPixmap (XtScreen (g), new_pm);
+			}
+			else
+			{
+				Window root;
+				int int_x = 0, int_y = 0;
+				unsigned int int_w = 0, int_h = 0, int_bw = 0, depth = 0;
+
+				ReleasePixmapAndMask (XtScreen (g), G_Pixmap (g), G_Mask (g));
+				G_Pixmap (g) = new_pm;
+				G_Mask (g) = LoadIconMaskForGadget (g, G_ImageName (g));
+				XGetGeometry (dpy, G_Pixmap (g),
+				              &root, &int_x, &int_y,
+				              &int_w, &int_h, &int_bw, &depth);
+				MaybeScaleLoadedPixmap (g, &int_w, &int_h, depth);
+				G_PixmapWidth (g) = Limit ((Dimension) int_w, G_MaxPixmapWidth (g));
+				G_PixmapHeight (g) = Limit ((Dimension) int_h, G_MaxPixmapHeight (g));
+				changed = True;
+				need_gc_update = True;
+			}
+		}
+	}
+
+	if (need_gc_update)
+	{
+		UpdateGCsProc update_gcs;
+
+		_DtProcessLock();
+		update_gcs = C_UpdateGCs(XtClass(g));
+		_DtProcessUnlock();
+		(*update_gcs) (g);
+	}
+
+	if (changed)
+	{
+		Position old_x = G_X (g);
+		Position old_y = G_Y (g);
+		Dimension old_w = G_Width (g);
+		Dimension old_h = G_Height (g);
+
+		if (G_RecomputeSize (g))
+		{
+			GetSizeProc get_size;
+			Dimension pref_w = 0, pref_h = 0;
+			Dimension reply_w = 0, reply_h = 0;
+
+			_DtProcessLock();
+			get_size = C_GetSize(XtClass(g));
+			_DtProcessUnlock();
+			(*get_size) (g, &pref_w, &pref_h);
+
+			if (pref_w != G_Width (g) || pref_h != G_Height (g))
+			{
+				XtGeometryResult res = XtMakeResizeRequest (
+					w, pref_w, pref_h, &reply_w, &reply_h);
+				if (res == XtGeometryAlmost)
+					(void)XtMakeResizeRequest (
+						w, reply_w, reply_h, nullptr, nullptr);
+			}
+		}
+
+		if (XtIsRealized (w))
+		{
+			Window win = XtWindowOfObject (w);
+			if (win != None)
+			{
+				if (old_w > 0 && old_h > 0 &&
+				    (old_x != G_X (g) || old_y != G_Y (g) ||
+				     old_w > G_Width (g) || old_h > G_Height (g)))
+				{
+					XClearArea (dpy, win, old_x, old_y,
+					            old_w, old_h, True);
+				}
+				if (G_Width (g) > 0 && G_Height (g) > 0)
+				{
+					XClearArea (dpy, win,
+					            G_X (g), G_Y (g),
+					            G_Width (g), G_Height (g), True);
+				}
+			}
+		}
+	}
 }
 
 
@@ -2044,6 +2219,8 @@ Destroy(
 {
 	DtIconGadget	g =	(DtIconGadget) w;
 	XmManagerWidget mw = (XmManagerWidget) XtParent(g);
+
+	_XmUnregisterScaleChange(w, IconScaleChanged, nullptr);
 
 	if (G_ClickTimerID (g))
 		XtRemoveTimeOut (G_ClickTimerID (g));
@@ -4210,6 +4387,8 @@ _DtDuplicateIcon(
 
    /* Insert the duplicate into the parent's child list */
    (*insert_child) ((Widget)new);
+
+   (void)_XmRegisterScaleChange((Widget)new, IconScaleChanged, nullptr);
 
    return ((Widget) new);
 }

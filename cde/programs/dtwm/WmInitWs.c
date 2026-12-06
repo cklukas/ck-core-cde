@@ -780,6 +780,10 @@ void InitWmGlobal (int argc, char *argv [], char *environ [])
 					     PropModeReplace,
 					     (unsigned char *)&one,
 					     1);
+			    XRRSelectInput (DISPLAY,
+					    RootWindow (DISPLAY, sNum),
+					    RRScreenChangeNotifyMask |
+					    RROutputPropertyNotifyMask);
 			    XSync (DISPLAY, False);
 			}
 		    }
@@ -904,6 +908,10 @@ void InitWmGlobal (int argc, char *argv [], char *environ [])
 				     PropModeReplace,
 				     (unsigned char *)&one,
 				     1);
+		    XRRSelectInput (DISPLAY,
+				    RootWindow (DISPLAY, sNum),
+				    RRScreenChangeNotifyMask |
+				    RROutputPropertyNotifyMask);
 		    XSync (DISPLAY, False);
 		}
 #endif /* HAVE_XRANDR */
