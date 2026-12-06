@@ -1,4 +1,5 @@
 2026-12-07
+- .ckgit/motif-revision: advance pinned CK Core Motif revision to 23733d80d so CI builds against the live DPI/Xft render-table and Modern Motif fixes.
 - `dtcm` (`MonthPanel.c`, `MonthPanelP.h`), `dtmail` (`MsgScrollingList.{C,hh}`,
   `RoamMenuWindow.C`):
   - `dtcm` (`MonthPanel`): detect live palette background/foreground changes
