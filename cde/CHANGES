@@ -1,4 +1,14 @@
 2026-12-06
+- dtcalc (motif.c): watch `_DT_COLOR_THEME_STATE` via a debounced `PropertyNotify`
+  dispatcher so live Classic/Modern and palette switches recompute keypad and
+  display label contrast (`style_key_label`, disabled flat shadows) and resize
+  the shell height for Modern Motif button padding instead of vertically
+  clipping keypad rows.
+- dticon (dtIconShell.c): set explicit zero `XmNmarginWidth`/`XmNmarginHeight`
+  on fixed-size tool palette and static color/gray swatch toggle buttons so
+  Modern Motif button padding does not clip tool icons, attach `cmdButtonForm`
+  and `iconForm` above `cmdForm`, and enable `XmNallowShellResize` so `Fill Solids`
+  and `2 Color` no longer collide with the color palette in Modern Motif.
 - dtstyle (MainWin.{c,h}, ColorMain.c): apply DPI-scaled `XmNmarginWidth`/
   `XmNmarginHeight` padding to `mainRC`, fit the Style Manager main window
   tightly to its icon row and menu bar height without stale width bloat, and

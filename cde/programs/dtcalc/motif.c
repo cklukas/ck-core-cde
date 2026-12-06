@@ -239,6 +239,10 @@ static Widget button_create(Widget, int, int, int, int);
 static void style_key_label(Widget);
 static Pixel readable_label(Pixel, Pixel);
 static void set_key_enabled(int, int, Boolean);
+static void dtcalc_refresh_theme(void);
+static Boolean dtcalc_property_dispatcher(XEvent *);
+static XtEventDispatchProc prev_property_dispatcher = nullptr;
+static Atom dt_theme_state_atom = None;
 static void save_state(Widget, XtPointer, XtPointer);
 static void SaveSession(char *, char *);
 static void setCalcHints(void);
@@ -2243,6 +2247,10 @@ init_graphics(void)
   XtRealizeWidget(X->kframe) ;
   XSync(X->dpy, False);
   setCalcHints();
+  dt_theme_state_atom = XInternAtom(X->dpy, "_DT_COLOR_THEME_STATE", False);
+  prev_property_dispatcher =
+      XtSetEventDispatcher(X->dpy, PropertyNotify, dtcalc_property_dispatcher);
+  dtcalc_refresh_theme();
   XtSetMappedWhenManaged(X->kframe, True);
   XtMapWidget( X->kframe );
   XSync(X->dpy, False);
@@ -2463,6 +2471,115 @@ set_key_enabled(int row, int column, Boolean on)
         key_flat[row][column] = False;
     }
     XtSetSensitive(w, on);
+}
+
+static void
+dtcalc_refresh_theme(void)
+{
+    Widget sample = nullptr;
+    int row, column;
+
+    if (X == nullptr || X->kframe == nullptr || X->kkeyboard == nullptr)
+        return;
+
+    for (row = 0; row < BROWS; row++) {
+        for (column = 0; column < BCOLS; column++) {
+            Widget w = X->kbuttons[row][column];
+            if (w == nullptr)
+                continue;
+            if (sample == nullptr)
+                sample = w;
+            style_key_label(w);
+            if (key_flat[row][column] && !BlackWhite) {
+                Pixel bg = 0;
+                XtVaGetValues(w, XmNbackground, &bg,
+                              XmNtopShadowColor, &key_top_shadow[row][column],
+                              XmNbottomShadowColor, &key_bottom_shadow[row][column],
+                              nullptr);
+                XtVaSetValues(w, XmNtopShadowColor, bg,
+                              XmNbottomShadowColor, bg, nullptr);
+            }
+        }
+    }
+
+    if (X->modevals[(int)DISPLAYITEM] != nullptr) {
+        Pixel bg = 0, fg = 0;
+        XtVaGetValues(X->modevals[(int)DISPLAYITEM],
+                      XmNbackground, &bg, XmNforeground, &fg, nullptr);
+        XtVaSetValues(X->modevals[(int)DISPLAYITEM],
+                      XmNforeground, readable_label(bg, fg), nullptr);
+    }
+
+    if (sample != nullptr && XtIsRealized(X->kframe)) {
+        Dimension mh = 0, mt = 0, mb = 0, st = 0, ht = 0;
+        XmRenderTable rt = nullptr;
+        Dimension text_h = 0, btn_h = 0, target_kb_h = 0;
+        Dimension shell_w = 0, shell_h = 0, kb_h = 0;
+
+        XtVaGetValues(sample,
+                      XmNmarginHeight, &mh,
+                      XmNmarginTop, &mt,
+                      XmNmarginBottom, &mb,
+                      XmNshadowThickness, &st,
+                      XmNhighlightThickness, &ht,
+                      XmNrenderTable, &rt,
+                      nullptr);
+        if (rt != nullptr) {
+            XmString s = XmStringCreateLocalized("Xg");
+            Dimension tw = 0;
+            XmStringExtent(rt, s, &tw, &text_h);
+            XmStringFree(s);
+        }
+        btn_h = (Dimension)(text_h + 2 * (mh + st + ht) + mt + mb + 4);
+        if (btn_h > 0) {
+            target_kb_h = (Dimension)(BROWS * btn_h);
+            XtVaGetValues(X->kframe, XmNwidth, &shell_w, XmNheight, &shell_h, nullptr);
+            XtVaGetValues(X->kkeyboard, XmNheight, &kb_h, nullptr);
+            if (kb_h > 0 && target_kb_h != kb_h) {
+                int new_shell_h = (int)shell_h - (int)kb_h + (int)target_kb_h;
+                if (new_shell_h > 0) {
+                    Boolean saved_resize = False;
+                    XtVaGetValues(X->kframe, XmNallowShellResize, &saved_resize, nullptr);
+                    XtVaSetValues(X->kframe, XmNallowShellResize, True, nullptr);
+                    XtVaSetValues(X->kframe, XmNheight, (Dimension)new_shell_h, nullptr);
+                    XtVaSetValues(X->kframe, XmNallowShellResize, saved_resize, nullptr);
+                }
+            }
+        }
+    }
+}
+
+static XtIntervalId dtcalc_theme_timer = 0;
+
+static void
+dtcalc_theme_timer_cb(XtPointer client_data, XtIntervalId *id)
+{
+    (void)client_data;
+    (void)id;
+    dtcalc_theme_timer = 0;
+    dtcalc_refresh_theme();
+}
+
+static Boolean
+dtcalc_property_dispatcher(XEvent *event)
+{
+    Boolean handled = False;
+
+    if (prev_property_dispatcher != nullptr)
+        handled = prev_property_dispatcher(event);
+
+    if (event != nullptr &&
+        event->type == PropertyNotify &&
+        X != nullptr && X->dpy != nullptr && X->app != nullptr &&
+        dt_theme_state_atom != None &&
+        event->xproperty.window == RootWindow(X->dpy, X->screen) &&
+        event->xproperty.atom == dt_theme_state_atom) {
+        if (dtcalc_theme_timer != 0)
+            XtRemoveTimeOut(dtcalc_theme_timer);
+        dtcalc_theme_timer = XtAppAddTimeOut(X->app, 120,
+                                             dtcalc_theme_timer_cb, nullptr);
+    }
+    return handled;
 }
 
 
