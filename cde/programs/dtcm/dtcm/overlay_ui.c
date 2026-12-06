@@ -6,6 +6,7 @@
  */
 
 #include <EUSCompat.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -457,6 +458,104 @@ sidebar_minical_cb(Widget w, XtPointer cd, XtPointer call_data)
     repaint_active_view(c);
 }
 
+/* Motif ABI 9 live DPI scaling APIs (libXm.so.9) */
+typedef void (*_OvlXmScaleChangeProc)(Widget widget,
+				      double old_scale,
+				      double new_scale,
+				      XtPointer closure);
+extern Boolean _XmGetWidgetDpiScale(Widget widget, double *scale);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+				      _OvlXmScaleChangeProc proc,
+				      XtPointer closure);
+extern Boolean _XmRenderTableNeedsXftDpi(XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi(XmRenderTable table,
+					       Display *display,
+					       double dpi);
+
+static void
+compute_sidebar_metrics(Calendar *c, double scale, Dimension *out_w, Dimension *out_h)
+{
+    if (!(scale > 0.0) || !isfinite(scale))
+        scale = 1.0;
+
+    Dimension sidebar_w = (Dimension)(220.0 * scale + 0.5);
+    Dimension minical_h = (Dimension)(195.0 * scale + 0.5);
+    Dimension max_w = (Dimension)(460.0 * scale + 0.5);
+    Dimension max_h = (Dimension)(360.0 * scale + 0.5);
+    if (max_w > 960) max_w = 960;
+    if (max_h > 760) max_h = 760;
+
+    XmFontList fl = nullptr;
+    Display *dpy = nullptr;
+    if (c && c->message_text) {
+        dpy = XtDisplayOfObject(c->message_text);
+        XtVaGetValues(c->message_text, XmNfontList, &fl, nullptr);
+    }
+    if (!fl && c && c->form) {
+        dpy = XtDisplayOfObject(c->form);
+        XtVaGetValues(c->form, XmNlabelFontList, &fl, nullptr);
+    }
+    if (fl) {
+        XmRenderTable tmp_scaled = nullptr;
+        XmFontList measure_fl = fl;
+        double target_dpi = scale * 96.0;
+        if (dpy && _XmRenderTableNeedsXftDpi(fl, target_dpi)) {
+            tmp_scaled = _XmRenderTableCloneForDpi(fl, dpy, target_dpi);
+            if (tmp_scaled)
+                measure_fl = tmp_scaled;
+        }
+
+        XmString s_day = XmStringCreateLocalized("28");
+        XmString s_ovl = XmStringCreateLocalized("(No overlaid calendars)");
+        XmString s_btn = XmStringCreateLocalized("Manage...  Refresh");
+        Dimension dw = XmStringWidth(measure_fl, s_day);
+        Dimension dh = XmStringHeight(measure_fl, s_day);
+        Dimension ow = XmStringWidth(measure_fl, s_ovl);
+        Dimension bw = XmStringWidth(measure_fl, s_btn);
+        XmStringFree(s_day);
+        XmStringFree(s_ovl);
+        XmStringFree(s_btn);
+        if (tmp_scaled)
+            XmRenderTableFree(tmp_scaled);
+
+        int pad_x = (int)(12.0 * scale + 0.5);
+        int pad_y = (int)(7.0 * scale + 0.5);
+        int margin_x = (int)(36.0 * scale + 0.5);
+        int margin_y = (int)(28.0 * scale + 0.5);
+        Dimension cal_w = (Dimension)(7 * ((int)dw + pad_x) + margin_x);
+        Dimension need_w = cal_w;
+        if (ow + (Dimension)(56.0 * scale + 0.5) > need_w)
+            need_w = (Dimension)(ow + (Dimension)(56.0 * scale + 0.5));
+        if (bw + (Dimension)(68.0 * scale + 0.5) > need_w)
+            need_w = (Dimension)(bw + (Dimension)(68.0 * scale + 0.5));
+        if (need_w > sidebar_w) sidebar_w = need_w;
+        if (sidebar_w > max_w) sidebar_w = max_w;
+
+        Dimension cal_h = (Dimension)(9 * ((int)dh + pad_y) + margin_y);
+        if (cal_h > minical_h) minical_h = cal_h;
+        if (minical_h > max_h) minical_h = max_h;
+    }
+
+    if (out_w) *out_w = sidebar_w;
+    if (out_h) *out_h = minical_h;
+}
+
+static void
+sidebar_scale_changed_cb(Widget w, double old_scale, double new_scale, XtPointer closure)
+{
+    (void)w;
+    (void)old_scale;
+    (void)closure;
+    if (!g_sidebar_form || !g_ovl_cal || !(new_scale > 0.0) || !isfinite(new_scale))
+        return;
+
+    Dimension sidebar_w = 220, minical_h = 195;
+    compute_sidebar_metrics(g_ovl_cal, new_scale, &sidebar_w, &minical_h);
+    XtVaSetValues(g_sidebar_form, XmNwidth, sidebar_w, nullptr);
+    if (g_sidebar_mini_cal)
+        XtVaSetValues(g_sidebar_mini_cal, XmNheight, minical_h, nullptr);
+}
+
 static void
 ensure_sidebar_widget(Calendar *c)
 {
@@ -465,36 +564,11 @@ ensure_sidebar_widget(Calendar *c)
     g_ovl_cal = c;
 
     /* Measure font metrics so sidebar & mini-calendar scale cleanly on HiDPI */
+    double cur_scale = 1.0;
+    (void)_XmGetWidgetDpiScale(c->form, &cur_scale);
     Dimension sidebar_w = 220;
     Dimension minical_h = 195;
-    {
-        XmFontList fl = nullptr;
-        if (c->message_text)
-            XtVaGetValues(c->message_text, XmNfontList, &fl, nullptr);
-        if (!fl && c->form)
-            XtVaGetValues(c->form, XmNlabelFontList, &fl, nullptr);
-        if (fl) {
-            XmString s_day = XmStringCreateLocalized("28");
-            XmString s_ovl = XmStringCreateLocalized("(No overlaid calendars)");
-            XmString s_btn = XmStringCreateLocalized("Manage...  Refresh");
-            Dimension dw = XmStringWidth(fl, s_day);
-            Dimension dh = XmStringHeight(fl, s_day);
-            Dimension ow = XmStringWidth(fl, s_ovl);
-            Dimension bw = XmStringWidth(fl, s_btn);
-            XmStringFree(s_day);
-            XmStringFree(s_ovl);
-            XmStringFree(s_btn);
-            Dimension cal_w = (Dimension)(7 * (dw + 12) + 36);
-            Dimension need_w = cal_w;
-            if (ow + 56 > need_w) need_w = (Dimension)(ow + 56);
-            if (bw + 68 > need_w) need_w = (Dimension)(bw + 68);
-            if (need_w > sidebar_w) sidebar_w = need_w;
-            if (sidebar_w > 440) sidebar_w = 440;
-            Dimension cal_h = (Dimension)(9 * (dh + 7) + 28);
-            if (cal_h > minical_h) minical_h = cal_h;
-            if (minical_h > 340) minical_h = 340;
-        }
-    }
+    compute_sidebar_metrics(c, cur_scale, &sidebar_w, &minical_h);
 
     g_sidebar_form = XtVaCreateWidget("calendarsSidebar",
         xmFormWidgetClass, c->form,
@@ -670,6 +744,7 @@ ensure_sidebar_widget(Calendar *c)
         nullptr);
 
     rebuild_sidebar_items();
+    (void)_XmRegisterScaleChange(g_sidebar_form, sidebar_scale_changed_cb, nullptr);
 }
 
 void

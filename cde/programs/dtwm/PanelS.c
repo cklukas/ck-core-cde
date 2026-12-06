@@ -61,6 +61,39 @@
 
 
 
+extern XmRenderTable _XmAppearanceCreateRenderTable(
+        Widget widget, unsigned char role, double scale);
+
+static void
+_PanelFontListDefault(Widget widget, int offset, XrmValue *value)
+{
+    static XmRenderTable renderTable = nullptr;
+    XmFontListEntry entry = nullptr;
+    double scale = 1.0;
+
+    (void)offset;
+    renderTable = nullptr;
+    if (widget != nullptr)
+    {
+        if (!XmGetWidgetScale(widget, &scale) || scale <= 0.25)
+            scale = 1.0;
+        renderTable = _XmAppearanceCreateRenderTable(
+            widget, XmAPPEARANCE_ROLE_NORMAL, scale);
+    }
+    if (renderTable == nullptr && widget != nullptr)
+    {
+        entry = XmFontListEntryLoad(XtDisplay(widget), "fixed",
+                                    XmFONT_IS_FONT, XmFONTLIST_DEFAULT_TAG);
+        if (entry != nullptr)
+        {
+            renderTable = XmFontListAppendEntry(nullptr, entry);
+            XmFontListEntryFree(&entry);
+        }
+    }
+    value->addr = (XPointer)&renderTable;
+    value->size = sizeof(XmRenderTable);
+}
+
 /*-------------------------------------------------------------
 **	Resource List
 */
@@ -77,17 +110,17 @@ static XtResource panelResources[]=
 	{
 	XmNhighResFontList,
 	XmCHighResFontList, XmRFontList, sizeof (XmFontList),
-	R_Offset (high_res_font_list), XmRString, (XtPointer) "fixed"
+	R_Offset (high_res_font_list), XtRCallProc, (XtPointer) _PanelFontListDefault
 	},
 	{
 	XmNmediumResFontList,
 	XmCMediumResFontList, XmRFontList, sizeof (XmFontList),
-	R_Offset (medium_res_font_list), XmRString, (XtPointer) "fixed"
+	R_Offset (medium_res_font_list), XtRCallProc, (XtPointer) _PanelFontListDefault
 	},
 	{
 	XmNlowResFontList,
 	XmCLowResFontList, XmRFontList, sizeof (XmFontList),
-	R_Offset (low_res_font_list), XmRString, (XtPointer) "fixed"
+	R_Offset (low_res_font_list), XtRCallProc, (XtPointer) _PanelFontListDefault
 	}
     };
 

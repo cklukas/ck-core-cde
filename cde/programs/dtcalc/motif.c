@@ -725,6 +725,19 @@ dtcalc_kkeyboard_create(Widget owner)
 }
 
 
+/* Motif ABI 9 live DPI scaling APIs (libXm.so.9) */
+typedef void (*_DtcalcXmScaleChangeProc)(Widget widget,
+                                         double old_scale,
+                                         double new_scale,
+                                         XtPointer closure);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+                                      _DtcalcXmScaleChangeProc proc,
+                                      XtPointer closure);
+extern Boolean _XmRenderTableNeedsXftDpi(XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi(XmRenderTable table,
+                                               Display *display,
+                                               double dpi);
+
 /*
  * Give the pending-operation indicator a fixed width that fits every
  * string it can show: the label of any operation key (all modes) and CLR.
@@ -732,9 +745,11 @@ dtcalc_kkeyboard_create(Widget owner)
  * operation is pressed.
  */
 static void
-fix_op_label_width(Widget w)
+fix_op_label_width_for_dpi(Widget w, double target_dpi)
 {
   XmRenderTable rt = nullptr ;
+  XmRenderTable tmp_scaled = nullptr ;
+  XmRenderTable measure_rt = nullptr ;
   Dimension mw = 0, ml = 0, mr = 0, st = 0, ht = 0, widest = 0 ;
   const char *strs[NOBUTTONS + MAXMODES * MODEKEYS + 1] ;
   int n = 0 ;
@@ -753,18 +768,47 @@ fix_op_label_width(Widget w)
                    XmNhighlightThickness, &ht, nullptr) ;
   if (rt == nullptr)
     return ;
+  measure_rt = rt ;
+  if (target_dpi > 0.0 && _XmRenderTableNeedsXftDpi(rt, target_dpi))
+    {
+      Display *dpy = XtDisplayOfObject(w) ;
+      if (dpy != nullptr)
+        {
+          tmp_scaled = _XmRenderTableCloneForDpi(rt, dpy, target_dpi) ;
+          if (tmp_scaled != nullptr)
+            measure_rt = tmp_scaled ;
+        }
+    }
   for (int k = 0; k < n; k++)
     {
       XmString xs = XmStringCreateLocalized((char *) strs[k]) ;
-      Dimension sw = XmStringWidth(rt, xs) ;
+      Dimension sw = XmStringWidth(measure_rt, xs) ;
 
       XmStringFree(xs) ;
       if (sw > widest)
         widest = sw ;
     }
+  if (tmp_scaled != nullptr)
+    XmRenderTableFree(tmp_scaled) ;
   XtVaSetValues(w, XmNrecomputeSize, False,
                    XmNwidth, (Dimension) (widest + 2 * (mw + st + ht) + ml + mr),
                    nullptr) ;
+}
+
+static void
+op_label_scale_changed_cb(Widget w, double old_scale, double new_scale, XtPointer closure)
+{
+  (void) old_scale ;
+  (void) closure ;
+  if (new_scale > 0.0)
+    fix_op_label_width_for_dpi(w, new_scale * 96.0) ;
+}
+
+static void
+fix_op_label_width(Widget w)
+{
+  fix_op_label_width_for_dpi(w, 0.0) ;
+  (void) _XmRegisterScaleChange(w, op_label_scale_changed_cb, nullptr) ;
 }
 
 static void

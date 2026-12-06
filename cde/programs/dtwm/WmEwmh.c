@@ -363,12 +363,15 @@ ShowX11HardwareOsd (WmScreenData *pSD, const char *kind, int level,
     /* Label text */
     if (g_osdLastLabel[0])
     {
-	if (pSD->feedbackAppearance.fontList)
+	XmFontList osdFontList = pSD->feedbackAppearance.fontList
+	    ? pSD->feedbackAppearance.fontList
+	    : pSD->clientAppearance.fontList;
+	if (osdFontList)
 	{
 	    XmString xs = XmStringCreateLocalized (g_osdLastLabel);
 	    if (xs)
 	    {
-		XmStringDraw (DISPLAY, g_osdPixmap, pSD->feedbackAppearance.fontList,
+		XmStringDraw (DISPLAY, g_osdPixmap, osdFontList,
 			      xs, gcFg, 76, hasGauge ? 20 : 34,
 			      DTWM_X11_OSD_W - 92, XmALIGNMENT_BEGINNING,
 			      XmSTRING_DIRECTION_L_TO_R, nullptr);

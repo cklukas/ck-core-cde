@@ -362,6 +362,71 @@ static void schedule_syntax_refresh(DtpadUiExt *ext)
                                         on_syntax_debounce_timeout, ext);
 }
 
+/* Motif ABI 9 live DPI scaling APIs (libXm.so.9) */
+typedef void (*_DtpadXmScaleChangeProc)(Widget widget,
+                                        double old_scale,
+                                        double new_scale,
+                                        XtPointer closure);
+extern Boolean _XmGetWidgetDpiScale(Widget widget, double *scale);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+                                      _DtpadXmScaleChangeProc proc,
+                                      XtPointer closure);
+extern Boolean _XmRenderTableNeedsXftDpi(XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi(XmRenderTable table,
+                                               Display *display,
+                                               double dpi);
+
+static Dimension compute_gutter_width(DtpadUiExt *ext, double scale)
+{
+    if (!(scale > 0.0))
+        scale = 1.0;
+    Dimension gw = (Dimension)(46.0 * scale + 0.5);
+    if (ext && ext->text_widget) {
+        XmRenderTable rt = NULL;
+        XtVaGetValues(ext->text_widget, XmNrenderTable, &rt, NULL);
+        if (rt) {
+            XmRenderTable tmp = NULL;
+            XmRenderTable m_rt = rt;
+            Display *dpy = XtDisplayOfObject(ext->text_widget);
+            double target_dpi = scale * 96.0;
+            if (dpy && _XmRenderTableNeedsXftDpi(rt, target_dpi)) {
+                tmp = _XmRenderTableCloneForDpi(rt, dpy, target_dpi);
+                if (tmp)
+                    m_rt = tmp;
+            }
+            XmString xs = XmStringCreateLocalized("99999");
+            if (xs) {
+                Dimension sw = XmStringWidth(m_rt, xs);
+                XmStringFree(xs);
+                Dimension need = (Dimension)(sw + (Dimension)(14.0 * scale + 0.5));
+                if (need > gw)
+                    gw = need;
+            }
+            if (tmp)
+                XmRenderTableFree(tmp);
+        }
+    }
+    if (gw < 32) gw = 32;
+    return gw;
+}
+
+static void on_gutter_scale_changed(Widget w, double old_scale, double new_scale, XtPointer client)
+{
+    (void)w;
+    (void)old_scale;
+    DtpadUiExt *ext = (DtpadUiExt *)client;
+    if (!ext || !(new_scale > 0.0))
+        return;
+    Dimension gw = compute_gutter_width(ext, new_scale);
+    if (ext->gutter_frame)
+        XtVaSetValues(ext->gutter_frame, XmNwidth, gw, NULL);
+    if (ext->gutter_canvas) {
+        XtVaSetValues(ext->gutter_canvas, XmNwidth, gw, NULL);
+        if (ext->show_line_numbers && XtIsRealized(ext->gutter_canvas))
+            XClearArea(XtDisplay(ext->gutter_canvas), XtWindow(ext->gutter_canvas), 0, 0, 0, 0, True);
+    }
+}
+
 static void draw_line_gutter(DtpadUiExt *ext)
 {
     if (!ext || !ext->show_line_numbers || !ext->gutter_canvas ||
@@ -1417,6 +1482,13 @@ Widget DtpadCreateWorkArea(Editor *pPad)
 
     ext->text_widget = XtNameToWidget(pPad->editor, "*text");
     if (ext->text_widget) {
+        double cur_scale = 1.0;
+        (void)_XmGetWidgetDpiScale(ext->text_widget, &cur_scale);
+        Dimension init_gw = compute_gutter_width(ext, cur_scale);
+        XtVaSetValues(ext->gutter_frame, XmNwidth, init_gw, NULL);
+        XtVaSetValues(ext->gutter_canvas, XmNwidth, init_gw, NULL);
+        (void)_XmRegisterScaleChange(ext->gutter_frame, on_gutter_scale_changed, ext);
+
         XtAddCallback(ext->text_widget, XmNvalueChangedCallback, on_text_changed, ext);
         XtAddCallback(ext->text_widget, XmNmotionVerifyCallback, on_text_scrolled, ext);
         XtAddEventHandler(ext->text_widget, KeyPressMask, False, on_key_shortcuts, ext);

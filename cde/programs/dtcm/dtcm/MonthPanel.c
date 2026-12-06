@@ -58,6 +58,7 @@
  *
  */
 #include <EUSCompat.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <Xm/ManagerP.h>
@@ -128,6 +129,24 @@ static void set_header_string(XmMonthPanelWidget);
 static void update_today_highlights(XmMonthPanelWidget);
 static void day_btn_expose_cb(Widget, XtPointer, XEvent *, Boolean *);
 static Boolean clipped(Widget);
+static void month_panel_scale_changed(Widget, double, double, XtPointer);
+
+/* Motif ABI 9 live DPI scaling APIs (libXm.so.9) */
+typedef void (*_MpXmScaleChangeProc)(Widget widget,
+				     double old_scale,
+				     double new_scale,
+				     XtPointer closure);
+extern Boolean _XmGetWidgetDpiScale(Widget widget, double *scale);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+				      _MpXmScaleChangeProc proc,
+				      XtPointer closure);
+extern void _XmUnregisterScaleChange(Widget widget,
+				     _MpXmScaleChangeProc proc,
+				     XtPointer closure);
+extern Boolean _XmRenderTableNeedsXftDpi(XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi(XmRenderTable table,
+					       Display *display,
+					       double dpi);
 /********    End Static Function Declarations    ********/
 
 
@@ -439,6 +458,7 @@ Initialize( Widget rw, Widget nw, ArgList args, Cardinal *num_args )
 
 	DoLayout(new_w);
 	update_today_highlights(new_w);
+	(void)_XmRegisterScaleChange((Widget)new_w, month_panel_scale_changed, nullptr);
 }
 
 static void
@@ -500,6 +520,121 @@ day_btn_expose_cb(Widget btn, XtPointer client_data, XEvent *ev, Boolean *cont)
 	XtReleaseGC(btn, gc);
 }
 
+static XmFontList
+month_panel_make_bold_font(Widget ref, XmFontList base_fl, double target_dpi)
+{
+	const char *family = "sans-serif";
+	char family_buf[128];
+	int pt_size = 9;
+	Arg args[6];
+	Cardinal ac = 0;
+	XmRendition rend;
+	XmRenderTable rt;
+	Display *dpy;
+
+	if (!ref)
+		return nullptr;
+	dpy = XtDisplayOfObject(ref);
+	if (!dpy)
+		return nullptr;
+
+	if (base_fl) {
+		XmStringTag *tags = nullptr;
+		int ntags = XmRenderTableGetTags(base_fl, &tags);
+		if (ntags > 0 && tags) {
+			for (int i = 0; i < ntags; i++) {
+				XmRendition r = XmRenderTableGetRendition(base_fl, tags[i]);
+				if (r) {
+					XmFontType ftype = XmFONT_IS_FONT;
+					String fname = nullptr;
+					int fsize = 0;
+					Arg rargs[3];
+					XtSetArg(rargs[0], XmNfontType, &ftype);
+					XtSetArg(rargs[1], XmNfontName, &fname);
+					XtSetArg(rargs[2], XmNfontSize, &fsize);
+					XmRenditionRetrieve(r, rargs, 3);
+					if (ftype == XmFONT_IS_XFT) {
+						if (fname && fname != (String)XmAS_IS && fname[0]) {
+							snprintf(family_buf, sizeof(family_buf), "%s", fname);
+							family = family_buf;
+						}
+						if (fsize > 0 && fsize != XmAS_IS)
+							pt_size = fsize;
+						XmRenditionFree(r);
+						break;
+					}
+					XmRenditionFree(r);
+				}
+			}
+			for (int i = 0; i < ntags; i++)
+				XtFree(tags[i]);
+			XtFree((char *)tags);
+		}
+	}
+
+	XtSetArg(args[ac], XmNfontType, XmFONT_IS_XFT); ac++;
+	XtSetArg(args[ac], XmNfontName, (XtArgVal)family); ac++;
+	XtSetArg(args[ac], XmNfontSize, pt_size); ac++;
+	XtSetArg(args[ac], XmNfontStyle, (XtArgVal)"Bold"); ac++;
+	XtSetArg(args[ac], XmNloadModel, XmLOAD_IMMEDIATE); ac++;
+	rend = XmRenditionCreate(ref, XmFONTLIST_DEFAULT_TAG, args, ac);
+	if (!rend)
+		return nullptr;
+	rt = XmRenderTableAddRenditions(nullptr, &rend, 1, XmMERGE_NEW);
+	XmRenditionFree(rend);
+	if (!rt)
+		return nullptr;
+	if (target_dpi > 0.0 && isfinite(target_dpi) &&
+	    _XmRenderTableNeedsXftDpi(rt, target_dpi)) {
+		XmRenderTable scaled = _XmRenderTableCloneForDpi(rt, dpy, target_dpi);
+		if (scaled) {
+			XmRenderTableFree(rt);
+			rt = scaled;
+		}
+	}
+	return rt;
+}
+
+static void
+month_panel_scale_changed(Widget w, double old_scale, double new_scale, XtPointer closure)
+{
+	XmMonthPanelWidget mw = (XmMonthPanelWidget)w;
+	Display *dpy;
+	double target_dpi;
+
+	(void)old_scale;
+	(void)closure;
+	if (!mw || !(new_scale > 0.0) || !isfinite(new_scale))
+		return;
+	dpy = XtDisplayOfObject(w);
+	if (!dpy)
+		return;
+	target_dpi = new_scale * 96.0;
+
+	if (mw->month_panel.normal_day_font &&
+	    _XmRenderTableNeedsXftDpi(mw->month_panel.normal_day_font, target_dpi)) {
+		XmRenderTable scaled = _XmRenderTableCloneForDpi(
+			mw->month_panel.normal_day_font, dpy, target_dpi);
+		if (scaled) {
+			XmFontListFree(mw->month_panel.normal_day_font);
+			mw->month_panel.normal_day_font = scaled;
+		}
+	}
+	if (mw->month_panel.bold_day_font &&
+	    _XmRenderTableNeedsXftDpi(mw->month_panel.bold_day_font, target_dpi)) {
+		XmRenderTable scaled = _XmRenderTableCloneForDpi(
+			mw->month_panel.bold_day_font, dpy, target_dpi);
+		if (scaled) {
+			XmFontListFree(mw->month_panel.bold_day_font);
+			mw->month_panel.bold_day_font = scaled;
+		}
+	}
+
+	update_today_highlights(mw);
+	scale_components(mw);
+	DoLayout(mw);
+}
+
 static void
 update_today_highlights(XmMonthPanelWidget mw)
 {
@@ -553,39 +688,42 @@ update_today_highlights(XmMonthPanelWidget mw)
 	}
 
 	if (mw->month_panel.active_days && mw->month_panel.days) {
-		/* Capture normal day font once and build/capture a bold font for selected day */
+		double cur_scale = 1.0;
+		double target_dpi;
+		(void)_XmGetWidgetDpiScale((Widget)mw, &cur_scale);
+		target_dpi = cur_scale * 96.0;
+
+		/* Capture normal day font once and build/capture a scalable bold Xft font for selected day */
 		if (!mw->month_panel.normal_day_font && mw->month_panel.days[0]) {
 			XmFontList fl = nullptr;
 			XtVaGetValues(mw->month_panel.days[0], XmNfontList, &fl, nullptr);
-			if (fl)
+			if (fl) {
 				mw->month_panel.normal_day_font = XmFontListCopy(fl);
-		}
-		if (!mw->month_panel.bold_day_font) {
-			static const char *bold_specs[] = {
-				"-*-helvetica-bold-r-normal--12-*-*-*-*-*-*-*",
-				"-*-lucida-bold-r-normal-sans-12-*-*-*-*-*-*-*",
-				"-*-fixed-bold-r-normal--13-*-*-*-*-*-*-*",
-				"fixed",
-				nullptr
-			};
-			for (int bi = 0; bold_specs[bi]; bi++) {
-				XFontStruct *fs = XLoadQueryFont(dpy, bold_specs[bi]);
-				if (fs) {
-					XmFontListEntry entry = XmFontListEntryCreate(
-						XmFONTLIST_DEFAULT_TAG, XmFONT_IS_FONT, (XtPointer)fs);
-					if (entry) {
-						mw->month_panel.bold_day_font = XmFontListAppendEntry(nullptr, entry);
-						XmFontListEntryFree(&entry);
-						break;
+				if (mw->month_panel.normal_day_font &&
+				    _XmRenderTableNeedsXftDpi(mw->month_panel.normal_day_font, target_dpi)) {
+					XmRenderTable scaled = _XmRenderTableCloneForDpi(
+						mw->month_panel.normal_day_font, dpy, target_dpi);
+					if (scaled) {
+						XmFontListFree(mw->month_panel.normal_day_font);
+						mw->month_panel.normal_day_font = scaled;
 					}
 				}
 			}
-			if (!mw->month_panel.bold_day_font && mw->month_panel.header) {
-				XmFontList hfl = nullptr;
-				XtVaGetValues(mw->month_panel.header, XmNfontList, &hfl, nullptr);
-				if (hfl)
-					mw->month_panel.bold_day_font = XmFontListCopy(hfl);
-			}
+		}
+		if (!mw->month_panel.bold_day_font && mw->month_panel.days[0]) {
+			mw->month_panel.bold_day_font = month_panel_make_bold_font(
+				mw->month_panel.days[0],
+				mw->month_panel.normal_day_font,
+				target_dpi);
+		}
+		if (!mw->month_panel.bold_day_font && mw->month_panel.header) {
+			XmFontList hfl = nullptr;
+			XtVaGetValues(mw->month_panel.header, XmNfontList, &hfl, nullptr);
+			if (hfl)
+				mw->month_panel.bold_day_font = XmFontListCopy(hfl);
+		}
+		if (!mw->month_panel.bold_day_font && mw->month_panel.normal_day_font) {
+			mw->month_panel.bold_day_font = XmFontListCopy(mw->month_panel.normal_day_font);
 		}
 
 		XColor sel_c;
@@ -823,7 +961,16 @@ month_panel_tooltip_destroy_cb(Widget w, XtPointer cd, XtPointer call_data)
 	(void)cd; (void)call_data;
 	XmMonthPanelWidget mw = (XmMonthPanelWidget)w;
 	if (!mw) return;
+	_XmUnregisterScaleChange(w, month_panel_scale_changed, nullptr);
 	hide_day_tooltip(mw);
+	if (mw->month_panel.normal_day_font) {
+		XmFontListFree(mw->month_panel.normal_day_font);
+		mw->month_panel.normal_day_font = nullptr;
+	}
+	if (mw->month_panel.bold_day_font) {
+		XmFontListFree(mw->month_panel.bold_day_font);
+		mw->month_panel.bold_day_font = nullptr;
+	}
 	for (int i = 0; i < 32; i++) {
 		if (mw->month_panel.day_tooltips[i]) {
 			free(mw->month_panel.day_tooltips[i]);

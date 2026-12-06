@@ -1,4 +1,26 @@
 2026-12-06
+- dtwm, dtstyle, dtcm, dtcalc, dtpad, dtmail: fix desktop icon label fonts,
+  Style Manager framing/preview canvas, Calendar Xft/mini-calendar DPI scaling,
+  and wider CDE application live DPI relayout:
+  - dtwm (WmResource.c, UI.c, PanelS.c, WmEwmh.c): upgrade legacy non-Xft
+    appearance/panel font lists (such as `Dtwm*icon*fontList` XLFD defaults)
+    to DPI-scaled Xft render tables when `wmGD.dpiScale > 1.05`, replace
+    `"fixed"` defaults on `PanelS` and `GetDateIconFontList`, and extend
+    `check-dtwm-x11-randr-dpi.py` to verify desktop icon label height scaling.
+  - dtstyle (MainWin.c, Display.c, Resource.c): register a live scale-change
+    relayout on `style.shell` so the Style Manager main window grows to fit
+    2x icons without clipping; scale the Display & Monitors preview
+    `XmDrawingArea` and its Cairo monitor labels/badges by `XmGetWidgetScale`;
+    replace `"Fixed"` defaults on `systemFont`/`userFont`.
+  - dtcm (calendar.h, font.c, calendarA.c, graphics.c, monthglance.c,
+    MonthPanel.c, overlay_ui.c): add first-class `XmFONT_IS_XFT` support and
+    live `_XmRegisterScaleChange` rescaling to `Cal_Font` so weekday headings,
+    week numbers, and canvas text scale cleanly; replace `MonthPanel`'s core
+    X11 bold day font with scalable bold Xft and adapt mini-calendar cell
+    spacing and sidebar metrics live.
+  - dtcalc (motif.c), dtpad (padTabs.c), dtmail (Fonts.C, MsgScrollingList.C):
+    rescale `dtcalc`'s pending-operation label and `dtpad`'s line-number gutter
+    width on live DPI changes, and preserve Xft font sizes/types in `dtmail`.
 - dtwm, libDtWidget, dtfile: fix remaining live X11 DPI scaling gaps for Classic
   window decorations, desktop minimized icons, `DtIconGadget` default fonts and
   bounded pixmaps, and `dtfile` live grid/path re-layout:

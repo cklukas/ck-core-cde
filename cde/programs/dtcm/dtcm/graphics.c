@@ -326,7 +326,9 @@ gr_font_is_unicode(Cal_Font *font)
 		return cached;
 	cached_font = font;
 	cached = False;
-	if (font->cf_type != XmFONT_IS_FONT && dtcm_locale_is_utf8()) {
+	if (font->cf_type == XmFONT_IS_XFT) {
+		cached = dtcm_locale_is_utf8() ? True : False;
+	} else if (font->cf_type == XmFONT_IS_FONTSET && dtcm_locale_is_utf8()) {
 		XFontStruct	**fonts = nullptr;
 		char		**names = nullptr;
 		int		n = XFontsOfFontSet(font->f.cf_fontset, &fonts,

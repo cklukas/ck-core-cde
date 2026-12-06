@@ -202,6 +202,17 @@ extern void _DtI18NXlateOpToStdLocale(
 static void resize_proc(Widget, XtPointer, XtPointer);
 static void update_handler (CSA_session_handle, CSA_flags, CSA_buffer, CSA_buffer, CSA_extension *);
 static Boolean init_fonts(Calendar *);
+static void dtcm_scale_changed_cb(Widget, double, double, XtPointer);
+
+/* Motif ABI 9 live DPI scaling APIs (libXm.so.9) */
+typedef void (*_DtcmXmScaleChangeProc)(Widget widget,
+					double old_scale,
+					double new_scale,
+					XtPointer closure);
+extern Boolean _XmGetWidgetDpiScale(Widget widget, double *scale);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+				      _DtcmXmScaleChangeProc proc,
+				      XtPointer closure);
 static XFontSet get_bold_font(Widget, String);
 static void logon_retry(XtPointer data, XtIntervalId *dummy);
 static int newXErrorHandler(Display *, XErrorEvent *);
@@ -401,10 +412,8 @@ cache_dims(Calendar *c, Dimension w, Dimension h)
 			CalTextExtents(c->fonts->viewfont, "W53", 3, &nop, &nop, &wk_w, &wk_h);
 			int min_margin = wk_w + 16;
 			if (min_margin < 36) min_margin = 36;
-			if (margin < min_margin) {
-				margin = min_margin;
-				c->view->outside_margin = margin;
-			}
+			margin = (VIEWMARGIN > min_margin) ? VIEWMARGIN : min_margin;
+			c->view->outside_margin = margin;
 			c->view->boxw = (int)(w-2*margin)/7;
 			c->view->topoffset =  boldfontextents.max_logical_extent.height + 30;
 			c->view->boxh = (int)(h-c->view->topoffset-
@@ -3218,6 +3227,10 @@ canvas_tip_show_cb(XtPointer client_data, XtIntervalId *id)
                  * that would show UTF-8 umlauts as mojibake).
                  */
                 Cal_Font *vf = c->fonts ? c->fonts->viewfont : nullptr;
+                if (vf && vf->cf_type == XmFONT_IS_XFT && vf->f.cf_rt) {
+                        XtVaSetValues(t->label,
+                                XmNrenderTable, vf->f.cf_rt, nullptr);
+                } else
                 if (vf && vf->cf_type == XmFONT_IS_FONTSET) {
                         XmFontListEntry fe = XmFontListEntryCreate(
                                 (char *)XmFONTLIST_DEFAULT_TAG,
@@ -4480,6 +4493,63 @@ update_handler(CSA_session_handle cal, CSA_flags reason,
 
 }
 
+static void
+dtcm_scale_changed_cb(
+	Widget		 w,
+	double		 old_scale,
+	double		 new_scale,
+	XtPointer	 closure)
+{
+	Calendar *c = (Calendar *)closure;
+	Display *dpy;
+	double target_dpi;
+
+	(void)old_scale;
+	if (!c || !c->fonts || !(new_scale > 0.0))
+		return;
+	dpy = XtDisplayOfObject(w);
+	if (!dpy)
+		return;
+
+	target_dpi = new_scale * 96.0;
+	(void)cal_font_rescale_dpi(dpy, c->fonts->userfont, target_dpi);
+	(void)cal_font_rescale_dpi(dpy, c->fonts->viewfont, target_dpi);
+	(void)cal_font_rescale_dpi(dpy, c->fonts->labelfont, target_dpi);
+	(void)cal_font_rescale_dpi(dpy, c->fonts->iconfont, target_dpi);
+	(void)cal_font_rescale_dpi(dpy, c->fonts->boldfont, target_dpi);
+
+	if (g_canvas_tip.label && c->fonts->viewfont &&
+	    c->fonts->viewfont->cf_type == XmFONT_IS_XFT &&
+	    c->fonts->viewfont->f.cf_rt) {
+		XtVaSetValues(g_canvas_tip.label,
+			      XmNrenderTable, c->fonts->viewfont->f.cf_rt,
+			      nullptr);
+	}
+
+	if (c->canvas && c->view) {
+		Dimension cw = 0, ch = 0;
+		XtVaGetValues(c->canvas, XmNwidth, &cw, XmNheight, &ch, nullptr);
+		if (cw > 0 && ch > 0)
+			cache_dims(c, cw, ch);
+
+		if (c->view->week_info != nullptr) {
+			Boundary b;
+			resize_weekview(c, &b);
+		}
+		if (XtIsRealized(c->canvas)) {
+			if (c->view->glance == monthGlance) {
+				prepare_to_paint_monthview(c, nullptr);
+			} else if (c->view->glance == weekGlance) {
+				Boundary b;
+				resize_weekview(c, &b);
+				XClearArea(dpy, XtWindow(c->canvas), 0, 0, 0, 0, True);
+			} else if (c->view->glance == dayGlance) {
+				XClearArea(dpy, XtWindow(c->canvas), 0, 0, 0, 0, True);
+			}
+		}
+	}
+}
+
 static Boolean
 init_fonts(
 	Calendar *cal)
@@ -4487,6 +4557,14 @@ init_fonts(
 	XrmDatabase	 db;
 	Cal_Font	 systemfont,
 			 userfont;
+	double		 scale = 1.0;
+	double		 target_dpi;
+	Display		*dpy = XtDisplay(cal->frame);
+
+	memset(&systemfont, 0, sizeof(systemfont));
+	memset(&userfont, 0, sizeof(userfont));
+	(void)_XmGetWidgetDpiScale(cal->frame, &scale);
+	target_dpi = scale * 96.0;
 
 	/*
 	 * Some of the scrolling lists contain formatted text and thus
@@ -4524,24 +4602,42 @@ init_fonts(
 						     cal->app_data->systemfont);
 	}
 
-	if (!fontlist_to_font(cal->app_data->systemfontlist, &systemfont)) {
-		/* Couldn't convert the system fontlist to a font - bad news. */
-		if (!(systemfont.f.cf_font = 
-			     XLoadQueryFont(XtDisplay(cal->frame), "variable")))
-			return False;
-		else
-			systemfont.cf_type = XmFONT_IS_FONT; 
+	if (!fontlist_to_font(cal->app_data->systemfontlist, &systemfont) ||
+	    systemfont.cf_type != XmFONT_IS_XFT) {
+		Cal_Font xft_sys;
+		memset(&xft_sys, 0, sizeof(xft_sys));
+		if (cal_font_create_xft(cal->frame, "sans-serif", "Regular", 10,
+					target_dpi, &xft_sys)) {
+			cal_font_free(&systemfont);
+			systemfont = xft_sys;
+		} else if (!systemfont.f.cf_font) {
+			/* Couldn't convert the system fontlist to a font - bad news. */
+			if (!(systemfont.f.cf_font = 
+				     XLoadQueryFont(dpy, "variable")))
+				return False;
+			else
+				systemfont.cf_type = XmFONT_IS_FONT;
+		}
 	}
-	if (!fontlist_to_font(cal->app_data->userfontlist, &userfont)) {
-		/* Couldn't convert the user fontlist to a font - bad news. */
-		if (!(userfont.f.cf_font = 
-			     XLoadQueryFont(XtDisplay(cal->frame), "fixed")))
-			return False;
-		else
-			userfont.cf_type = XmFONT_IS_FONT; 
+	if (!fontlist_to_font(cal->app_data->userfontlist, &userfont) ||
+	    userfont.cf_type != XmFONT_IS_XFT) {
+		Cal_Font xft_usr;
+		memset(&xft_usr, 0, sizeof(xft_usr));
+		if (cal_font_create_xft(cal->frame, "sans-serif", "Regular", 10,
+					target_dpi, &xft_usr)) {
+			cal_font_free(&userfont);
+			userfont = xft_usr;
+		} else if (!userfont.f.cf_font) {
+			/* Couldn't convert the user fontlist to a font - bad news. */
+			if (!(userfont.f.cf_font = 
+				     XLoadQueryFont(dpy, "fixed")))
+				return False;
+			else
+				userfont.cf_type = XmFONT_IS_FONT;
+		}
 	}
 
-	*cal->fonts->userfont =  userfont;
+	cal_font_copy(&userfont, cal->fonts->userfont);
 
 	/*
 	 * If the application resources for the view, label, icon or bold
@@ -4551,7 +4647,7 @@ init_fonts(
 	if (cal->app_data->viewfontlist) {
 		if (!fontlist_to_font(cal->app_data->viewfontlist, 
 				      cal->fonts->viewfont))
-			*cal->fonts->viewfont = userfont;
+			cal_font_copy(&userfont, cal->fonts->viewfont);
 	} else {
 			load_app_font(cal, MEDIUM, &userfont, 
 				      cal->fonts->viewfont);
@@ -4560,27 +4656,38 @@ init_fonts(
 	if (cal->app_data->labelfontlist) {
 		if (!fontlist_to_font(cal->app_data->labelfontlist, 
 				      cal->fonts->labelfont))
-			*cal->fonts->labelfont = systemfont;
+			cal_font_copy(&systemfont, cal->fonts->labelfont);
 	} else {
-			*cal->fonts->labelfont = systemfont;
+			cal_font_copy(&systemfont, cal->fonts->labelfont);
 	}
 
 	if (cal->app_data->iconfontlist) {
 		if (!fontlist_to_font(cal->app_data->iconfontlist, 
 				      cal->fonts->iconfont))
-			*cal->fonts->iconfont = systemfont;
+			cal_font_copy(&systemfont, cal->fonts->iconfont);
 	} else {
-			*cal->fonts->iconfont = systemfont;
+			cal_font_copy(&systemfont, cal->fonts->iconfont);
 	}
 
 	if (cal->app_data->boldfontlist) {
 		if (!fontlist_to_font(cal->app_data->boldfontlist, 
 				      cal->fonts->boldfont))
-			*cal->fonts->boldfont = userfont;
+			cal_font_copy(&userfont, cal->fonts->boldfont);
 	} else {
 			load_app_font(cal, BOLD, &userfont, 
 				      cal->fonts->boldfont);
 	}
+
+	(void)cal_font_rescale_dpi(dpy, cal->fonts->userfont, target_dpi);
+	(void)cal_font_rescale_dpi(dpy, cal->fonts->viewfont, target_dpi);
+	(void)cal_font_rescale_dpi(dpy, cal->fonts->labelfont, target_dpi);
+	(void)cal_font_rescale_dpi(dpy, cal->fonts->iconfont, target_dpi);
+	(void)cal_font_rescale_dpi(dpy, cal->fonts->boldfont, target_dpi);
+
+	cal_font_free(&systemfont);
+	cal_font_free(&userfont);
+
+	(void)_XmRegisterScaleChange(cal->frame, dtcm_scale_changed_cb, (XtPointer)cal);
 
 	return True;
 }

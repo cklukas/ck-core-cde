@@ -106,7 +106,7 @@ get_font(
 		if (do_break)
 		  break;
 	    }
-	    else if (!found_font_struct)
+	    else if (*type_return == XmFONT_IS_FONT && !found_font_struct)
 	    {
 		font_to_use = fl_entry_font;
 		found_font_struct = True;

@@ -180,7 +180,9 @@ typedef struct _Cal_Font {
 	union {
 		XFontStruct	*cf_font;
 		XFontSet	 cf_fontset;
+		XmRenderTable	 cf_rt;
 	} f;
+	Boolean		cf_owns_rt;
 } Cal_Font;
 
 typedef struct {
@@ -388,6 +390,11 @@ extern void		invalidate_cache(Calendar *);
 extern CSA_return_code	allocate_paint_cache(CSA_entry_handle *, int, Paint_cache **);
 
 extern Boolean 		fontlist_to_font(XmFontList, Cal_Font *);
+extern void		cal_font_free	(Cal_Font *);
+extern void		cal_font_copy	(const Cal_Font *, Cal_Font *);
+extern Boolean		cal_font_create_xft(Widget, const char *, const char *,
+					    int, double, Cal_Font *);
+extern Boolean		cal_font_rescale_dpi(Display *, Cal_Font *, double);
 extern void 		CalTextExtents	(Cal_Font *, char *, int, 
 						   int *, int *, int *, int *);
 extern void 		CalDrawString	(Display *, Drawable,

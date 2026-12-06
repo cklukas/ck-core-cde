@@ -28,6 +28,7 @@ PROBE_C = r"""
 #include <unistd.h>
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
+#include <X11/Xutil.h>
 #include <X11/extensions/Xrandr.h>
 
 static int check_opt_in(Display *dpy) {
@@ -142,12 +143,56 @@ static int get_icon_max_size(Display *dpy, int *max_w_out, int *max_h_out) {
     return 1;
 }
 
+static int find_desktop_icon_frame(Display *dpy, Window exclude_frame,
+                                   int icon_max_w, int icon_max_h,
+                                   int *w_out, int *h_out) {
+    Window root = DefaultRootWindow(dpy);
+    Window r = None, parent = None;
+    Window *children = NULL;
+    unsigned int nchildren = 0;
+    if (!XQueryTree(dpy, root, &r, &parent, &children, &nchildren))
+        return 0;
+
+    int found = 0;
+    for (unsigned int i = 0; i < nchildren; ++i) {
+        Window w = children[i];
+        if (w == exclude_frame)
+            continue;
+        XWindowAttributes attr;
+        if (!XGetWindowAttributes(dpy, w, &attr))
+            continue;
+        if (attr.map_state != IsViewable)
+            continue;
+        if (attr.width >= icon_max_w && attr.width <= icon_max_w + 48 &&
+            attr.height > icon_max_h && attr.height <= icon_max_h + 128) {
+            *w_out = attr.width;
+            *h_out = attr.height;
+            found = 1;
+            break;
+        }
+    }
+    if (children) XFree(children);
+    return found;
+}
+
 static int test_live_dpi_cycle(Display *dpy) {
     Window root = DefaultRootWindow(dpy);
     Window client = XCreateSimpleWindow(dpy, root, 100, 100, 240, 160, 0, 0, 0xffffff);
     XSelectInput(dpy, client, StructureNotifyMask);
     XStoreName(dpy, client, "RandR DPI Test Client");
     XMapWindow(dpy, client);
+
+    Window iconic_client = XCreateSimpleWindow(dpy, root, 20, 20, 200, 120, 0, 0, 0xffffff);
+    XStoreName(dpy, iconic_client, "One");
+    XSetIconName(dpy, iconic_client, "One");
+    XWMHints *wmhints = XAllocWMHints();
+    if (wmhints) {
+        wmhints->flags = StateHint;
+        wmhints->initial_state = IconicState;
+        XSetWMHints(dpy, iconic_client, wmhints);
+        XFree(wmhints);
+    }
+    XMapWindow(dpy, iconic_client);
     XSync(dpy, False);
 
     Window frame_96 = None;
@@ -166,8 +211,20 @@ static int test_live_dpi_cycle(Display *dpy) {
         fprintf(stderr, "WM_ICON_SIZE missing at 96 DPI\n");
         return 30;
     }
-    printf("96dpi frame=0x%lx top=%d icon_max=%dx%d\n",
-           (unsigned long)frame_96, top_96, icon_w_96, icon_h_96);
+    int if_w_96 = 0, if_h_96 = 0;
+    for (int i = 0; i < 60; ++i) {
+        if (find_desktop_icon_frame(dpy, frame_96, icon_w_96, icon_h_96, &if_w_96, &if_h_96))
+            break;
+        usleep(50000);
+    }
+    if (if_h_96 <= icon_h_96) {
+        fprintf(stderr, "Desktop icon frame not found at 96 DPI\n");
+        return 30;
+    }
+    int label_extra_96 = if_h_96 - icon_h_96;
+    printf("96dpi frame=0x%lx top=%d icon_max=%dx%d icon_frame=%dx%d label_extra=%d\n",
+           (unsigned long)frame_96, top_96, icon_w_96, icon_h_96,
+           if_w_96, if_h_96, label_extra_96);
 
     /* Switch RandR output DPI to 192 (2x) and wait for debounced restart */
     int rc = set_randr_dpi(dpy, 192);
@@ -206,8 +263,23 @@ static int test_live_dpi_cycle(Display *dpy) {
                 icon_w_96, icon_h_96, icon_w_192, icon_h_192);
         return 31;
     }
-    printf("192dpi frame=0x%lx top=%d icon_max=%dx%d\n",
-           (unsigned long)frame_192, top_192, icon_w_192, icon_h_192);
+    int if_w_192 = 0, if_h_192 = 0;
+    for (int i = 0; i < 60; ++i) {
+        if (find_desktop_icon_frame(dpy, frame_192, icon_w_192, icon_h_192, &if_w_192, &if_h_192))
+            break;
+        usleep(50000);
+    }
+    int label_extra_192 = if_h_192 - icon_h_192;
+    if (if_h_192 < (if_h_96 * 3) / 2 || label_extra_192 < label_extra_96 + 8) {
+        fprintf(stderr, "dtwm did not rescale desktop icon label height at 192 DPI "
+                "(96dpi frame=%dx%d extra=%d, 192dpi frame=%dx%d extra=%d)\n",
+                if_w_96, if_h_96, label_extra_96,
+                if_w_192, if_h_192, label_extra_192);
+        return 31;
+    }
+    printf("192dpi frame=0x%lx top=%d icon_max=%dx%d icon_frame=%dx%d label_extra=%d\n",
+           (unsigned long)frame_192, top_192, icon_w_192, icon_h_192,
+           if_w_192, if_h_192, label_extra_192);
 
     /* Drain any ReparentNotify from the 192 DPI restart, then ensure no
      * further restarts occur over a 500ms settle window. */
@@ -263,6 +335,7 @@ static int test_live_dpi_cycle(Display *dpy) {
     printf("deleted_dpi frame=0x%lx top=%d icon_max=%dx%d\n",
            (unsigned long)frame_back, top_back, icon_w_back, icon_h_back);
 
+    XDestroyWindow(dpy, iconic_client);
     XDestroyWindow(dpy, client);
     XSync(dpy, False);
     return 0;
@@ -355,7 +428,8 @@ def main() -> int:
 
             dtwm = subprocess.Popen(
                 [str(dtwm_path),
-                 "-xrm", "Dtwm*useFrontPanel: False"],
+                 "-xrm", "Dtwm*useFrontPanel: False",
+                 "-xrm", "Dtwm*icon*fontList: fixed"],
                 env=env,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,

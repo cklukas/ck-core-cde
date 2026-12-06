@@ -76,6 +76,7 @@
  */
 extern XmRenderTable _XmAppearanceCreateRenderTable (Widget widget,
     unsigned char role, double scale);
+extern Boolean _XmRenderTableHasXft (XmRenderTable table);
 extern Boolean _XmRenderTableNeedsXftDpi (XmRenderTable table, double dpi);
 extern XmRenderTable _XmRenderTableCloneForDpi (XmRenderTable table,
     Display *display, double dpi);
@@ -4803,11 +4804,31 @@ MakeAppearanceResources (WmScreenData *pSD, AppearanceData *pAData, Boolean make
 		pAData->fontList = scaledTable;
 	    }
 	}
+	else if (wmGD.dpiScale > 1.05 &&
+		 !_XmRenderTableHasXft (pAData->fontList) &&
+		 pSD != nullptr && pSD->screenTopLevelW != nullptr)
+	{
+	    /*
+	     * Core X11 bitmap fonts (such as Dtwm*icon*fontList XLFD defaults)
+	     * cannot scale with HiDPI. Upgrade to a DPI-scaled Xft render
+	     * table so icon labels, titles, and feedback text scale crisply.
+	     */
+	    unsigned char role = (pAData == &(pSD->iconAppearance))
+		? XmAPPEARANCE_ROLE_NORMAL
+		: XmAPPEARANCE_ROLE_SECTION;
+	    XmRenderTable xftTable = _XmAppearanceCreateRenderTable (
+		pSD->screenTopLevelW, role, wmGD.dpiScale);
+	    if (xftTable != nullptr)
+	    {
+		pAData->fontList = xftTable;
+	    }
+	}
     }
 
     /*
      * Extract a font from the font list.
      */
+    pAData->font = nullptr;
     XmRenderTableGetDefaultFontExtents (
 	pAData->fontList, &extHeight, &extAscent, &extDescent);
 

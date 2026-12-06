@@ -1433,9 +1433,27 @@ static void cleanup_ident_on_exit(void) {
 /* -------------------------------------------------------------------------
  * Monitor Arrangement Canvas Rendering & Interactive Mouse Drag
  * ------------------------------------------------------------------------- */
+typedef void (*_DispXmScaleChangeProc)(Widget widget,
+                                       double old_scale,
+                                       double new_scale,
+                                       XtPointer closure);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+                                      _DispXmScaleChangeProc proc,
+                                      XtPointer closure);
+extern void _XmUnregisterScaleChange(Widget widget,
+                                     _DispXmScaleChangeProc proc,
+                                     XtPointer closure);
+
 static void update_controls_from_selected(void);
 
-static void compute_canvas_transform(int cw, int ch) {
+static double disp_widget_scale(Widget w) {
+    double s = 1.0;
+    if (w != nullptr && XmGetWidgetScale(w, &s) && s > 0.25)
+        return s;
+    return 1.0;
+}
+
+static void compute_canvas_transform(int cw, int ch, double s) {
     int min_x = 0, min_y = 0, max_x = 1280, max_y = 900;
     bool first = true;
     int disabled_slot = 0;
@@ -1463,7 +1481,7 @@ static void compute_canvas_transform(int cw, int ch) {
     if (span_w < 640.0) span_w = 640.0;
     if (span_h < 480.0) span_h = 480.0;
 
-    double pad = 26.0;
+    double pad = 26.0 * s;
     double sx = ((double)cw - pad * 2.0) / span_w;
     double sy = ((double)ch - pad * 2.0) / span_h;
     g_disp.view_scale = (sx < sy) ? sx : sy;
@@ -1473,20 +1491,22 @@ static void compute_canvas_transform(int cw, int ch) {
     g_disp.view_oy = ((double)ch - span_h * g_disp.view_scale) * 0.5 - (double)min_y * g_disp.view_scale;
 }
 
-static void draw_bevel(cairo_t *cr, double x, double y, double w, double h, bool inset) {
-    cairo_set_line_width(cr, 1.5);
+static void draw_bevel(cairo_t *cr, double x, double y, double w, double h, bool inset, double s) {
+    double bw = 1.5 * s;
+    double off = 1.0 * s;
+    cairo_set_line_width(cr, bw);
     if (!inset) cairo_set_source_rgb(cr, 0.88, 0.90, 0.92);
     else        cairo_set_source_rgb(cr, 0.08, 0.10, 0.12);
-    cairo_move_to(cr, x + 1, y + h - 1);
-    cairo_line_to(cr, x + 1, y + 1);
-    cairo_line_to(cr, x + w - 1, y + 1);
+    cairo_move_to(cr, x + off, y + h - off);
+    cairo_line_to(cr, x + off, y + off);
+    cairo_line_to(cr, x + w - off, y + off);
     cairo_stroke(cr);
 
     if (!inset) cairo_set_source_rgb(cr, 0.18, 0.22, 0.26);
     else        cairo_set_source_rgb(cr, 0.45, 0.50, 0.55);
-    cairo_move_to(cr, x + w - 1, y + 1);
-    cairo_line_to(cr, x + w - 1, y + h - 1);
-    cairo_line_to(cr, x + 1, y + h - 1);
+    cairo_move_to(cr, x + w - off, y + off);
+    cairo_line_to(cr, x + w - off, y + h - off);
+    cairo_line_to(cr, x + off, y + h - off);
     cairo_stroke(cr);
 }
 
@@ -1499,7 +1519,8 @@ static void draw_canvas_cb(Widget w, XtPointer client_data, XtPointer call_data)
     XtVaGetValues(w, XmNwidth, &cw, XmNheight, &ch, NULL);
     if (cw < 40 || ch < 40) return;
 
-    compute_canvas_transform((int)cw, (int)ch);
+    double s = disp_widget_scale(w);
+    compute_canvas_transform((int)cw, (int)ch, s);
 
     Visual *vis = DefaultVisual(style.display, style.screenNum);
     cairo_surface_t *surf = cairo_xlib_surface_create(style.display, XtWindow(w), vis, cw, ch);
@@ -1510,13 +1531,15 @@ static void draw_canvas_cb(Widget w, XtPointer client_data, XtPointer call_data)
     cairo_paint(cr);
 
     /* Subtle alignment grid */
+    int grid_step = (int)lround(24.0 * s);
+    if (grid_step < 12) grid_step = 12;
     cairo_set_source_rgba(cr, 0.30, 0.37, 0.43, 0.35);
-    cairo_set_line_width(cr, 1.0);
-    for (int gx = 24; gx < (int)cw; gx += 24) {
+    cairo_set_line_width(cr, fmax(1.0, s));
+    for (int gx = grid_step; gx < (int)cw; gx += grid_step) {
         cairo_move_to(cr, gx + 0.5, 0);
         cairo_line_to(cr, gx + 0.5, ch);
     }
-    for (int gy = 24; gy < (int)ch; gy += 24) {
+    for (int gy = grid_step; gy < (int)ch; gy += grid_step) {
         cairo_move_to(cr, 0, gy + 0.5);
         cairo_line_to(cr, cw, gy + 0.5);
     }
@@ -1532,8 +1555,8 @@ static void draw_canvas_cb(Widget w, XtPointer client_data, XtPointer call_data)
 
         double rx = floor(g_disp.view_ox + (double)ox * g_disp.view_scale);
         double ry = floor(g_disp.view_oy + (double)oy * g_disp.view_scale);
-        double rw = fmax(52.0, floor((double)ow * g_disp.view_scale));
-        double rh = fmax(38.0, floor((double)oh * g_disp.view_scale));
+        double rw = fmax(52.0 * s, floor((double)ow * g_disp.view_scale));
+        double rh = fmax(38.0 * s, floor((double)oh * g_disp.view_scale));
 
         bool sel = (i == g_disp.selected);
         if (!o->enabled) {
@@ -1545,26 +1568,28 @@ static void draw_canvas_cb(Widget w, XtPointer client_data, XtPointer call_data)
         }
         cairo_rectangle(cr, rx, ry, rw, rh);
         cairo_fill(cr);
-        draw_bevel(cr, rx, ry, rw, rh, false);
+        draw_bevel(cr, rx, ry, rw, rh, false, s);
 
         /* Top orientation bar inside monitor bezel (rotates with monitor!) */
+        double bar_pad = 4.0 * s;
+        double bar_th = 5.0 * s;
         cairo_set_source_rgb(cr, sel ? 0.96 : 0.72, sel ? 0.76 : 0.76, sel ? 0.28 : 0.80);
         if (o->rotation == 0) {
-            cairo_rectangle(cr, rx + 4, ry + 4, rw - 8, 5);
+            cairo_rectangle(cr, rx + bar_pad, ry + bar_pad, rw - 2.0 * bar_pad, bar_th);
         } else if (o->rotation == 180) {
-            cairo_rectangle(cr, rx + 4, ry + rh - 9, rw - 8, 5);
+            cairo_rectangle(cr, rx + bar_pad, ry + rh - bar_pad - bar_th, rw - 2.0 * bar_pad, bar_th);
         } else if (o->rotation == 90) {
-            cairo_rectangle(cr, rx + rw - 9, ry + 4, 5, rh - 8);
+            cairo_rectangle(cr, rx + rw - bar_pad - bar_th, ry + bar_pad, bar_th, rh - 2.0 * bar_pad);
         } else {
-            cairo_rectangle(cr, rx + 4, ry + 4, 5, rh - 8);
+            cairo_rectangle(cr, rx + bar_pad, ry + bar_pad, bar_th, rh - 2.0 * bar_pad);
         }
         cairo_fill(cr);
 
         /* Matching top-right semi-transparent corner numeral badge inside preview */
-        if (rw >= 64.0 && rh >= 44.0) {
-            double bsz = fmin(28.0, fmax(18.0, rh * 0.30));
-            double bx = rx + rw - bsz - 6.0;
-            double by = ry + 11.0;
+        if (rw >= 64.0 * s && rh >= 44.0 * s) {
+            double bsz = fmin(28.0 * s, fmax(18.0 * s, rh * 0.30));
+            double bx = rx + rw - bsz - 6.0 * s;
+            double by = ry + 11.0 * s;
             cairo_set_source_rgba(cr, 0.09, 0.13, 0.17, 0.62);
             cairo_rectangle(cr, bx, by, bsz, bsz);
             cairo_fill(cr);
@@ -1573,7 +1598,7 @@ static void draw_canvas_cb(Widget w, XtPointer client_data, XtPointer call_data)
             } else {
                 cairo_set_source_rgba(cr, 0.88, 0.92, 0.96, 0.45);
             }
-            cairo_set_line_width(cr, 1.0);
+            cairo_set_line_width(cr, fmax(1.0, s));
             cairo_rectangle(cr, bx + 0.5, by + 0.5, bsz - 1.0, bsz - 1.0);
             cairo_stroke(cr);
 
@@ -1594,21 +1619,21 @@ static void draw_canvas_cb(Widget w, XtPointer client_data, XtPointer call_data)
         snprintf(line2, sizeof(line2), "%dx%d @ %d DPI", ow, oh, o->dpi);
 
         cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
-        cairo_set_font_size(cr, 12.0);
+        cairo_set_font_size(cr, 12.0 * s);
         cairo_set_source_rgb(cr, 0.96, 0.98, 0.99);
-        cairo_move_to(cr, rx + 10, ry + rh * 0.46);
+        cairo_move_to(cr, rx + 10.0 * s, ry + rh * 0.46);
         cairo_show_text(cr, line1);
 
         cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-        cairo_set_font_size(cr, 10.5);
+        cairo_set_font_size(cr, 10.5 * s);
         cairo_set_source_rgb(cr, 0.84, 0.90, 0.94);
-        cairo_move_to(cr, rx + 10, ry + rh * 0.46 + 15.0);
+        cairo_move_to(cr, rx + 10.0 * s, ry + rh * 0.46 + 15.0 * s);
         cairo_show_text(cr, line2);
 
         if (sel) {
             cairo_set_source_rgb(cr, 0.98, 0.78, 0.26);
-            cairo_set_line_width(cr, 2.0);
-            cairo_rectangle(cr, rx - 1.0, ry - 1.0, rw + 2.0, rh + 2.0);
+            cairo_set_line_width(cr, 2.0 * s);
+            cairo_rectangle(cr, rx - 1.0 * s, ry - 1.0 * s, rw + 2.0 * s, rh + 2.0 * s);
             cairo_stroke(cr);
         }
     }
@@ -1617,7 +1642,26 @@ static void draw_canvas_cb(Widget w, XtPointer client_data, XtPointer call_data)
     cairo_surface_destroy(surf);
 }
 
+static void display_canvas_scale_cb(Widget w, double old_scale, double new_scale, XtPointer closure) {
+    (void)closure;
+    if (!w || fabs(new_scale - old_scale) < 0.02)
+        return;
+    Dimension want_w = (Dimension)lround(500.0 * new_scale);
+    Dimension want_h = (Dimension)lround(196.0 * new_scale);
+    XtVaSetValues(w, XmNwidth, want_w, XmNheight, want_h, NULL);
+    if (XtIsRealized(w)) {
+        XClearArea(style.display, XtWindow(w), 0, 0, 0, 0, True);
+    }
+}
+
+static void display_canvas_destroy_cb(Widget w, XtPointer client_data, XtPointer call_data) {
+    (void)client_data;
+    (void)call_data;
+    _XmUnregisterScaleChange(w, display_canvas_scale_cb, nullptr);
+}
+
 static int hit_test_monitor(int mx, int my) {
+    double s = disp_widget_scale(g_disp.canvas);
     int disabled_slot = 0;
     for (int i = g_disp.count - 1; i >= 0; --i) {
         const DispOutputInfo *o = &g_disp.outs[i];
@@ -1625,8 +1669,8 @@ static int hit_test_monitor(int mx, int my) {
         int oy = o->enabled ? o->y : 0;
         double rx = g_disp.view_ox + (double)ox * g_disp.view_scale;
         double ry = g_disp.view_oy + (double)oy * g_disp.view_scale;
-        double rw = fmax(52.0, (double)effective_w(o) * g_disp.view_scale);
-        double rh = fmax(38.0, (double)effective_h(o) * g_disp.view_scale);
+        double rw = fmax(52.0 * s, (double)effective_w(o) * g_disp.view_scale);
+        double rh = fmax(38.0 * s, (double)effective_h(o) * g_disp.view_scale);
         if (mx >= rx && mx <= rx + rw && my >= ry && my <= ry + rh) {
             return i;
         }
@@ -2387,14 +2431,19 @@ static void build_display_dialog(Widget shell) {
         XmNrightAttachment, XmATTACH_FORM,
         NULL
     );
-    g_disp.canvas = XtVaCreateManagedWidget(
-        "monitorCanvas", xmDrawingAreaWidgetClass, cframe,
-        XmNwidth, 500,
-        XmNheight, 196,
-        NULL
-    );
+    {
+        double cs = disp_widget_scale(cframe);
+        g_disp.canvas = XtVaCreateManagedWidget(
+            "monitorCanvas", xmDrawingAreaWidgetClass, cframe,
+            XmNwidth, (Dimension)lround(500.0 * cs),
+            XmNheight, (Dimension)lround(196.0 * cs),
+            NULL
+        );
+    }
     XtAddCallback(g_disp.canvas, XmNexposeCallback, draw_canvas_cb, nullptr);
     XtAddCallback(g_disp.canvas, XmNresizeCallback, draw_canvas_cb, nullptr);
+    XtAddCallback(g_disp.canvas, XmNdestroyCallback, display_canvas_destroy_cb, nullptr);
+    (void)_XmRegisterScaleChange(g_disp.canvas, display_canvas_scale_cb, nullptr);
     XtAddEventHandler(
         g_disp.canvas,
         ButtonPressMask | ButtonReleaseMask | Button1MotionMask,

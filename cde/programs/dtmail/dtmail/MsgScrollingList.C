@@ -175,6 +175,7 @@ MsgScrollingList::MsgScrollingList(
             char bold_font[256] = "";
             XmFontType base_ftype = XmFONT_IS_FONT;
             XtPointer base_font_ptr = NULL;
+            int base_fsize = 0;
             int has_base_font = 0;
             if (rt_old) {
                 auto inspect_rendition = [&](XmRendition base_r) {
@@ -182,14 +183,18 @@ MsgScrollingList::MsgScrollingList(
                     XmFontType ftype = XmFONT_IS_FONT;
                     String fname = NULL;
                     XtPointer fptr = NULL;
-                    Arg qargs[3];
+                    int fsize = 0;
+                    Arg qargs[4];
                     XtSetArg(qargs[0], XmNfontType, &ftype);
                     XtSetArg(qargs[1], XmNfontName, &fname);
                     XtSetArg(qargs[2], XmNfont, &fptr);
-                    XmRenditionRetrieve(base_r, qargs, 3);
+                    XtSetArg(qargs[3], XmNfontSize, &fsize);
+                    XmRenditionRetrieve(base_r, qargs, 4);
                     if (ftype == XmFONT_IS_XFT && fname && fname[0] && fname != (String)XmAS_IS) {
                         snprintf(base_fname, sizeof(base_fname), "%s", fname);
                         base_ftype = ftype;
+                        if (fsize > 0 && fsize != XmAS_IS)
+                            base_fsize = fsize;
                         has_base_font = 1;
                         if (!strstr(fname, "bold")) {
                             snprintf(bold_font, sizeof(bold_font), "%s:bold", fname);
@@ -233,15 +238,21 @@ MsgScrollingList::MsgScrollingList(
             XmRendition rends[3];
             int nrends = 0;
             if (XAllocColor(dpy, cmap, &accent)) {
-                Arg rargs[5];
+                Arg rargs[6];
                 int rc = 0;
                 XtSetArg(rargs[rc], XmNrenditionForeground, accent.pixel); rc++;
                 if (bold_font[0]) {
                     XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
                     XtSetArg(rargs[rc], XmNfontName, bold_font); rc++;
+                    if (base_fsize > 0) {
+                        XtSetArg(rargs[rc], XmNfontSize, base_fsize); rc++;
+                    }
                 } else if (base_fname[0]) {
                     XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
                     XtSetArg(rargs[rc], XmNfontName, base_fname); rc++;
+                    if (base_fsize > 0) {
+                        XtSetArg(rargs[rc], XmNfontSize, base_fsize); rc++;
+                    }
                 } else if (base_font_ptr) {
                     XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
                     XtSetArg(rargs[rc], XmNfont, base_font_ptr); rc++;
@@ -251,12 +262,15 @@ MsgScrollingList::MsgScrollingList(
                 if (r) rends[nrends++] = r;
             }
             if (XAllocColor(dpy, cmap, &star_c)) {
-                Arg rargs[5];
+                Arg rargs[6];
                 int rc = 0;
                 XtSetArg(rargs[rc], XmNrenditionForeground, star_c.pixel); rc++;
                 if (base_fname[0]) {
                     XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
                     XtSetArg(rargs[rc], XmNfontName, base_fname); rc++;
+                    if (base_fsize > 0) {
+                        XtSetArg(rargs[rc], XmNfontSize, base_fsize); rc++;
+                    }
                 } else if (base_font_ptr) {
                     XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
                     XtSetArg(rargs[rc], XmNfont, base_font_ptr); rc++;
@@ -266,12 +280,15 @@ MsgScrollingList::MsgScrollingList(
                 if (r) rends[nrends++] = r;
             }
             if (XAllocColor(dpy, cmap, &att_c)) {
-                Arg rargs[5];
+                Arg rargs[6];
                 int rc = 0;
                 XtSetArg(rargs[rc], XmNrenditionForeground, att_c.pixel); rc++;
                 if (base_fname[0]) {
                     XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
                     XtSetArg(rargs[rc], XmNfontName, base_fname); rc++;
+                    if (base_fsize > 0) {
+                        XtSetArg(rargs[rc], XmNfontSize, base_fsize); rc++;
+                    }
                 } else if (base_font_ptr) {
                     XtSetArg(rargs[rc], XmNfontType, base_ftype); rc++;
                     XtSetArg(rargs[rc], XmNfont, base_font_ptr); rc++;

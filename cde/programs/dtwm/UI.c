@@ -170,12 +170,23 @@ static XmFontList
 GetDateIconFontList(
         Widget widget)
 {
+    extern XmRenderTable _XmAppearanceCreateRenderTable(
+        Widget widget, unsigned char role, double scale);
     XmFontListEntry entry;
 
     if (date_icon_font_list)
         return date_icon_font_list;
 
-    /* Prefer a reliable fixed-size font for the date icon overlay. */
+    if (widget != nullptr)
+    {
+        double scale = (wmGD.dpiScale > 0.25) ? wmGD.dpiScale : 1.0;
+        date_icon_font_list = _XmAppearanceCreateRenderTable(
+            widget, XmAPPEARANCE_ROLE_NORMAL, scale);
+        if (date_icon_font_list)
+            return date_icon_font_list;
+    }
+
+    /* Fallback to fixed font if Xft render table creation fails. */
     entry = XmFontListEntryLoad(XtDisplay(widget), "fixed", XmFONT_IS_FONT,
                                 XmFONTLIST_DEFAULT_TAG);
     if (entry)
@@ -566,6 +577,52 @@ Initialize (DtPanelShellWidget panel_shell)
       {
          panel.font_list = modern_rt;
          panel.date_font_list = modern_rt;
+      }
+   }
+   else if (wmGD.dpiScale > 0.25)
+   {
+      extern XmRenderTable _XmAppearanceCreateRenderTable (
+          Widget widget, unsigned char role, double scale);
+      extern Boolean _XmRenderTableHasXft (XmRenderTable table);
+      extern Boolean _XmRenderTableNeedsXftDpi (XmRenderTable table, double dpi);
+      extern XmRenderTable _XmRenderTableCloneForDpi (
+          XmRenderTable table, Display *display, double dpi);
+      double target_dpi = wmGD.dpiScale * 96.0;
+      XmRenderTable fallback_rt = nullptr;
+
+      if (panel.font_list != nullptr &&
+          _XmRenderTableNeedsXftDpi (panel.font_list, target_dpi))
+      {
+         XmRenderTable scaled = _XmRenderTableCloneForDpi (
+             panel.font_list, XtDisplay (panel_shell), target_dpi);
+         if (scaled != nullptr)
+            panel.font_list = scaled;
+      }
+      else if (wmGD.dpiScale > 1.05 &&
+               (panel.font_list == nullptr || !_XmRenderTableHasXft (panel.font_list)))
+      {
+         fallback_rt = _XmAppearanceCreateRenderTable (
+             (Widget)panel_shell, XmAPPEARANCE_ROLE_NORMAL, wmGD.dpiScale);
+         if (fallback_rt != nullptr)
+            panel.font_list = fallback_rt;
+      }
+
+      if (panel.date_font_list != nullptr &&
+          _XmRenderTableNeedsXftDpi (panel.date_font_list, target_dpi))
+      {
+         XmRenderTable scaled = _XmRenderTableCloneForDpi (
+             panel.date_font_list, XtDisplay (panel_shell), target_dpi);
+         if (scaled != nullptr)
+            panel.date_font_list = scaled;
+      }
+      else if (wmGD.dpiScale > 1.05 &&
+               (panel.date_font_list == nullptr || !_XmRenderTableHasXft (panel.date_font_list)))
+      {
+         if (fallback_rt == nullptr)
+            fallback_rt = _XmAppearanceCreateRenderTable (
+                (Widget)panel_shell, XmAPPEARANCE_ROLE_NORMAL, wmGD.dpiScale);
+         if (fallback_rt != nullptr)
+            panel.date_font_list = fallback_rt;
       }
    }
 

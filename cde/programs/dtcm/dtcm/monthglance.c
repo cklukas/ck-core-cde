@@ -1062,9 +1062,11 @@ prepare_to_paint_monthview(Calendar *c, XRectangle *rect)
 
 	/* allocate Month memory & widgets if necessary */
 	if (!allocated(c)) {
+		allocator(c);
+	}
+	{
 		XFontSetExtents 	boldfontextents;
 
-		allocator(c);
 		CalFontExtents(c->fonts->boldfont, &boldfontextents);
 		((Month *) c->view->month_info)->dayname_height = 
 				boldfontextents.max_logical_extent.height + 6;

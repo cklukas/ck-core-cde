@@ -49,6 +49,7 @@
 
 #include <X11/Xlib.h>
 #include <Xm/MwmUtil.h>
+#include <math.h>
 #include <signal.h>
 #include <errno.h>
 
@@ -122,6 +123,165 @@ static void ProcessComponentList(
 
 static int         colorUse = XmCO_BLACK_WHITE;   
 static saveRestore save = {FALSE, 0, {{0}}};
+static Widget      mainMenuWidget = nullptr;
+static Widget      mainFrameWidget = nullptr;
+static Widget      mainRCWidget = nullptr;
+static Dimension   baseHorizontalSpacing = 0;
+static XtIntervalId mainScaleRelayoutTimer = (XtIntervalId)0;
+
+typedef void (*_DtStyleXmScaleChangeProc)(Widget widget,
+                                          double old_scale,
+                                          double new_scale,
+                                          XtPointer closure);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+                                      _DtStyleXmScaleChangeProc proc,
+                                      XtPointer closure);
+extern void _XmUnregisterScaleChange(Widget widget,
+                                     _DtStyleXmScaleChangeProc proc,
+                                     XtPointer closure);
+
+static void
+MainWinRelayoutTimeoutCB(XtPointer client_data, XtIntervalId *id)
+{
+    Widget shell = (Widget)client_data;
+    XtWidgetGeometry mw_pref, rc_pref, menu_pref;
+    Dimension want_w = 0, want_h = 0;
+    Dimension frame_st = 1, mw_st = 0;
+    double scale = 1.0;
+
+    (void)id;
+    mainScaleRelayoutTimer = (XtIntervalId)0;
+
+    if (shell == nullptr || style.mainWindow == nullptr || mainRCWidget == nullptr)
+        return;
+
+    if (!XmGetWidgetScale(shell, &scale) || scale <= 0.25)
+        scale = 1.0;
+
+    if (baseHorizontalSpacing > 0)
+    {
+        Dimension scaled_sp = (Dimension)lround((double)baseHorizontalSpacing * scale);
+        if (scaled_sp < 1)
+            scaled_sp = 1;
+        XtVaSetValues(mainRCWidget, XmNspacing, scaled_sp, NULL);
+    }
+
+    {
+        WidgetList children = nullptr;
+        Cardinal num_children = 0;
+        XtVaGetValues(mainRCWidget,
+                      XmNchildren, &children,
+                      XmNnumChildren, &num_children,
+                      NULL);
+        for (Cardinal i = 0; i < num_children; ++i)
+        {
+            if (children[i] != nullptr && XtIsManaged(children[i]))
+            {
+                XtWidgetGeometry cpref;
+                memset(&cpref, 0, sizeof(cpref));
+                XtQueryGeometry(children[i], nullptr, &cpref);
+                if ((cpref.request_mode & (CWWidth | CWHeight)) == (CWWidth | CWHeight) &&
+                    cpref.width > 0 && cpref.height > 0 &&
+                    (cpref.width != XtWidth(children[i]) ||
+                     cpref.height != XtHeight(children[i])))
+                {
+                    XtVaSetValues(children[i],
+                                  XmNwidth, cpref.width,
+                                  XmNheight, cpref.height,
+                                  NULL);
+                }
+            }
+        }
+    }
+
+    memset(&mw_pref, 0, sizeof(mw_pref));
+    memset(&rc_pref, 0, sizeof(rc_pref));
+    memset(&menu_pref, 0, sizeof(menu_pref));
+
+    XtQueryGeometry(mainRCWidget, nullptr, &rc_pref);
+    if (mainMenuWidget != nullptr)
+        XtQueryGeometry(mainMenuWidget, nullptr, &menu_pref);
+    XtQueryGeometry(style.mainWindow, nullptr, &mw_pref);
+
+    if (mainFrameWidget != nullptr)
+        XtVaGetValues(mainFrameWidget, XmNshadowThickness, &frame_st, NULL);
+    XtVaGetValues(style.mainWindow, XmNshadowThickness, &mw_st, NULL);
+
+    want_w = (mw_pref.request_mode & CWWidth) ? mw_pref.width : XtWidth(style.mainWindow);
+    want_h = (mw_pref.request_mode & CWHeight) ? mw_pref.height : XtHeight(style.mainWindow);
+
+    if (rc_pref.request_mode & CWWidth)
+    {
+        want_w = (Dimension)(rc_pref.width + 2 * (frame_st + mw_st));
+        if ((menu_pref.request_mode & CWWidth) && menu_pref.width > want_w)
+            want_w = menu_pref.width;
+    }
+    if (rc_pref.request_mode & CWHeight)
+    {
+        Dimension mh = (menu_pref.request_mode & CWHeight)
+            ? menu_pref.height
+            : (mainMenuWidget ? XtHeight(mainMenuWidget) : 0);
+        want_h = (Dimension)(mh + rc_pref.height + 2 * (frame_st + mw_st));
+    }
+
+    if (want_w > 0 && want_h > 0)
+    {
+        XtVaSetValues(shell,
+                      XmNallowShellResize, True,
+                      XmNminWidth, XtUnspecifiedShellInt,
+                      XmNminHeight, XtUnspecifiedShellInt,
+                      XmNmaxWidth, XtUnspecifiedShellInt,
+                      XmNmaxHeight, XtUnspecifiedShellInt,
+                      XmNwidth, want_w,
+                      XmNheight, want_h,
+                      NULL);
+        if (save.restoreFlag && XtIsRealized(shell))
+        {
+            XSizeHints hints;
+            hints.min_width  = want_w;
+            hints.min_height = want_h;
+            hints.max_width  = want_w;
+            hints.max_height = want_h;
+            hints.flags      = PMinSize | PMaxSize;
+            XSetWMNormalHints(style.display, XtWindow(shell), &hints);
+        }
+    }
+}
+
+static void
+MainWinScaleChangedCB(Widget w, double old_scale, double new_scale, XtPointer closure)
+{
+    Widget shell = (Widget)closure;
+
+    (void)w;
+    if (shell == nullptr || fabs(new_scale - old_scale) < 0.02)
+        return;
+
+    if (mainScaleRelayoutTimer != (XtIntervalId)0)
+    {
+        XtRemoveTimeOut(mainScaleRelayoutTimer);
+        mainScaleRelayoutTimer = (XtIntervalId)0;
+    }
+    mainScaleRelayoutTimer = XtAppAddTimeOut(
+        XtWidgetToApplicationContext(shell), 0,
+        MainWinRelayoutTimeoutCB, (XtPointer)shell);
+}
+
+static void
+MainWinShellDestroyCB(Widget w, XtPointer client_data, XtPointer call_data)
+{
+    (void)client_data;
+    (void)call_data;
+    if (mainScaleRelayoutTimer != (XtIntervalId)0)
+    {
+        XtRemoveTimeOut(mainScaleRelayoutTimer);
+        mainScaleRelayoutTimer = (XtIntervalId)0;
+    }
+    _XmUnregisterScaleChange(w, MainWinScaleChangedCB, (XtPointer)w);
+    mainMenuWidget = nullptr;
+    mainFrameWidget = nullptr;
+    mainRCWidget = nullptr;
+}
 
 
 /*++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*/
@@ -427,6 +587,13 @@ build_mainWindow(
     XtSetValues (style.mainWindow, args, n);
 
     ProcessComponentList (shell, mainRC);
+
+    mainMenuWidget = mainMenu;
+    mainFrameWidget = frame;
+    mainRCWidget = mainRC;
+    baseHorizontalSpacing = style.horizontalSpacing;
+    (void)_XmRegisterScaleChange(shell, MainWinScaleChangedCB, (XtPointer)shell);
+    XtAddCallback(shell, XmNdestroyCallback, MainWinShellDestroyCB, nullptr);
 
 }
 
