@@ -106,6 +106,14 @@ typedef	struct {
 	_DtHelpDAFontMetrics fm;
 } DtHelpDAFSMetrics;
 
+/*
+ * Font index encoding:
+ *   font_index < 0                       -> XFontSet (index = -font_index - 1)
+ *   0 <= font_index < _DT_HELP_XFT_FONT_BASE -> XFontStruct
+ *   font_index >= _DT_HELP_XFT_FONT_BASE -> XmRenderTable (Xft)
+ */
+#define _DT_HELP_XFT_FONT_BASE        0x40000000L
+
 typedef	struct	_DtHelpDAfontInfo {
 	char		**exact_fonts;	/* the list of fonts specified by the
 					   toss element rather than hints.   */
@@ -123,6 +131,14 @@ typedef	struct	_DtHelpDAfontInfo {
 	int		struct_cnt;	/* the cur number of font_structs    */
 	int		set_cnt;	/* The cur number of font_sets	     */
 	long		def_idx;	/* The default index                 */
+	XmRenderTable	*xft_tables;	/* Scalable Xft render tables opened */
+	DtHelpDAFSMetrics *xft_metrics;	/* Cached metrics for xft_tables     */
+	char		**xft_keys;	/* Cache keys for xft_tables         */
+	char		**xft_families;	/* Font family for each Xft entry    */
+	char		**xft_styles;	/* Font style for each Xft entry     */
+	int		*xft_ptsizes;	/* Point size for each Xft entry     */
+	int		max_xft;	/* Max slots in xft_tables           */
+	int		xft_cnt;	/* Current count in xft_tables       */
 } DtHelpDAFontInfo;
 
 /* 
@@ -260,6 +276,7 @@ typedef	struct _dtHelpDispAreaStruct {
 	_DtCvValue honor_size;		/* Layout parameter for _DtCvSetTopic */
 	_DtCvRenderType render_type; 	/* Render type performed on expose */
 	unsigned short media_resolution; 	/* used for scaling images */
+	double		dpi_scale;		/* active widget DPI scale */
 
 	/* Hover cursor for hyperlink targets. */
 	Cursor	link_cursor;

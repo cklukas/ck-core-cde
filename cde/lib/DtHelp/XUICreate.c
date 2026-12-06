@@ -385,7 +385,7 @@ DetectHelpMediaResolution(Widget widget)
      * widget metrics, including on Wayland where the X screen's
      * millimetre size does not describe the output.
      */
-    if (XmGetWidgetScale(widget, &scale) && scale > 1.0)
+    if (XmGetWidgetScale(widget, &scale) && isfinite(scale) && scale > 0.0)
 	return HelpMediaResolutionForScale(scale);
 
     display = XtDisplay(widget);
@@ -552,7 +552,15 @@ GetUnderLineInfo (
      * returned is really a int.
      */
     idx = __DtHelpDefaultFontIndexGet(pDAS);
-    if (idx < 0)
+    if (__DtHelpFontIsXft(idx))
+      {
+	_DtCvUnit ascent = 0, descent = 0;
+	__DtHelpFontMetrics (pDAS->font_info, idx, &ascent, &descent,
+			     nullptr, nullptr, nullptr);
+	pDAS->underLine = (descent > 1) ? (descent / 2) : 1;
+	*ret_underThick = pDAS->lineHeight * 15 / 100;
+      }
+    else if (idx < 0)
       {
         myFont = (XtPointer)__DtHelpFontSetGet(pDAS->font_info, idx);
         if (get_fontsetproperty((XFontSet)myFont, XA_UNDERLINE_POSITION,
@@ -578,7 +586,11 @@ GetUnderLineInfo (
      * cast the parameter to a pointer to a long though the value
      * returned is really a unsigned int.
      */
-    if (idx < 0)
+    if (__DtHelpFontIsXft(idx))
+      {
+	/* Already computed above. */
+      }
+    else if (idx < 0)
       {
         if (get_fontsetproperty((XFontSet)myFont, XA_UNDERLINE_THICKNESS,
                 ((unsigned long *) ret_underThick)) == FALSE)
@@ -628,6 +640,11 @@ GetUnderLineInfo (
     pDAS->underLine = pDAS->underLine + (*ret_underThick) / 2;
 
 }
+
+extern Boolean _XmRegisterScaleChange(Widget widget,
+				      void (*callback)(Widget, double, XtPointer),
+				      XtPointer client_data);
+static void UpdateDisplayAreaFontMetrics(DtHelpDispAreaStruct *pDAS, int leading);
 
 /*********************************************************************
  *		Public Functions
@@ -748,6 +765,13 @@ HelpCreateDA(
     pDAS->lst_topic     = nullptr;
     pDAS->nextNonVisible = 0;
     pDAS->media_resolution = media_resolution;
+    {
+	double init_scale = 1.0;
+	if (XmGetWidgetScale(parent, &init_scale) && isfinite(init_scale) && init_scale > 0.0)
+	    pDAS->dpi_scale = init_scale;
+	else
+	    pDAS->dpi_scale = 1.0;
+    }
     pDAS->honor_size = honor_size;
     pDAS->render_type = render_type;
     pDAS->dtinfo = 0;
@@ -807,34 +831,7 @@ HelpCreateDA(
     /*
      * Get the base font meterics.
      */
-    __DtHelpFontMetrics (pDAS->font_info, __DtHelpDefaultFontIndexGet(pDAS),
-			&maxFontAscent, &maxFontDescent, &maxFontCharWidth,
-			nullptr, nullptr);
-
-    pDAS->leading    = DA_args.leading;
-    pDAS->fontAscent = maxFontAscent;
-    pDAS->lineHeight = maxFontAscent + maxFontDescent + pDAS->leading + 1;
-
-    n = __DtHelpDefaultFontIndexGet(pDAS);
-    if (n < 0)
-        value = get_fontsetproperty(__DtHelpFontSetGet(pDAS->font_info, n),
-			xa_ave_width, ((unsigned long *) &(pDAS->charWidth)));
-    else
-	value = XGetFontProperty(__DtHelpFontStructGet(pDAS->font_info, n),
-			xa_ave_width, ((unsigned long *) &(pDAS->charWidth)));
-
-    if (False == value || 0 == pDAS->charWidth)
-      {
-	int len = maxFontCharWidth;
-
-	if (n < 0)
-	    len += XmbTextEscapement(
-				__DtHelpFontSetGet(pDAS->font_info,n),"1",1);
-	else
-	    len += XTextWidth(__DtHelpFontStructGet(pDAS->font_info, n),"1",1);
-
-        pDAS->charWidth = 10 * len / 2;
-      }
+    UpdateDisplayAreaFontMetrics(pDAS, DA_args.leading);
 
     /*
      * Create the form to manage the window and scroll bars.
@@ -1073,6 +1070,9 @@ HelpCreateDA(
      */
     XtAddCallback(pDAS->dispWid, XmNdestroyCallback,
 				_DtHelpDisplayAreaDestroyCB, (XtPointer) pDAS);
+    (void) _XmRegisterScaleChange(pDAS->dispWid,
+				  _DtHelpDisplayAreaScaleChangedCB,
+				  (XtPointer) pDAS);
   
     n = 0;
     XtSetArg(args[n], XmNshadowThickness   , &shadowThick);	++n;
@@ -1143,7 +1143,11 @@ HelpCreateDA(
     if (((int) pDAS->marginHeight) < pDAS->lineThickness)
 	pDAS->marginHeight = pDAS->lineThickness;
     if (pDAS->leading < pDAS->lineThickness)
+      {
+	int diff = pDAS->lineThickness - pDAS->leading;
 	pDAS->leading = pDAS->lineThickness;
+	pDAS->lineHeight += diff;
+      }
 
     /*
      * get the scrollbar widths.
@@ -1280,6 +1284,142 @@ HelpCreateDA(
 
 }  /* End _DtHelpCreateDA */
 
+
+static void
+UpdateDisplayAreaFontMetrics (
+    DtHelpDispAreaStruct *pDAS,
+    int                   leading)
+{
+    Display *dpy;
+    Atom xa_ave_width;
+    _DtCvUnit maxFontAscent = 0;
+    _DtCvUnit maxFontDescent = 0;
+    _DtCvUnit maxFontCharWidth = 0;
+    long n;
+    Boolean value = False;
+
+    if (!pDAS || !pDAS->dispWid)
+	return;
+
+    dpy = XtDisplay(pDAS->dispWid);
+    xa_ave_width = XmInternAtom(dpy, "AVERAGE_WIDTH", False);
+
+    __DtHelpFontMetrics (pDAS->font_info, __DtHelpDefaultFontIndexGet(pDAS),
+			 &maxFontAscent, &maxFontDescent, &maxFontCharWidth,
+			 nullptr, nullptr);
+
+    pDAS->leading    = leading;
+    pDAS->fontAscent = maxFontAscent;
+    pDAS->lineHeight = maxFontAscent + maxFontDescent + pDAS->leading + 1;
+
+    n = __DtHelpDefaultFontIndexGet(pDAS);
+    if (__DtHelpFontIsXft(n))
+      {
+	XmRenderTable rt = __DtHelpFontRenderTableGet(pDAS->font_info, n);
+	int len = maxFontCharWidth;
+	if (rt != nullptr)
+	  {
+	    XmString xs1 = XmStringCreateLocalized("1");
+	    if (xs1 != nullptr)
+	      {
+		len += (int) XmStringWidth(rt, xs1);
+		XmStringFree(xs1);
+	      }
+	  }
+	pDAS->charWidth = 10 * len / 2;
+	value = True;
+      }
+    else if (n < 0)
+	value = get_fontsetproperty(__DtHelpFontSetGet(pDAS->font_info, n),
+			xa_ave_width, ((unsigned long *) &(pDAS->charWidth)));
+    else
+	value = XGetFontProperty(__DtHelpFontStructGet(pDAS->font_info, n),
+			xa_ave_width, ((unsigned long *) &(pDAS->charWidth)));
+
+    if (False == value || 0 == pDAS->charWidth)
+      {
+	int len = maxFontCharWidth;
+
+	if (n < 0)
+	    len += XmbTextEscapement(
+				__DtHelpFontSetGet(pDAS->font_info, n), "1", 1);
+	else if (!__DtHelpFontIsXft(n))
+	    len += XTextWidth(__DtHelpFontStructGet(pDAS->font_info, n), "1", 1);
+
+	pDAS->charWidth = 10 * len / 2;
+      }
+}
+
+Boolean
+_DtHelpDisplayAreaRefreshForDpi (
+    XtPointer client_data)
+{
+    DtHelpDispAreaStruct *pDAS = (DtHelpDispAreaStruct *) client_data;
+    double scale = 1.0;
+    double target_dpi;
+    unsigned short new_res;
+    Boolean changed = False;
+
+    if (!pDAS || !pDAS->dispWid)
+	return False;
+
+    if (!XmGetWidgetScale(pDAS->dispWid, &scale) || !isfinite(scale) || scale <= 0.0)
+	scale = 1.0;
+
+    target_dpi = _DtHelpGetWidgetDpi(pDAS->dispWid);
+    new_res = DetectHelpMediaResolution(pDAS->dispWid);
+
+    if (fabs(scale - pDAS->dpi_scale) >= 0.01)
+      {
+	pDAS->dpi_scale = scale;
+	changed = True;
+      }
+    if (new_res != pDAS->media_resolution)
+      {
+	pDAS->media_resolution = new_res;
+	changed = True;
+      }
+    if (__DtHelpFontRescaleXftForDpi(pDAS, target_dpi))
+	changed = True;
+
+    if (changed)
+      {
+	Display *dpy = XtDisplay(pDAS->dispWid);
+	UpdateDisplayAreaFontMetrics(pDAS, pDAS->leading);
+	GetUnderLineInfo(dpy, pDAS, &(pDAS->lineThickness));
+	if (pDAS->normalGC != nullptr)
+	  {
+	    XGCValues gcValues;
+	    gcValues.line_width = pDAS->lineThickness;
+	    XChangeGC(dpy, pDAS->normalGC, GCLineWidth, &gcValues);
+	  }
+      }
+
+    return changed;
+}
+
+void
+_DtHelpDisplayAreaScaleChangedCB (
+    Widget    w,
+    double    new_scale,
+    XtPointer client_data)
+{
+    DtHelpDispAreaStruct *pDAS = (DtHelpDispAreaStruct *) client_data;
+
+    (void) w;
+    (void) new_scale;
+    if (!pDAS || !pDAS->dispWid)
+	return;
+
+    if (_DtHelpDisplayAreaRefreshForDpi(pDAS) &&
+	pDAS->canvas != nullptr && pDAS->lst_topic != nullptr)
+      {
+	_DtCvUnit width = 0, height = 0, y = 0;
+	_DtCanvasSetTopic(pDAS->canvas, pDAS->lst_topic,
+			  pDAS->honor_size, &width, &height, &y);
+	_DtHelpCleanAndDrawWholeCanvas((XtPointer) pDAS);
+      }
+}
 
 /*********************************************************************
  * Function: CreateDisplayArea

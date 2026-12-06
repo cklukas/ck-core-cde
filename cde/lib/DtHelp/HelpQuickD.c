@@ -144,6 +144,17 @@ static void Initialize(
 
 static void Destroy(
                         Widget w );
+
+extern Boolean _XmRegisterScaleChange(Widget widget,
+				      void (*callback)(Widget, double, XtPointer),
+				      XtPointer client_data);
+extern void _XmUnregisterScaleChange(Widget widget,
+				     void (*callback)(Widget, double, XtPointer),
+				     XtPointer client_data);
+static void HelpQuickDialogScaleChangedCB(
+    Widget    w,
+    double    new_scale,
+    XtPointer client_data);
 static Boolean SetValues( 
                         Widget cw,
                         Widget rw,
@@ -873,10 +884,30 @@ static void Initialize(
 
   /* Just for fun, lets make sure our sizes are correct */
   XtAddCallback (XtParent(qw), XmNpopupCallback,                  InitialPopupCB, (XtPointer) qw);
+  (void) _XmRegisterScaleChange((Widget) qw, HelpQuickDialogScaleChangedCB, (XtPointer) qw);
 
 
  
   return;
+}
+
+static void
+HelpQuickDialogScaleChangedCB(
+    Widget    w,
+    double    new_scale,
+    XtPointer client_data)
+{
+    DtHelpQuickDialogWidget qw = (DtHelpQuickDialogWidget) client_data;
+
+    (void) w;
+    (void) new_scale;
+    if (!qw || qw->core.being_destroyed)
+	return;
+
+    if (qw->qhelp_dialog.help.pDisplayArea != nullptr)
+	(void) _DtHelpDisplayAreaRefreshForDpi(qw->qhelp_dialog.help.pDisplayArea);
+
+    SetupDisplayType((Widget) qw, 0);
 }
 
 
@@ -1114,6 +1145,8 @@ static void Destroy(
     Widget w)
 {
    DtHelpQuickDialogWidget qw = (DtHelpQuickDialogWidget) w;
+
+     _XmUnregisterScaleChange((Widget) qw, HelpQuickDialogScaleChangedCB, (XtPointer) qw);
 
      /* This routine will clean up all malloc'ed stuff in our instance 
       * structure.  It does not remove any callbacks or delete any of the

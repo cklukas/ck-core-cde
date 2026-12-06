@@ -113,6 +113,30 @@ extern	XFontSet	 __DtHelpFontSetGet (
 extern	XFontStruct	*__DtHelpFontStructGet (
 				DtHelpDAFontInfo	 font_info,
 				long			 font_index);
+extern	Boolean		 __DtHelpFontIsXft (
+				long			 font_index);
+extern	XmRenderTable	 __DtHelpFontRenderTableGet (
+				DtHelpDAFontInfo	 font_info,
+				long			 font_index);
+extern	Boolean		 __DtHelpFontGetXftSpec (
+				DtHelpDAFontInfo	 font_info,
+				long			 font_index,
+				const char		**ret_family,
+				const char		**ret_style,
+				int			*ret_ptsize);
+extern	double		 _DtHelpGetWidgetDpi (
+				Widget			 widget);
+extern	int		 _DtHelpLoadXftFont (
+				DtHelpDispAreaStruct	*pDAS,
+				const char		*family,
+				const char		*style,
+				int			 pt_size,
+				const char		*lang,
+				const char		*char_set,
+				long			*ret_idx);
+extern	Boolean		 __DtHelpFontRescaleXftForDpi (
+				DtHelpDispAreaStruct	*pDAS,
+				double			 target_dpi);
 extern	int		 _DtHelpGetExactFontIndex(
 				DtHelpDispAreaStruct	*pDAS,
 				const char		*lang,

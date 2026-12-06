@@ -18,6 +18,7 @@ EXTRA_DIST = tests/check-help-strings.py tests/help-strings.c \
 	     tests/check-stream-end.py tests/check-stream-end.c \
 	     tests/check-xft-fontlist-property.py tests/check-xft-fontlist-property.c \
 	     tests/check-help-reading-surface.py tests/check-help-reading-surface.c \
+	     tests/check-help-live-scale.py tests/check-help-live-scale.c \
 	     tests/check-help-toolbar.py tests/check-help-toolbar.c
 
 check-local:
@@ -25,6 +26,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-display-area-theme-sync.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-xft-fontlist-property.py
 	CC="$(CC)" LDFLAGS="$(LDFLAGS)" python3 $(srcdir)/tests/check-help-reading-surface.py
+	CC="$(CC)" CPPFLAGS="$(CPPFLAGS) $(AM_CPPFLAGS)" LDFLAGS="$(LDFLAGS)" DTHELP_BUILDDIR="$(builddir)" python3 $(srcdir)/tests/check-help-live-scale.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-access-uncompress-temp.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-canvas-interp-temp.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-stream-end.py

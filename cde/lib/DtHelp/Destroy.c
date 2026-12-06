@@ -61,6 +61,11 @@
 #include "GraphicsI.h"
 #include "HyperTextI.h"
 #include "StringFuncsI.h"
+#include "XUICreateI.h"
+
+extern void _XmUnregisterScaleChange(Widget widget,
+				     void (*callback)(Widget, double, XtPointer),
+				     XtPointer client_data);
 
 #ifdef NLS16
 #endif
@@ -174,9 +179,15 @@ _DtHelpDisplayAreaDestroyCB (
         XFreeCursor(dpy, pDAS->link_cursor);
 
     /*
-     * destroy the widgets.
+     * unregister scale-change callback and destroy the widgets.
      */
-    XtDestroyWidget(pDAS->dispWid);
+    if (pDAS->dispWid != nullptr)
+      {
+	_XmUnregisterScaleChange(pDAS->dispWid,
+				 _DtHelpDisplayAreaScaleChangedCB,
+				 (XtPointer) pDAS);
+	XtDestroyWidget(pDAS->dispWid);
+      }
 
     if (pDAS->horzScrollWid != nullptr)
         XtDestroyWidget(pDAS->horzScrollWid);
@@ -238,6 +249,23 @@ _DtHelpDisplayAreaDestroyCB (
 	  }
         free(pDAS->font_info.font_sets);
         free(pDAS->font_info.fs_metrics);
+      }
+    if (pDAS->font_info.xft_tables != nullptr)
+      {
+	for (i = 0; i < pDAS->font_info.xft_cnt; i++)
+	  {
+	    if (pDAS->font_info.xft_tables[i] != nullptr)
+		XmRenderTableFree(pDAS->font_info.xft_tables[i]);
+	    free(pDAS->font_info.xft_keys ? pDAS->font_info.xft_keys[i] : nullptr);
+	    free(pDAS->font_info.xft_families ? pDAS->font_info.xft_families[i] : nullptr);
+	    free(pDAS->font_info.xft_styles ? pDAS->font_info.xft_styles[i] : nullptr);
+	  }
+	free(pDAS->font_info.xft_tables);
+	free(pDAS->font_info.xft_metrics);
+	free(pDAS->font_info.xft_keys);
+	free(pDAS->font_info.xft_families);
+	free(pDAS->font_info.xft_styles);
+	free(pDAS->font_info.xft_ptsizes);
       }
 
     /*

@@ -70,7 +70,13 @@ extern int errno;
  */
 #include "bufioI.h"
 #include "CvtToArrayP.h"
+#include <math.h>
 #include "DisplayAreaP.h"
+
+extern Boolean _XmRenderTableNeedsXftDpi(XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi(XmRenderTable table,
+					       Display *display,
+					       double dpi);
 #include "FontAttrI.h"
 #include "FontI.h"
 #include "HelpXlate.h"
@@ -185,7 +191,8 @@ FormatChunksToXmString(
                                                                 &myFontStruct);
                 if (myMore)
                   {
-                    myCharSetQuarks[quarkCount++] = 
+                    if (quarkCount < (int)(sizeof(myCharSetQuarks) / sizeof(myCharSetQuarks[0])))
+                        myCharSetQuarks[quarkCount++] =
                                                 XrmStringToQuark (charSet);
                     XtFree (charSet);
                   }
@@ -302,7 +309,7 @@ FormatChunksToXmString(
 	else /* if (chunkType & _DT_HELP_CE_STRING) */
 	    strChunk = (char *) title_chunks[i];
 
-	sprintf(buffer, "%ld", myIdx);
+	snprintf(buffer, sizeof(buffer), "%ld", myIdx);
 	charSetQuark = XrmStringToQuark(buffer);
 
         j = 0;
@@ -320,7 +327,50 @@ FormatChunksToXmString(
 	    if (False == *ret_mod)
 	       *ret_list = XmFontListCopy(*ret_list);
 
-	    if (myIdx < 0)
+	    if (__DtHelpFontIsXft(myIdx))
+	      {
+		const char *family = "sans-serif";
+		const char *style = "Regular";
+		int pt_size = 10;
+		Arg rargs[6];
+		Cardinal rac = 0;
+		XmRendition rend;
+
+		(void) __DtHelpFontGetXftSpec(pDAS->font_info, myIdx,
+					      &family, &style, &pt_size);
+		XtSetArg(rargs[rac], XmNfontType, XmFONT_IS_XFT); rac++;
+		XtSetArg(rargs[rac], XmNfontName, (XtArgVal)family); rac++;
+		XtSetArg(rargs[rac], XmNfontSize, pt_size); rac++;
+		if (style && style[0] && strcmp(style, "Regular") != 0)
+		  {
+		    XtSetArg(rargs[rac], XmNfontStyle, (XtArgVal)style); rac++;
+		  }
+		XtSetArg(rargs[rac], XmNloadModel, XmLOAD_IMMEDIATE); rac++;
+
+		rend = XmRenditionCreate(pDAS->dispWid, buffer, rargs, rac);
+		if (rend != nullptr)
+		  {
+		    *ret_list = XmRenderTableAddRenditions(*ret_list, &rend, 1,
+							   XmMERGE_REPLACE);
+		    XmRenditionFree(rend);
+		  }
+		if (*ret_list != nullptr && pDAS->dispWid != nullptr)
+		  {
+		    double target_dpi = _DtHelpGetWidgetDpi(pDAS->dispWid);
+		    Display *dpy = XtDisplayOfObject(pDAS->dispWid);
+		    if (dpy != nullptr && target_dpi > 0.0 && isfinite(target_dpi) &&
+			_XmRenderTableNeedsXftDpi(*ret_list, target_dpi))
+		      {
+			XmRenderTable scaled = _XmRenderTableCloneForDpi(*ret_list, dpy, target_dpi);
+			if (scaled != nullptr)
+			  {
+			    XmRenderTableFree(*ret_list);
+			    *ret_list = scaled;
+			  }
+		      }
+		  }
+	      }
+	    else if (myIdx < 0)
 	      {
 		XFontSet fontSet = __DtHelpFontSetGet(pDAS->font_info, myIdx);
                 XmFontListEntry fontEntry;
@@ -348,7 +398,26 @@ FormatChunksToXmString(
             if (*ret_list == nullptr)
                 result = -1;
 
-            myCharSetQuarks[quarkCount++] = charSetQuark;
+            if (quarkCount < (int)(sizeof(myCharSetQuarks) / sizeof(myCharSetQuarks[0])))
+                myCharSetQuarks[quarkCount++] = charSetQuark;
+          }
+        else if (__DtHelpFontIsXft(myIdx) && *ret_list != nullptr &&
+                 pDAS->dispWid != nullptr)
+          {
+            double target_dpi = _DtHelpGetWidgetDpi(pDAS->dispWid);
+            Display *dpy = XtDisplayOfObject(pDAS->dispWid);
+            if (dpy != nullptr && target_dpi > 0.0 && isfinite(target_dpi) &&
+                _XmRenderTableNeedsXftDpi(*ret_list, target_dpi))
+              {
+                XmRenderTable scaled = _XmRenderTableCloneForDpi(*ret_list, dpy, target_dpi);
+                if (scaled != nullptr)
+                  {
+                    if (*ret_mod)
+                        XmRenderTableFree(*ret_list);
+                    *ret_list = scaled;
+                    *ret_mod = True;
+                  }
+              }
           }
 
         /*

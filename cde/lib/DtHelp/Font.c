@@ -37,12 +37,21 @@
 /*
  * system includes
  */
+#include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <X11/Xlib.h>
 #include <X11/Xlibint.h>
 #include <X11/Xresource.h>
 #include <Xm/Xm.h>
+
+extern Boolean XmGetWidgetScale(Widget widget, double *scale_out);
+extern Boolean _XmRenderTableNeedsXftDpi(XmRenderTable table, double dpi);
+extern XmRenderTable _XmRenderTableCloneForDpi(XmRenderTable table,
+					       Display *display,
+					       double dpi);
 
 /*
  * private includes
@@ -310,7 +319,8 @@ static	XrmBinding	FontBindings[_DtHelpFontQuarkNumber] =
 
 static	DtHelpDAFSMetrics  DefaultMetrics = { FALSE, { 0, 0 } };
 static	DtHelpDAFontInfo   DefFontInfo    = { nullptr, nullptr, nullptr, nullptr, nullptr,
-					nullptr, 0, nullptr, 0, 0, 0, 0, 0};
+					nullptr, 0, nullptr, 0, 0, 0, 0, 0,
+					nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0 };
 
 /******************************************************************************
  *
@@ -409,6 +419,320 @@ SaveFontSet (
      */
     *ret_index = -(fontIndex + 1);
     return 0;
+}
+
+/******************************************************************************
+ * Function: _DtHelpGetWidgetDpi (widget)
+ *
+ * Returns the effective DPI for a widget, preferring Motif's live
+ * XmGetWidgetScale() (scale * 96.0) over static DisplayWidthMM().
+ *
+ *****************************************************************************/
+double
+_DtHelpGetWidgetDpi (
+    Widget widget)
+{
+    double scale = 1.0;
+
+    if (widget == nullptr)
+	return 96.0;
+
+    if (XmGetWidgetScale(widget, &scale) && isfinite(scale) && scale > 0.0)
+	return scale * 96.0;
+
+    Display *dpy = XtDisplayOfObject(widget);
+    if (dpy != nullptr)
+      {
+	int screen = DefaultScreen(dpy);
+	int wpx = DisplayWidth(dpy, screen);
+	int hpx = DisplayHeight(dpy, screen);
+	int wmm = DisplayWidthMM(dpy, screen);
+	int hmm = DisplayHeightMM(dpy, screen);
+	double dpiX = (wmm > 0) ? ((double) wpx * 25.4 / (double) wmm) : 0.0;
+	double dpiY = (hmm > 0) ? ((double) hpx * 25.4 / (double) hmm) : 0.0;
+	if (dpiX > 0.0 && dpiY > 0.0)
+	    return (dpiX + dpiY) * 0.5;
+	if (dpiX > 0.0)
+	    return dpiX;
+	if (dpiY > 0.0)
+	    return dpiY;
+      }
+
+    return 96.0;
+}
+
+static int
+SaveXftTable (
+    XmRenderTable	 rt,
+    const char		*key,
+    const char		*family,
+    const char		*style,
+    int			 pt_size,
+    DtHelpDAFontInfo	*font_info,
+    long		*ret_index)
+{
+    int fontIndex = font_info->xft_cnt;
+
+    if (fontIndex + 1 >= font_info->max_xft)
+      {
+	int newMax = font_info->max_xft + GROW_SIZE;
+	XmRenderTable *tables;
+	DtHelpDAFSMetrics *metrics;
+	char **keys;
+	char **families;
+	char **styles;
+	int *ptsizes;
+
+	tables = font_info->xft_tables
+	    ? (XmRenderTable *) reallocarray(font_info->xft_tables, newMax, sizeof(XmRenderTable))
+	    : (XmRenderTable *) calloc(newMax, sizeof(XmRenderTable));
+	if (!tables)
+	    return -1;
+	font_info->xft_tables = tables;
+
+	metrics = font_info->xft_metrics
+	    ? (DtHelpDAFSMetrics *) reallocarray(font_info->xft_metrics, newMax, sizeof(DtHelpDAFSMetrics))
+	    : (DtHelpDAFSMetrics *) calloc(newMax, sizeof(DtHelpDAFSMetrics));
+	if (!metrics)
+	    return -1;
+	font_info->xft_metrics = metrics;
+
+	keys = font_info->xft_keys
+	    ? (char **) reallocarray(font_info->xft_keys, newMax, sizeof(char *))
+	    : (char **) calloc(newMax, sizeof(char *));
+	if (!keys)
+	    return -1;
+	font_info->xft_keys = keys;
+
+	families = font_info->xft_families
+	    ? (char **) reallocarray(font_info->xft_families, newMax, sizeof(char *))
+	    : (char **) calloc(newMax, sizeof(char *));
+	if (!families)
+	    return -1;
+	font_info->xft_families = families;
+
+	styles = font_info->xft_styles
+	    ? (char **) reallocarray(font_info->xft_styles, newMax, sizeof(char *))
+	    : (char **) calloc(newMax, sizeof(char *));
+	if (!styles)
+	    return -1;
+	font_info->xft_styles = styles;
+
+	ptsizes = font_info->xft_ptsizes
+	    ? (int *) reallocarray(font_info->xft_ptsizes, newMax, sizeof(int))
+	    : (int *) calloc(newMax, sizeof(int));
+	if (!ptsizes)
+	    return -1;
+	font_info->xft_ptsizes = ptsizes;
+
+	font_info->max_xft = newMax;
+      }
+
+    char *keyCopy = strdup(key ? key : "");
+    char *famCopy = strdup(family ? family : "sans-serif");
+    char *styleCopy = strdup(style ? style : "Regular");
+    if (!keyCopy || !famCopy || !styleCopy)
+      {
+	free(keyCopy);
+	free(famCopy);
+	free(styleCopy);
+	return -1;
+      }
+
+    font_info->xft_cnt++;
+    font_info->xft_tables[fontIndex] = rt;
+    font_info->xft_metrics[fontIndex] = DefaultMetrics;
+    font_info->xft_keys[fontIndex] = keyCopy;
+    font_info->xft_families[fontIndex] = famCopy;
+    font_info->xft_styles[fontIndex] = styleCopy;
+    font_info->xft_ptsizes[fontIndex] = pt_size;
+
+    *ret_index = _DT_HELP_XFT_FONT_BASE + fontIndex;
+    return 0;
+}
+
+Boolean
+__DtHelpFontIsXft (
+    long font_index)
+{
+    return (font_index >= _DT_HELP_XFT_FONT_BASE) ? True : False;
+}
+
+XmRenderTable
+__DtHelpFontRenderTableGet (
+    DtHelpDAFontInfo	font_info,
+    long		font_index)
+{
+    if (font_index >= _DT_HELP_XFT_FONT_BASE)
+      {
+	long idx = font_index - _DT_HELP_XFT_FONT_BASE;
+	if (idx >= 0 && idx < font_info.xft_cnt)
+	    return font_info.xft_tables[idx];
+      }
+    return nullptr;
+}
+
+Boolean
+__DtHelpFontGetXftSpec (
+    DtHelpDAFontInfo	 font_info,
+    long		 font_index,
+    const char		**ret_family,
+    const char		**ret_style,
+    int			*ret_ptsize)
+{
+    if (font_index >= _DT_HELP_XFT_FONT_BASE)
+      {
+	long idx = font_index - _DT_HELP_XFT_FONT_BASE;
+	if (idx >= 0 && idx < font_info.xft_cnt)
+	  {
+	    if (ret_family)
+		*ret_family = font_info.xft_families[idx];
+	    if (ret_style)
+		*ret_style = font_info.xft_styles[idx];
+	    if (ret_ptsize)
+		*ret_ptsize = font_info.xft_ptsizes[idx];
+	    return True;
+	  }
+      }
+    return False;
+}
+
+int
+_DtHelpLoadXftFont (
+    DtHelpDispAreaStruct *pDAS,
+    const char		 *family,
+    const char		 *style,
+    int			  pt_size,
+    const char		 *lang,
+    const char		 *char_set,
+    long		 *ret_idx)
+{
+    DtHelpDAFontInfo *fontInfo;
+    char key[128];
+    int i;
+
+    if (!pDAS || !pDAS->dispWid || !ret_idx)
+	return -1;
+
+    if (!family || !*family)
+	family = "sans-serif";
+    if (!style || !*style)
+	style = "Regular";
+    if (pt_size <= 0)
+	pt_size = 10;
+
+    fontInfo = &(pDAS->font_info);
+    snprintf(key, sizeof(key), "%s|%s|%d", family, style, pt_size);
+
+    for (i = 0; i < fontInfo->xft_cnt; i++)
+      {
+	if (fontInfo->xft_keys[i] && strcmp(fontInfo->xft_keys[i], key) == 0)
+	  {
+	    *ret_idx = _DT_HELP_XFT_FONT_BASE + i;
+	    return 0;
+	  }
+      }
+
+    Arg args[6];
+    Cardinal ac = 0;
+    XtSetArg(args[ac], XmNfontType, XmFONT_IS_XFT); ac++;
+    XtSetArg(args[ac], XmNfontName, (XtArgVal)family); ac++;
+    XtSetArg(args[ac], XmNfontSize, pt_size); ac++;
+    if (strcmp(style, "Regular") != 0)
+      {
+	XtSetArg(args[ac], XmNfontStyle, (XtArgVal)style); ac++;
+      }
+    XtSetArg(args[ac], XmNloadModel, XmLOAD_IMMEDIATE); ac++;
+
+    XmRendition rend = XmRenditionCreate(pDAS->dispWid, XmFONTLIST_DEFAULT_TAG,
+					 args, ac);
+    if (!rend)
+	return -1;
+
+    XmRenderTable rt = XmRenderTableAddRenditions(nullptr, &rend, 1, XmMERGE_NEW);
+    XmRenditionFree(rend);
+    if (!rt)
+	return -1;
+
+    double target_dpi = _DtHelpGetWidgetDpi(pDAS->dispWid);
+    Display *dpy = XtDisplayOfObject(pDAS->dispWid);
+    if (dpy != nullptr && target_dpi > 0.0 && isfinite(target_dpi) &&
+	_XmRenderTableNeedsXftDpi(rt, target_dpi))
+      {
+	XmRenderTable scaled = _XmRenderTableCloneForDpi(rt, dpy, target_dpi);
+	if (scaled != nullptr)
+	  {
+	    XmRenderTableFree(rt);
+	    rt = scaled;
+	  }
+      }
+
+    long fontIndex = 0;
+    if (SaveXftTable(rt, key, family, style, pt_size, fontInfo, &fontIndex) != 0)
+      {
+	XmRenderTableFree(rt);
+	return -1;
+      }
+
+    char buffer[24];
+    XrmValue retValue;
+    XrmName xrmList[3];
+    XrmQuark myQuark;
+
+    snprintf(buffer, sizeof(buffer), "%ld", fontIndex);
+    myQuark = XrmStringToQuark(char_set ? char_set : "UTF-8");
+    retValue.size = sizeof(XrmQuark);
+    retValue.addr = (XtPointer) &myQuark;
+    xrmList[0] = XrmStringToQuark(buffer);
+    xrmList[1] = XrmStringToQuark("code_set");
+    xrmList[2] = 0;
+    XrmQPutResource(&(fontInfo->font_idx_db), ((XrmBindingList) FontBindings),
+		    xrmList, _DtHelpXrmQuark, &retValue);
+
+    myQuark = XrmStringToQuark(lang ? lang : "C");
+    xrmList[1] = XrmStringToQuark("language");
+    XrmQPutResource(&(fontInfo->font_idx_db), ((XrmBindingList) FontBindings),
+		    xrmList, _DtHelpXrmQuark, &retValue);
+
+    *ret_idx = fontIndex;
+    return 0;
+}
+
+Boolean
+__DtHelpFontRescaleXftForDpi (
+    DtHelpDispAreaStruct *pDAS,
+    double		  target_dpi)
+{
+    DtHelpDAFontInfo *fontInfo;
+    Display *dpy;
+    Boolean changed = False;
+    int i;
+
+    if (!pDAS || !pDAS->dispWid || !(target_dpi > 0.0) || !isfinite(target_dpi))
+	return False;
+
+    dpy = XtDisplayOfObject(pDAS->dispWid);
+    if (!dpy)
+	return False;
+
+    fontInfo = &(pDAS->font_info);
+    for (i = 0; i < fontInfo->xft_cnt; i++)
+      {
+	XmRenderTable rt = fontInfo->xft_tables[i];
+	if (rt != nullptr && _XmRenderTableNeedsXftDpi(rt, target_dpi))
+	  {
+	    XmRenderTable scaled = _XmRenderTableCloneForDpi(rt, dpy, target_dpi);
+	    if (scaled != nullptr)
+	      {
+		XmRenderTableFree(rt);
+		fontInfo->xft_tables[i] = scaled;
+		fontInfo->xft_metrics[i].inited = False;
+		changed = True;
+	      }
+	  }
+      }
+
+    return changed;
 }
 
 /******************************************************************************
@@ -543,7 +867,7 @@ __DtHelpFontIndexGet (
     long                 fontIndex = pDAS->font_info.def_idx;
     XrmRepresentation    retType;
     XrmValue             retValue;
-    char                 buffer[10];
+    char                 buffer[24];
     char                *fontSpec;
     XrmName		 xrmList[3];
     DtHelpDAFontInfo	*fontInfo = &(pDAS->font_info);
@@ -599,7 +923,7 @@ __DtHelpFontIndexGet (
 	/*
 	 * remember the character set for this font.
 	 */
-	sprintf (buffer, "%ld", fontIndex);
+	snprintf (buffer, sizeof(buffer), "%ld", fontIndex);
 	retValue.size = sizeof (XrmQuark);
 	retValue.addr = (XtPointer) &xrm_list[_DT_HELP_FONT_CHAR_SET];
 	xrmList[0] = XrmStringToQuark (buffer);
@@ -644,14 +968,14 @@ __DtHelpFontCharSetQuarkGet (
 {
     XrmRepresentation    retType;
     XrmValue             retValue;
-    char                 buffer[10];
+    char                 buffer[24];
     XrmName		 xrmList[3];
     int			 result = 0;
 
     /*
      * quarkize the font index
      */
-    sprintf (buffer, "%ld", font_index);
+    snprintf (buffer, sizeof(buffer), "%ld", font_index);
     xrmList[0] = XrmStringToQuark (buffer);
     xrmList[1] = XrmStringToQuark ("code_set");
     xrmList[2] = 0;
@@ -688,14 +1012,14 @@ __DtHelpFontLangQuarkGet (
 {
     XrmRepresentation    retType;
     XrmValue             retValue;
-    char                 buffer[10];
+    char                 buffer[24];
     XrmName		 xrmList[3];
     int			 result = 0;
 
     /*
      * quarkize the font index
      */
-    sprintf (buffer, "%ld", font_index);
+    snprintf (buffer, sizeof(buffer), "%ld", font_index);
     xrmList[0] = XrmStringToQuark (buffer);
     xrmList[1] = XrmStringToQuark ("language");
     xrmList[2] = 0;
@@ -846,7 +1170,10 @@ __DtHelpFontDatabaseInit (
     /*
      * save the string font in the lists
      */
-    if (type == XmFONT_IS_FONTSET && string_font != nullptr)
+    if (type == XmFONT_IS_XFT)
+	n = _DtHelpLoadXftFont (pDAS, "monospace", "Regular", 10,
+				"C", "UTF-8", &savedIdx);
+    else if (type == XmFONT_IS_FONTSET && string_font != nullptr)
         n = SaveFontSet ((XFontSet) string_font, fontInfo, &savedIdx);
     else if (type == XmFONT_IS_FONT && string_font != nullptr)
         n = SaveFontStruct ((XFontStruct *) string_font, fontInfo, &savedIdx);
@@ -872,10 +1199,19 @@ __DtHelpFontDatabaseInit (
                             xrmList, _DtHelpXrmInt, &retValue);
 
     /*
+     * Prefer a DPI-scaled Xft render table for the default Help body font so
+     * Help text scales cleanly with Motif's live X11/Wayland DPI scale.
+     */
+    if (_DtHelpLoadXftFont (pDAS, "sans-serif", "Regular", 10,
+			    "C", "UTF-8", &(fontInfo->def_idx)) == 0)
+	found = True;
+
+    /*
      * try to get the default font for help information
      * from the parent's database.
      */
-    if (XrmQGetResource (XrmGetDatabase(dpy), DefaultFontQuarks,
+    if (found == False &&
+	XrmQGetResource (XrmGetDatabase(dpy), DefaultFontQuarks,
                          DefaultFontQuarks, &retType, &retValue))
         found = LoadFont (dpy, fontInfo, ((char *) retValue.addr),
                                                     &(fontInfo->def_idx));
@@ -923,7 +1259,8 @@ __DtHelpFontStructGet (
     long	  font_index)
 {
 
-    if (font_index > -1 && font_index < font_info.struct_cnt)
+    if (font_index > -1 && font_index < _DT_HELP_XFT_FONT_BASE &&
+	font_index < font_info.struct_cnt)
 	return font_info.font_structs[font_index];
 
     return nullptr;
@@ -1004,7 +1341,50 @@ __DtHelpFontMetrics (
     _DtCvUnit	 subOffset   = 0;
     int          i;
 
-    if (font_index < 0)
+    if (font_index >= _DT_HELP_XFT_FONT_BASE)
+      {
+	long xftIdx = font_index - _DT_HELP_XFT_FONT_BASE;
+	if (xftIdx >= 0 && xftIdx < font_info.xft_cnt)
+	  {
+	    if (font_info.xft_metrics[xftIdx].inited == True)
+	      {
+		maxAscent  = font_info.xft_metrics[xftIdx].fm.ascent;
+		maxDescent = font_info.xft_metrics[xftIdx].fm.descent;
+		maxCharW   = font_info.xft_metrics[xftIdx].fm.average_width;
+	      }
+	    else
+	      {
+		XmRenderTable rt = font_info.xft_tables[xftIdx];
+		XmString xs_mg = XmStringCreateLocalized("Mg");
+		XmString xs_m  = XmStringCreateLocalized("M");
+		Dimension w_mg = 0, h_mg = 0, base = 0, w_m = 0, h_m = 0;
+
+		if (rt && xs_mg)
+		  {
+		    XmStringExtent(rt, xs_mg, &w_mg, &h_mg);
+		    base = XmStringBaseline(rt, xs_mg);
+		  }
+		if (rt && xs_m)
+		  {
+		    XmStringExtent(rt, xs_m, &w_m, &h_m);
+		  }
+		if (xs_mg)
+		    XmStringFree(xs_mg);
+		if (xs_m)
+		    XmStringFree(xs_m);
+
+		maxAscent  = (base > 0) ? (_DtCvUnit) base : 10;
+		maxDescent = (h_mg > base) ? (_DtCvUnit) (h_mg - base) : 3;
+		maxCharW   = (w_m > 0) ? (_DtCvUnit) w_m : 8;
+
+		font_info.xft_metrics[xftIdx].fm.ascent        = maxAscent;
+		font_info.xft_metrics[xftIdx].fm.descent       = maxDescent;
+		font_info.xft_metrics[xftIdx].fm.average_width = maxCharW;
+		font_info.xft_metrics[xftIdx].inited           = True;
+	      }
+	  }
+      }
+    else if (font_index < 0)
       {
 	font_index = -font_index;
 	font_index--;
@@ -1153,7 +1533,7 @@ _DtHelpGetExactFontIndex (
 
 	    if (nullptr != xlfd_spec)
 		  {
-		    char       buffer[10];
+		    char       buffer[24];
 		    XrmValue   retValue;
 		    XrmName    xrmList[3];
 		    XrmQuark   myQuark;
@@ -1165,7 +1545,7 @@ _DtHelpGetExactFontIndex (
 		     * remember the character set for this font.
 		     */
 		    myQuark = XrmStringToQuark(char_set);
-		    sprintf (buffer, "%ld", fontIndex);
+		    snprintf (buffer, sizeof(buffer), "%ld", fontIndex);
 		    retValue.size = sizeof (XrmQuark);
 		    retValue.addr = (XtPointer) &myQuark;
 		    xrmList[0] = XrmStringToQuark (buffer);

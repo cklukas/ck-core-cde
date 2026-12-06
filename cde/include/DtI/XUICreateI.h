@@ -112,6 +112,14 @@ extern	XtPointer	_DtHelpCreateOutputArea (
 				XtPointer client_data,
 				XmFontList  default_list );
 
+extern	Boolean	_DtHelpDisplayAreaRefreshForDpi (
+				XtPointer client_data );
+
+extern	void	_DtHelpDisplayAreaScaleChangedCB (
+				Widget    w,
+				double    new_scale,
+				XtPointer client_data );
+
 #ifdef __cplusplus
 }
 #endif

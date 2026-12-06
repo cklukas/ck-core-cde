@@ -56,6 +56,7 @@
 #include <string.h>
 #include <strings.h>
 #include <stdarg.h>
+#include <wchar.h>
 #include <X11/Xlib.h>
 #include <X11/Xresource.h>
 
@@ -916,6 +917,70 @@ DtHelpWcNormalizeForIsoFontSet(const wchar_t *src, int len, wchar_t *sbuf, size_
     return dst;
 }
 
+static XmString
+DtHelpXftStringToXmString(
+    const void *string,
+    int         length,
+    int         wc)
+{
+    if (!string || length <= 0)
+	return nullptr;
+
+    if (!wc)
+      {
+	char sbuf[512];
+	char *tmp = sbuf;
+	XmString xs;
+
+	if ((size_t)length >= sizeof(sbuf))
+	  {
+	    tmp = (char *)malloc((size_t)length + 1);
+	    if (!tmp)
+		return nullptr;
+	  }
+	memcpy(tmp, string, (size_t)length);
+	tmp[length] = '\0';
+	xs = XmStringCreateLocalized(tmp);
+	if (tmp != sbuf)
+	    free(tmp);
+	return xs;
+      }
+    else
+      {
+	const wchar_t *wsrc = (const wchar_t *)string;
+	size_t cap = (size_t)length * (size_t)MB_CUR_MAX + 1;
+	char sbuf[512];
+	char *tmp = (cap <= sizeof(sbuf)) ? sbuf : (char *)malloc(cap);
+	mbstate_t st;
+	size_t out = 0;
+	XmString xs;
+
+	if (!tmp)
+	    return nullptr;
+	memset(&st, 0, sizeof(st));
+	for (int i = 0; i < length; ++i)
+	  {
+	    char mb[MB_LEN_MAX];
+	    size_t n = wcrtomb(mb, wsrc[i], &st);
+	    if (n == (size_t)-1)
+	      {
+		memset(&st, 0, sizeof(st));
+		mb[0] = '?';
+		n = 1;
+	      }
+	    if (out + n >= cap)
+		break;
+	    memcpy(tmp + out, mb, n);
+	    out += n;
+	  }
+	tmp[out] = '\0';
+	xs = XmStringCreateLocalized(tmp);
+	if (tmp != sbuf)
+	    free(tmp);
+	return xs;
+      }
+}
+
 static void
 MyDrawString (
     Display	*dpy,
@@ -932,10 +997,40 @@ MyDrawString (
 {
 
 /*
- * If the 'font_index' is a negative number, it indicates a font set was
- * opened for this string. Use the X11R5 I18N routines to render the
- * glyphs. Otherwise use the standard X11 drawing routines.
+ * If the 'font_index' is an Xft render table index, render via Motif's
+ * XmStringDraw / XmStringDrawImage so text is anti-aliased and scales live
+ * with Motif's DPI. If negative, use X11R5 I18N FontSet routines; otherwise
+ * use core X11 XFontStruct routines.
  */
+
+    if (__DtHelpFontIsXft(font_index))
+      {
+	XmRenderTable rt = __DtHelpFontRenderTableGet(font_info, font_index);
+	if (rt != nullptr && string != nullptr && length > 0)
+	  {
+	    XmString xs = DtHelpXftStringToXmString(string, length, wc);
+	    if (xs != nullptr)
+	      {
+		Dimension w = 0, h = 0, base = 0;
+		XmStringExtent(rt, xs, &w, &h);
+		base = XmStringBaseline(rt, xs);
+		if (image)
+		    XmStringDrawImage(dpy, d, rt, xs, gc,
+				      (Position)x, (Position)(y - (long)base),
+				      (Dimension)(w + 2),
+				      XmALIGNMENT_BEGINNING,
+				      XmSTRING_DIRECTION_L_TO_R, nullptr);
+		else
+		    XmStringDraw(dpy, d, rt, xs, gc,
+				 (Position)x, (Position)(y - (long)base),
+				 (Dimension)(w + 2),
+				 XmALIGNMENT_BEGINNING,
+				 XmSTRING_DIRECTION_L_TO_R, nullptr);
+		XmStringFree(xs);
+	      }
+	  }
+	return;
+      }
 
     if (font_index < 0)
       {
@@ -1019,8 +1114,13 @@ DtHelpOverrideParseIntOrZero(const char *s)
 }
 
 static int
-DtHelpOverrideComputeScreenDpi(Display *dpy)
+DtHelpOverrideComputeScreenDpi(Widget widget, Display *dpy)
 {
+    if (widget) {
+        double wdpi = _DtHelpGetWidgetDpi(widget);
+        if (wdpi > 0.0)
+            return (int)lrint(wdpi);
+    }
     if (!dpy)
         return 0;
     int screen = DefaultScreen(dpy);
@@ -1034,6 +1134,24 @@ DtHelpOverrideComputeScreenDpi(Display *dpy)
     double dpiy = (double)hpx * 25.4 / (double)hmm;
     int dpi = (int)lrint((dpix + dpiy) / 2.0);
     return (dpi > 0) ? dpi : 0;
+}
+
+static int
+DtHelpXftPointSizeForHint(int pointsz)
+{
+    if (pointsz <= 0)
+        return 10;
+    if (pointsz <= 6)
+        return 8;
+    if (pointsz <= 8)
+        return 9;
+    if (pointsz <= 10)
+        return 10;
+    if (pointsz <= 12)
+        return 12;
+    if (pointsz <= 14)
+        return 15;
+    return (pointsz > 72) ? 72 : pointsz;
 }
 
 static int
@@ -1466,7 +1584,8 @@ ResolveFont (
                      * match scalable fonts (some require pixel/res filled in,
                      * some match best with wildcards).
                      */
-                    int dpi = DtHelpOverrideComputeScreenDpi(dpy);
+                    int dpi = DtHelpOverrideComputeScreenDpi(
+                        pDAS ? pDAS->dispWid : nullptr, dpy);
                     if (dpi <= 0)
                         dpi = 100;
                     int px = (int)lrint(((double)pt * (double)dpi) / 72.0);
@@ -1659,6 +1778,32 @@ ResolveFont (
                 free(monoBase);
                 free(base);
             }
+        }
+
+        /*
+         * When no explicit XLFD or dtstyle override matched, resolve a
+         * DPI-scaled Xft render table so Help content and headings scale
+         * cleanly with Motif's live X11/Wayland DPI scale.
+         */
+        if (pDAS && pDAS->dispWid) {
+            const int wantBold = (font_attr.weight == _DtHelpFontWeightBold);
+            const int wantItalic = (font_attr.slant != _DtHelpFontSlantRoman);
+            const int wantMono = (font_attr.spacing != _DtHelpFontSpacingProp);
+            const char *family = wantMono
+                ? "monospace"
+                : ((font_attr.style == _DtHelpFontStyleSerif) ? "serif" : "sans-serif");
+            const char *style = (wantBold && wantItalic) ? "Bold Italic"
+                              : wantBold ? "Bold"
+                              : wantItalic ? "Italic"
+                              : "Regular";
+            int pt = DtHelpXftPointSizeForHint(font_attr.pointsz);
+
+            result = _DtHelpLoadXftFont(pDAS, family, style, pt,
+                                        lang ? lang : "C",
+                                        charset ? charset : "UTF-8",
+                                        ret_idx);
+            if (result == 0)
+                return 0;
         }
       }
 
@@ -3199,7 +3344,23 @@ _DtHelpDAGetStrWidth (
      * out its length.  Otherwise use the standard X11 text width call.
      */
     font_index = (long) strInfo->font_ptr;
-    if (font_index < 0)
+    if (__DtHelpFontIsXft(font_index))
+      {
+	XmRenderTable rt = __DtHelpFontRenderTableGet(pDAS->font_info, font_index);
+	length = 0;
+	if (rt != nullptr && strInfo->string != nullptr && strInfo->byte_len > 0)
+	  {
+	    XmString xs = DtHelpXftStringToXmString(strInfo->string,
+						    strInfo->byte_len,
+						    strInfo->wc);
+	    if (xs != nullptr)
+	      {
+		length = (int) XmStringWidth(rt, xs);
+		XmStringFree(xs);
+	      }
+	  }
+      }
+    else if (font_index < 0)
       {
 	if (0 == strInfo->wc) {
 	    XFontSet mySet = __DtHelpFontSetGet(pDAS->font_info, font_index);

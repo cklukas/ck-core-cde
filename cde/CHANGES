@@ -1,4 +1,19 @@
 2026-12-06
+- libDtHelp: fix HiDPI and live X11 DPI scaling for Help canvas text, headings,
+  and volume titles:
+  - Font.c, XInterface.c, Format.c, DisplayAreaP.h, FontI.h: add first-class
+    DPI-scaled `XmFONT_IS_XFT` render-table support to `DtHelpDAFontInfo`
+    (using `XmGetWidgetScale()` * 96.0 DPI and `_XmRenderTableCloneForDpi()`
+    instead of static `DisplayWidthMM()`), render and measure Xft canvas runs
+    via `XmStringDraw`/`XmStringDrawImage`/`XmStringWidth`, and emit DPI-scaled
+    Xft renditions in `FormatChunksToXmString()` so `Volume:` titles scale
+    alongside the rest of the Help dialog.
+  - XUICreate.c, Destroy.c, HelpDialog.c, HelpQuickD.c, XUICreateI.h: register
+    `_XmRegisterScaleChange` on Help display areas and Help/QuickHelp dialogs
+    (unregistered on destroy) to rescale cached Xft render tables, update
+    `media_resolution` and line/underline metrics, and re-format the active
+    topic and volume title live across DPI changes. Added automated Xvfb
+    regression test `lib/DtHelp/tests/check-help-live-scale.{py,c}`.
 - libDtWidget, dtfile: fix live X11 DPI scaling for `DtToolbar` and `dtfile`
   icon labels, shelf height, and iconic path geometry:
   - libDtWidget (Toolbar.c): register `_XmRegisterScaleChange` on each
