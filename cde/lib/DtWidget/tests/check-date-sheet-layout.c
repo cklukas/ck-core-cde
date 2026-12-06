@@ -31,7 +31,9 @@
 #include <Dt/ControlP.h>
 
 static int failures;
-static int ink_threshold = 128;
+/* Detect anti-aliased thin Xft glyph stems (e.g. 'l' in "Jul" at 96 DPI 1x)
+ * against the solid white (255) test background. */
+static int ink_threshold = 200;
 
 static void
 fail(const char *what, const char *mon, const char *day, int a, int b)

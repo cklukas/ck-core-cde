@@ -1,4 +1,8 @@
 2026-12-07
+- libDtWidget (tests/check-date-sheet-layout.c): raise `ink_threshold` from
+  128 to 200 (against a 255 white background) so anti-aliased thin Xft strokes
+  (such as `'l'` in `"Jul"` at 96 DPI 1× point sizes) are included in the drawn
+  ink bounding box.
 - .ckgit/motif-revision: advance pinned CK Core Motif revision to 23733d80d so CI builds against the live DPI/Xft render-table and Modern Motif fixes.
 - `dtcm` (`MonthPanel.c`, `MonthPanelP.h`), `dtmail` (`MsgScrollingList.{C,hh}`,
   `RoamMenuWindow.C`):
