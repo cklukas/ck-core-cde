@@ -331,6 +331,7 @@ Initialize( Widget rw, Widget nw, ArgList args, Cardinal *num_args )
 	new_w->month_panel.busy_days_mask = 0;
 	new_w->month_panel.normal_day_font = nullptr;
 	new_w->month_panel.bold_day_font = nullptr;
+	new_w->month_panel.colors_cached = False;
 
 /*
  * create and cache panel header ( eg. "January") (depends on format resource)
@@ -467,7 +468,17 @@ day_btn_expose_cb(Widget btn, XtPointer client_data, XEvent *ev, Boolean *cont)
 	(void)ev;
 	(void)cont;
 	XmMonthPanelWidget mw = (XmMonthPanelWidget)client_data;
-	if (!mw || !btn || !XtIsRealized(btn) || mw->month_panel.busy_days_mask == 0)
+	if (!mw || !btn || !XtIsRealized(btn))
+		return;
+
+	if (mw->month_panel.active_days &&
+	    (!mw->month_panel.colors_cached ||
+	     mw->core.background_pixel != mw->month_panel.cached_bg ||
+	     mw->manager.foreground != mw->month_panel.cached_fg)) {
+		update_today_highlights(mw);
+	}
+
+	if (mw->month_panel.busy_days_mask == 0)
 		return;
 
 	int day_idx = -1;
@@ -663,6 +674,19 @@ update_today_highlights(XmMonthPanelWidget mw)
 		XmNforeground, &def_fg,
 		XmNcolormap, &cmap,
 		nullptr);
+	mw->month_panel.cached_bg = def_bg;
+	mw->month_panel.cached_fg = def_fg;
+	mw->month_panel.colors_cached = True;
+
+	/* Ensure def_fg actually contrasts with def_bg (e.g. Golden/Lilac Modern
+	 * light palettes where a raw ColorSet foreground can lag behind). */
+	XColor bg_xc;
+	memset(&bg_xc, 0, sizeof(bg_xc));
+	bg_xc.pixel = def_bg;
+	int bg_luma = 45000;
+	if (XQueryColor(dpy, cmap, &bg_xc)) {
+		bg_luma = (int)((bg_xc.red * 299UL + bg_xc.green * 587UL + bg_xc.blue * 114UL) / 1000UL);
+	}
 
 	XColor white_c, month_c, day_c;
 	white_c.red = 0xffff; white_c.green = 0xffff; white_c.blue = 0xffff;
@@ -727,7 +751,12 @@ update_today_highlights(XmMonthPanelWidget mw)
 		}
 
 		XColor sel_c;
-		sel_c.red = 0xa800; sel_c.green = 0xb600; sel_c.blue = 0xc400;
+		memset(&sel_c, 0, sizeof(sel_c));
+		if (bg_luma < 32768) {
+			sel_c.red = 0x3e00; sel_c.green = 0x5600; sel_c.blue = 0x7000;
+		} else {
+			sel_c.red = 0xa800; sel_c.green = 0xb600; sel_c.blue = 0xc400;
+		}
 		sel_c.flags = DoRed | DoGreen | DoBlue;
 		Pixel sel_bg = XAllocColor(dpy, cmap, &sel_c) ? sel_c.pixel : def_bg;
 
@@ -1013,6 +1042,13 @@ static void
 Redisplay(Widget w, XEvent *ev, Region region)
 {
 	XmMonthPanelWidget panel = (XmMonthPanelWidget) w;
+
+	if (panel->month_panel.active_days &&
+	    (!panel->month_panel.colors_cached ||
+	     panel->core.background_pixel != panel->month_panel.cached_bg ||
+	     panel->manager.foreground != panel->month_panel.cached_fg)) {
+		update_today_highlights(panel);
+	}
 
 	XmeRedisplayGadgets( w, ev, region) ;
 

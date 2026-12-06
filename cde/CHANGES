@@ -1,3 +1,18 @@
+2026-12-07
+- `dtcm` (`MonthPanel.c`, `MonthPanelP.h`), `dtmail` (`MsgScrollingList.{C,hh}`,
+  `RoamMenuWindow.C`):
+  - `dtcm` (`MonthPanel`): detect live palette background/foreground changes
+    during expose/redisplay and re-run `update_today_highlights()` with
+    theme-appropriate selection contrast so sidebar mini-calendar day numbers
+    remain legible across `Golden`, `Lilac`, and Dark<->Light live theme
+    switches.
+  - `dtmail` (`MsgScrollingList`, `RoamMenuWindow`): extract message-list
+    `unread`/`starred`/`attach` rendition color setup into
+    `MsgScrollingList::refreshThemeColors()` and invoke it from
+    `RoamMenuWindow::refreshThemeTints()` so unread message rows stay high
+    contrast after live Light<->Dark switches; increase column header button
+    margins and enforce minimum inter-column spacing in `layoutLabels()`.
+
 2026-12-06
 - libDtWidget (`Editor.c`, `Toolbar.c`), `dtpad` (`main.c`), `dtcm` (`graphics.c`,
   `calendar.h`, `calendarA.c`), `dtfile` (`FileMgr.c`), `dtmail` (`MailQuickFilter.C`,

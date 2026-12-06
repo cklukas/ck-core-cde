@@ -175,6 +175,7 @@ class MsgScrollingList : public ScrollingList {
     int	 	resetSessionNums(void);
     void 	layoutLabels();
     void 	layoutLabels(Widget, Widget, Widget, Widget);
+    void	refreshThemeColors();
     int		get_num_messages() { return _msgs->length(); }
     MsgHndArray	*get_deleted_messages() { return _deleted_messages; }
     MsgHndArray *get_messages() { return _msgs; }

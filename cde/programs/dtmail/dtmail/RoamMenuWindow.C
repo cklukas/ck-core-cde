@@ -944,6 +944,9 @@ RoamMenuWindow::refreshThemeTints()
             }
         }
     }
+    if (_list) {
+        _list->refreshThemeColors();
+    }
     if (_list && _sender_lbl && _subject_lbl && _date_lbl && _size_lbl) {
         _list->layoutLabels(_sender_lbl, _subject_lbl, _date_lbl, _size_lbl);
     }
@@ -3427,8 +3430,8 @@ RoamMenuWindow::addToRowOfLabels(MsgScrollingList *msglist)
 				XmNalignment, XmALIGNMENT_BEGINNING,
 				XmNshadowThickness, 1,
 				XmNhighlightThickness, 0,
-				XmNmarginHeight, 1,
-				XmNmarginWidth, 2,
+				XmNmarginHeight, 2,
+				XmNmarginWidth, 6,
 				XmNtraversalOn, False,
 				NULL);
     XtAddCallback(_sender_lbl, XmNactivateCallback, &RoamMenuWindow::columnHeaderClickCB, this);
@@ -3443,8 +3446,8 @@ RoamMenuWindow::addToRowOfLabels(MsgScrollingList *msglist)
 				XmNalignment, XmALIGNMENT_BEGINNING,
 				XmNshadowThickness, 1,
 				XmNhighlightThickness, 0,
-				XmNmarginHeight, 1,
-				XmNmarginWidth, 2,
+				XmNmarginHeight, 2,
+				XmNmarginWidth, 6,
 				XmNtraversalOn, False,
 				NULL);
     XtAddCallback(_subject_lbl, XmNactivateCallback, &RoamMenuWindow::columnHeaderClickCB, this);
@@ -3459,8 +3462,8 @@ RoamMenuWindow::addToRowOfLabels(MsgScrollingList *msglist)
 				XmNalignment, XmALIGNMENT_BEGINNING,
 				XmNshadowThickness, 1,
 				XmNhighlightThickness, 0,
-				XmNmarginHeight, 1,
-				XmNmarginWidth, 2,
+				XmNmarginHeight, 2,
+				XmNmarginWidth, 6,
 				XmNtraversalOn, False,
 				NULL);
     XtAddCallback(_date_lbl, XmNactivateCallback, &RoamMenuWindow::columnHeaderClickCB, this);
@@ -3475,8 +3478,8 @@ RoamMenuWindow::addToRowOfLabels(MsgScrollingList *msglist)
 				XmNalignment, XmALIGNMENT_BEGINNING,
 				XmNshadowThickness, 1,
 				XmNhighlightThickness, 0,
-				XmNmarginHeight, 1,
-				XmNmarginWidth, 2,
+				XmNmarginHeight, 2,
+				XmNmarginWidth, 6,
 				XmNtraversalOn, False,
 				NULL);
     XtAddCallback(_size_lbl, XmNactivateCallback, &RoamMenuWindow::columnHeaderClickCB, this);

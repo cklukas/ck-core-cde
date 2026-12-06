@@ -109,6 +109,9 @@ typedef struct {
    Widget tooltip_label;
    XtIntervalId tooltip_timer;
    int    tooltip_hover_day;
+   Pixel  cached_bg;
+   Pixel  cached_fg;
+   Boolean colors_cached;
 } XmMonthPanelPart;
 
 

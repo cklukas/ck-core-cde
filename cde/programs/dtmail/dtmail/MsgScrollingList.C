@@ -142,6 +142,12 @@ MsgScrollingList::MsgScrollingList(
     _header_info.header_name[4] = strdup(DtMailMessageTo);
 
     /* Add "unread" (bold + theme-aware accent), "starred" (amber), and "attach" (teal) renditions */
+    refreshThemeColors();
+}
+
+void
+MsgScrollingList::refreshThemeColors()
+{
     if (_w) {
         Display *dpy = XtDisplay(_w);
         Colormap cmap = DefaultColormapOfScreen(XtScreen(_w));
@@ -303,6 +309,9 @@ MsgScrollingList::MsgScrollingList(
                 XtVaSetValues(_w, XmNrenderTable, rt, NULL);
                 for (int ri = 0; ri < nrends; ri++) XmRenditionFree(rends[ri]);
                 XmRenderTableFree(rt);
+                if (XtIsRealized(_w)) {
+                    XClearArea(dpy, XtWindow(_w), 0, 0, 0, 0, True);
+                }
             }
         }
     }
@@ -3239,11 +3248,14 @@ static int
 label_x_after(Widget left, int column_x, int gap)
 {
     Position lx = 0;
+    Dimension cur_w = 0;
     XtWidgetGeometry pref;
     memset(&pref, 0, sizeof(pref));
-    XtVaGetValues(left, XmNx, &lx, NULL);
+    XtVaGetValues(left, XmNx, &lx, XmNwidth, &cur_w, NULL);
     XtQueryGeometry(left, NULL, &pref);
-    int min_x = (int)lx + ((pref.request_mode & CWWidth) ? (int)pref.width : 0) + gap;
+    int pref_w = (pref.request_mode & CWWidth) ? (int)pref.width : 0;
+    int lw = (int)cur_w > pref_w ? (int)cur_w : pref_w;
+    int min_x = (int)lx + lw + gap;
     return column_x > min_x ? column_x : min_x;
 }
 
@@ -3313,21 +3325,17 @@ MsgScrollingList::layoutLabels()
     XtVaSetValues(_sender_lbl, XmNx, n * char_width, NULL);
     n += sender_width;
 
-    XtQueryGeometry(_subject_lbl, NULL, &geom);
-    if (geom.x != (n * char_width)) {
-        geom.x = (n * char_width);
-        XtMoveWidget(_subject_lbl, geom.x, geom.y);
-    } // Move the X location of the subject title
-
-    XtVaSetValues(_subject_lbl, XmNx, n * char_width, NULL);
+    int min_gap = char_width > 8 ? char_width : 8;
+    int x = label_x_after(_sender_lbl, n * char_width, min_gap);
+    XtVaSetValues(_subject_lbl, XmNx, x, NULL);
     n += subject_width;
     // The header labels may use a wider font than the list, and the sort
     // column carries an indicator; never let a label run into its right
     // neighbour, which would paint over the indicator.
-    int x = label_x_after(_subject_lbl, n * char_width, char_width);
+    x = label_x_after(_subject_lbl, n * char_width, min_gap);
     XtVaSetValues(_date_lbl, XmNx, x, NULL);
     n += date_width;
-    x = label_x_after(_date_lbl, n * char_width, char_width);
+    x = label_x_after(_date_lbl, n * char_width, min_gap);
     XtVaSetValues(_size_lbl, XmNx, x, NULL);
 
     XmStringFree(xmstr);
