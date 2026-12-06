@@ -2206,6 +2206,10 @@ typedef struct _WmGlobalData
 
     Boolean     hasShape;                /* server supports Shape extension */
     int         shapeEventBase, shapeErrorBase;
+#ifdef HAVE_XRANDR
+    Boolean     hasRandr;                /* server supports RandR >= 1.2 */
+    int         randrEventBase, randrErrorBase;
+#endif
     /* Need to replay enter notify events on windows with the
        pointer that used to be modalized.  This is for pointer focus. */
     int         replayEnterEvent;

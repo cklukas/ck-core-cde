@@ -113,3 +113,16 @@ previous CDE workspace, while `dtstyle`'s **Mouse** dialog provides a
 **Touchpad** section controlling tap-to-click, natural scrolling, two-finger
 right-click, disable-while-typing, and disable-with-external-mouse across both
 `libinput` (Wayland) and `XInput2` (X11).
+
+## Live X11 DPI scaling
+
+On stock X.Org servers with RandR 1.2 or newer, `dtwm` publishes
+`_MOTIF_RANDR_OUTPUT_DPI = 1` (`XA_CARDINAL`, format 32) on the root window
+during startup before the Front Panel and session clients realize their shells,
+and forwards RandR root events to `XtDispatchEvent()`. When **Style Manager →
+Monitor** (`dtstyle`) applies a DPI change on X11, it updates each output's
+RandR `DPI` property, computes `XRRSetScreenSize()` physical dimensions from the
+primary (or first enabled) output's selected DPI, and updates `Xft.dpi` in the
+root `RESOURCE_MANAGER` property while preserving all other X resources so both
+running Motif shells and newly launched Xft clients reflect the new scale
+immediately.

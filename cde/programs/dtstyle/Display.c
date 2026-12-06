@@ -867,6 +867,105 @@ static void apply_ergonomics(
 #endif
 }
 
+static char *
+rewrite_resource_manager_xft_dpi(const char *src, size_t src_len, int dpi,
+                                 size_t *out_len)
+{
+    int effective_dpi = (dpi >= 48 && dpi <= 576) ? dpi : 96;
+    size_t cap = src_len + 64;
+    char *dst = (char *)malloc(cap);
+    if (!dst) {
+        if (out_len) *out_len = 0;
+        return nullptr;
+    }
+
+    size_t dpos = 0;
+    const char *p = src;
+    const char *end = (src && src_len > 0) ? (src + src_len) : nullptr;
+    while (p && p < end && *p != '\0') {
+        const char *nl = (const char *)memchr(p, '\n', (size_t)(end - p));
+        size_t llen = nl ? (size_t)(nl - p) : (size_t)(end - p);
+        const char *t = p;
+        size_t tlen = llen;
+        while (tlen > 0 && (*t == ' ' || *t == '\t')) {
+            t++;
+            tlen--;
+        }
+        bool is_xft_dpi = false;
+        if (tlen > 0) {
+            const char *k = t;
+            size_t klen = tlen;
+            if (*k == '*' || *k == '.') {
+                k++;
+                klen--;
+            }
+            if (klen >= 7 &&
+                strncasecmp(k, "Xft", 3) == 0 &&
+                (k[3] == '.' || k[3] == '*') &&
+                strncasecmp(k + 4, "dpi", 3) == 0) {
+                k += 7;
+                klen -= 7;
+                while (klen > 0 && (*k == ' ' || *k == '\t')) {
+                    k++;
+                    klen--;
+                }
+                if (klen > 0 && *k == ':') {
+                    is_xft_dpi = true;
+                }
+            }
+        }
+        if (!is_xft_dpi && llen > 0) {
+            memcpy(dst + dpos, p, llen);
+            dpos += llen;
+            dst[dpos++] = '\n';
+        }
+        if (!nl) break;
+        p = nl + 1;
+    }
+    int n = snprintf(dst + dpos, cap - dpos, "Xft.dpi:\t%d\n", effective_dpi);
+    if (n > 0 && (size_t)n < cap - dpos) {
+        dpos += (size_t)n;
+    }
+    dst[dpos] = '\0';
+    if (out_len) *out_len = dpos;
+    return dst;
+}
+
+#ifdef HAVE_XRANDR
+static void
+sync_x11_resource_manager_xft_dpi(int dpi)
+{
+    if (!style.display || style.root == None) return;
+
+    Atom actual_type = None;
+    int actual_format = 0;
+    unsigned long nitems = 0;
+    unsigned long bytes_after = 0;
+    unsigned char *prop = nullptr;
+    const char *src = nullptr;
+    size_t src_len = 0;
+
+    if (XGetWindowProperty(style.display, style.root, XA_RESOURCE_MANAGER,
+                           0, 262144L, False, XA_STRING,
+                           &actual_type, &actual_format,
+                           &nitems, &bytes_after, &prop) == Success) {
+        if (actual_type == XA_STRING && actual_format == 8 && prop && nitems > 0) {
+            src = (const char *)prop;
+            src_len = (size_t)nitems;
+        }
+    }
+
+    size_t new_len = 0;
+    char *new_rm = rewrite_resource_manager_xft_dpi(src, src_len, dpi, &new_len);
+    if (prop) XFree(prop);
+    if (!new_rm) return;
+
+    XChangeProperty(style.display, style.root, XA_RESOURCE_MANAGER, XA_STRING,
+                    8, PropModeReplace, (const unsigned char *)new_rm, (int)new_len);
+    free(new_rm);
+}
+#endif
+
 static void apply_outputs(const DispOutputInfo *arr, int count) {
     if (!arr || count <= 0) return;
 
@@ -900,21 +999,39 @@ static void apply_outputs(const DispOutputInfo *arr, int count) {
     XChangeProperty(style.display, style.root, opt_in, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&one, 1);
 
     int total_w = 320, total_h = 240;
+    RROutput primary_out = XRRGetOutputPrimary(style.display, style.root);
+    int primary_dpi = 0;
+    int first_enabled_dpi = 0;
     for (int i = 0; i < count; ++i) {
         if (!arr[i].enabled) continue;
         int r = arr[i].x + effective_w(&arr[i]);
         int b = arr[i].y + effective_h(&arr[i]);
         if (r > total_w) total_w = r;
         if (b > total_h) total_h = b;
+        if (arr[i].dpi >= 48 && arr[i].dpi <= 576) {
+            if (first_enabled_dpi == 0) first_enabled_dpi = arr[i].dpi;
+            if (primary_out != None && arr[i].rr_output == primary_out) {
+                primary_dpi = arr[i].dpi;
+            }
+        }
+    }
+    if (primary_dpi <= 0) {
+        primary_dpi = first_enabled_dpi > 0 ? first_enabled_dpi : 96;
     }
 
-    int mm_w = (int)((double)total_w * 25.4 / 96.0);
-    int mm_h = (int)((double)total_h * 25.4 / 96.0);
+    int mm_w = (int)lround((double)total_w * 25.4 / (double)primary_dpi);
+    int mm_h = (int)lround((double)total_h * 25.4 / (double)primary_dpi);
+    if (mm_w < 1) mm_w = 1;
+    if (mm_h < 1) mm_h = 1;
+
+    /* Update root RESOURCE_MANAGER Xft.dpi before broadcasting RandR changes
+     * so clients reacting to RRNotify/RRScreenChangeNotify see the new value. */
+    sync_x11_resource_manager_xft_dpi(primary_dpi);
 
     for (int i = 0; i < count; ++i) {
         const DispOutputInfo *o = &arr[i];
         if (o->rr_output == None) continue;
-        long dpi_val = o->dpi > 0 ? o->dpi : 96;
+        long dpi_val = (o->dpi >= 48 && o->dpi <= 576) ? o->dpi : 96;
         XRRChangeOutputProperty(
             style.display, o->rr_output, dpi_atom, XA_INTEGER, 32,
             PropModeReplace, (const unsigned char *)&dpi_val, 1
@@ -1108,7 +1225,7 @@ static void draw_x11_ident_badge_cb(Widget w, XtPointer client_data, XtPointer c
     cairo_text_extents_t ext = {0};
     cairo_text_extents(cr, num_str, &ext);
     double nx = (sz - ext.width) * 0.5 - ext.x_bearing;
-    double ny = (oname && oname[0]) ? 86.0 : 94.0;
+    double ny = (oname && oname[0]) ? 82.0 : 94.0;
 
     cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.62);
     cairo_move_to(cr, nx + 2.5, ny + 2.5);
@@ -1119,19 +1236,27 @@ static void draw_x11_ident_badge_cb(Widget w, XtPointer client_data, XtPointer c
     cairo_show_text(cr, num_str);
 
     if (oname && oname[0]) {
-        cairo_set_font_size(cr, 13.0);
+        double label_fs = 20.0;
+        const double max_w = (double)sz - 16.0;
         cairo_text_extents_t lext = {0};
+        cairo_set_font_size(cr, label_fs);
         cairo_text_extents(cr, oname, &lext);
+        if (lext.width > max_w && lext.width > 1.0) {
+            label_fs *= (max_w / lext.width);
+            if (label_fs < 14.0) label_fs = 14.0;
+            cairo_set_font_size(cr, label_fs);
+            cairo_text_extents(cr, oname, &lext);
+        }
         double lx = (sz - lext.width) * 0.5 - lext.x_bearing;
         if (lx < 8.0) lx = 8.0;
-        double ly = sz - 14.0;
+        double ly = sz - 16.0;
 
-        cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.55);
-        cairo_move_to(cr, lx + 1.0, ly + 1.0);
+        cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.62);
+        cairo_move_to(cr, lx + 1.2, ly + 1.2);
         cairo_show_text(cr, oname);
 
-        if (sel) cairo_set_source_rgba(cr, 0.99, 0.85, 0.42, 0.94);
-        else     cairo_set_source_rgba(cr, 0.86, 0.92, 0.96, 0.88);
+        if (sel) cairo_set_source_rgba(cr, 0.99, 0.85, 0.42, 0.96);
+        else     cairo_set_source_rgba(cr, 0.90, 0.95, 0.99, 0.94);
         cairo_move_to(cr, lx, ly);
         cairo_show_text(cr, oname);
     }

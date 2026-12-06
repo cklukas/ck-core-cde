@@ -47,7 +47,11 @@
 #include "WmIBitmap.h"
 #include "WmOL.h"
 #include <X11/Xos.h>
+#include <X11/Xatom.h>
 #include <X11/cursorfont.h>
+#ifdef HAVE_XRANDR
+#include <X11/extensions/Xrandr.h>
+#endif
 #ifdef HAVE_XCURSOR
 #include <X11/Xcursor/Xcursor.h>
 #endif
@@ -746,6 +750,40 @@ void InitWmGlobal (int argc, char *argv [], char *environ [])
 		    wmGD.hasShape = XShapeQueryExtension (DISPLAY,
 							  &wmGD.shapeEventBase,
 							  &wmGD.shapeErrorBase);
+#ifdef HAVE_XRANDR
+		    {
+			int rrMajor = 0, rrMinor = 0;
+
+			wmGD.hasRandr = False;
+			wmGD.randrEventBase = 0;
+			wmGD.randrErrorBase = 0;
+			if (XRRQueryExtension (DISPLAY,
+					       &wmGD.randrEventBase,
+					       &wmGD.randrErrorBase) &&
+			    XRRQueryVersion (DISPLAY, &rrMajor, &rrMinor) &&
+			    (rrMajor > 1 || (rrMajor == 1 && rrMinor >= 2)))
+			{
+			    Atom optIn = XInternAtom (DISPLAY,
+						      "_MOTIF_RANDR_OUTPUT_DPI",
+						      False);
+			    long one = 1L;
+
+			    wmGD.hasRandr = True;
+			    /* Publish live RandR DPI opt-in on this managed screen's
+			     * root window before DISPLAY1 opens and before any WM,
+			     * Front Panel, or session client shells realize. */
+			    XChangeProperty (DISPLAY,
+					     RootWindow (DISPLAY, sNum),
+					     optIn,
+					     XA_CARDINAL,
+					     32,
+					     PropModeReplace,
+					     (unsigned char *)&one,
+					     1);
+			    XSync (DISPLAY, False);
+			}
+		    }
+#endif /* HAVE_XRANDR */
 
                     wmGD.replayEnterEvent = False;
 		    wmGD.menuActive = nullptr;
@@ -850,6 +888,25 @@ void InitWmGlobal (int argc, char *argv [], char *environ [])
 		    ProcessWmResources ();
 
 		}
+#ifdef HAVE_XRANDR
+		else if (wmGD.hasRandr)
+		{
+		    Atom optIn = XInternAtom (DISPLAY,
+					      "_MOTIF_RANDR_OUTPUT_DPI",
+					      False);
+		    long one = 1L;
+
+		    XChangeProperty (DISPLAY,
+				     RootWindow (DISPLAY, sNum),
+				     optIn,
+				     XA_CARDINAL,
+				     32,
+				     PropModeReplace,
+				     (unsigned char *)&one,
+				     1);
+		    XSync (DISPLAY, False);
+		}
+#endif /* HAVE_XRANDR */
 		
 		InitWmScreen (&(wmGD.Screens[scr]), sNum);
 		wmGD.Screens[scr].managed = True;

@@ -61,6 +61,9 @@
 #include "WmProperty.h"
 #include "WmWinInfo.h"
 #include <X11/keysym.h>
+#ifdef HAVE_XRANDR
+#include <X11/extensions/Xrandr.h>
+#endif
 #include "WmWinState.h"
 #include "WmResNames.h"
 #include "WmResParse.h"
@@ -1054,6 +1057,19 @@ Boolean WmDispatchWsEvent (XEvent *event)
 	    HandleEwmhGenericEvent (event);
 	    break;
 	}
+
+#ifdef HAVE_XRANDR
+	default:
+	{
+	    if (wmGD.hasRandr &&
+		(event->type == wmGD.randrEventBase + RRScreenChangeNotify ||
+		 event->type == wmGD.randrEventBase + RRNotify))
+	    {
+		dispatchEvent = True;
+	    }
+	    break;
+	}
+#endif /* HAVE_XRANDR */
 
     } /* end of event.type switch */
 

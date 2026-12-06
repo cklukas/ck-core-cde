@@ -1,4 +1,18 @@
 2026-12-06
+- dtwm, dtstyle: enable live X11 DPI scaling on stock X.Org via XRandR >= 1.2:
+  - dtwm (WmInitWs.c, WmEvent.c): publish `_MOTIF_RANDR_OUTPUT_DPI = 1`
+    (`XA_CARDINAL`, format 32) on the root window at X11 startup before the
+    Front Panel and session shells realize, and forward RandR root events in
+    `WmDispatchWsEvent()` to `XtDispatchEvent()` so `libXm` rescales Motif
+    shells live when per-output RandR `DPI` changes.
+  - dtstyle (Display.c): compute `XRRSetScreenSize()` physical dimensions
+    (`mm_w`/`mm_h`) from the primary (or first enabled) output's selected DPI
+    instead of hardcoded 96 DPI, update `Xft.dpi` in the root
+    `RESOURCE_MANAGER` property while preserving all existing resources, and
+    increase the Monitor Identify overlay badge output-name font size (up to
+    20 px with shrink-to-fit) for crisp legibility.
+  - Added automated regression tests `dtwm/tests/check-dtwm-x11-randr-dpi.py`
+    and `dtstyle/tests/check-display-xft-dpi.{py,c}`.
 - types/dtwm.fp.src: make the default CDE Front Panel strictly self-contained
   for standalone ck-core-cde installations (Layer 1 of the two-layer Front Panel
   registration). Every main-panel control and subpanel item now launches only
