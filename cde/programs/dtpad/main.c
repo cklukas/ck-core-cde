@@ -1349,9 +1349,43 @@ GetAdjustedResizeHints(
     /* get Dt Editor widget size hints */
     DtEditorGetSizeHints(pPad->editor, pHints);
     
-    /* get the menu bar height */
+    /* get the menu bar height and single-row preferred width */
     XtSetArg(al[0], XmNheight, &MBheight);
     XtGetValues(pPad->menu_bar, al, 1);
+
+    /* Ensure min_width can always hold the menu bar on one row so the Help
+     * cascade does not wrap onto a second line at HiDPI or under Modern Motif. */
+    if (pPad->menu_bar != nullptr) {
+        WidgetList children = nullptr;
+        Cardinal num_children = 0;
+        Dimension mb_margin = 0, mb_spacing = 0, mb_shadow = 0;
+        XtVaGetValues(pPad->menu_bar,
+                      XmNchildren, &children,
+                      XmNnumChildren, &num_children,
+                      XmNmarginWidth, &mb_margin,
+                      XmNspacing, &mb_spacing,
+                      XmNshadowThickness, &mb_shadow,
+                      NULL);
+        int mb_min_w = 2 * ((int)mb_margin + (int)mb_shadow);
+        int managed_cnt = 0;
+        for (Cardinal i = 0; i < num_children; ++i) {
+            if (children[i] && XtIsManaged(children[i])) {
+                XtWidgetGeometry pref;
+                XtQueryGeometry(children[i], nullptr, &pref);
+                Dimension cw = (pref.request_mode & CWWidth) ? pref.width : children[i]->core.width;
+                mb_min_w += (int)cw + 2 * (int)children[i]->core.border_width;
+                managed_cnt++;
+            }
+        }
+        if (managed_cnt > 1) {
+            mb_min_w += (managed_cnt - 1) * (int)mb_spacing;
+        }
+        /* Extra breathing room for right-aligned Help menu gap */
+        mb_min_w += (int)mb_spacing * 2 + 16;
+        if (mb_min_w > pHints->min_width) {
+            pHints->min_width = mb_min_w;
+        }
+    }
 
     /* adjust the editor widget min height by menu bar height */
     pHints->min_height += MBheight;
@@ -1418,9 +1452,13 @@ SetPadGeometry(
      *        The min_width & min_height size hints include a character. */
     GetAdjustedResizeHints(pPad, &size_hints);	/* consider the menu bar */
     geometryWidth = geometryWidth * size_hints.width_inc +
-			size_hints.min_width - size_hints.width_inc;
+			size_hints.base_width;
     geometryHeight = geometryHeight * size_hints.height_inc +
-			size_hints.min_height - size_hints.height_inc;
+			size_hints.base_height;
+    if ((int)geometryWidth < size_hints.min_width)
+	geometryWidth = (unsigned int)size_hints.min_width;
+    if ((int)geometryHeight < size_hints.min_height)
+	geometryHeight = (unsigned int)size_hints.min_height;
 
      /* -----> allow for negative X and Y values */
     if (geometryBits & XValue) {

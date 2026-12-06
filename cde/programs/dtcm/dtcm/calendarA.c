@@ -569,6 +569,8 @@ repaint_proc(Widget canvas, XtPointer unused, XtPointer data)
 		if ((xc = c->xcontext)==nullptr)
 			return;
 
+		gr_sync_xcontext_colors(xc, canvas);
+
 		XtVaGetValues(canvas, XmNwidth, &w, XmNheight, &h, nullptr);
 
                 gr_set_clip_rectangles(calendar->xcontext, 0, 0, 

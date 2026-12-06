@@ -1836,6 +1836,58 @@ extractFontMetrics(
     
 
     *width = *height = 0;
+
+    /*
+     * Modern Motif renderTables using Xft (XmFONT_IS_XFT) are not
+     * XFontStruct or XFontSet entries.  Measure them through Motif's
+     * XmStringExtent so DtEditorGetSizeHints() computes DPI-accurate
+     * character cell increments instead of falling back to 6x13 fixed.
+     */
+    if (fontlist != nullptr) {
+        XmStringTag *tags = nullptr;
+        int ntags = XmRenderTableGetTags(fontlist, &tags);
+        Boolean has_xft = False;
+        XmStringTag xft_tag = nullptr;
+        for (int i = 0; i < ntags; ++i) {
+            XmRendition rend = XmRenderTableGetRendition(fontlist, tags[i]);
+            if (rend != nullptr) {
+                XmFontType ftype = XmFONT_IS_FONT;
+                Arg rarg[1];
+                XtSetArg(rarg[0], XmNfontType, &ftype);
+                XmRenditionRetrieve(rend, rarg, 1);
+                XmRenditionFree(rend);
+                if (ftype == XmFONT_IS_XFT) {
+                    has_xft = True;
+                    if (xft_tag == nullptr ||
+                        strcmp(tags[i], XmFONTLIST_DEFAULT_TAG) == 0) {
+                        xft_tag = tags[i];
+                    }
+                }
+            }
+        }
+        if (has_xft) {
+            XmString sample = xft_tag != nullptr
+                ? XmStringCreate((char *)"0000000000", xft_tag)
+                : XmStringCreateLocalized((char *)"0000000000");
+            if (sample != nullptr) {
+                Dimension sw = 0, sh = 0;
+                XmStringExtent(fontlist, sample, &sw, &sh);
+                XmStringFree(sample);
+                if (sw > 0 && sh > 0) {
+                    int cw = ((int)sw + 5) / 10;
+                    if (cw <= 0) cw = 1;
+                    *width = cw;
+                    *height = (int)sh;
+                    for (int i = 0; i < ntags; ++i) XtFree(tags[i]);
+                    XtFree((char *)tags);
+                    return;
+                }
+            }
+        }
+        for (int i = 0; i < ntags; ++i) XtFree(tags[i]);
+        XtFree((char *)tags);
+    }
+
     if (XmFontListInitFontContext(&context, fontlist)) {
 
        /*
@@ -8485,7 +8537,7 @@ DtEditorGetSizeHints(
      * character.
      */
     pHints->min_width  = pHints->base_width + pHints->width_inc;
-    pHints->min_height = pHints->base_width + pHints->height_inc +
+    pHints->min_height = pHints->base_height + pHints->height_inc +
                          statusHeight;
 
     pHints->flags = PMinSize | PResizeInc | PBaseSize;

@@ -306,6 +306,28 @@ apply_look(DtToolbar tb, Widget w, BtnData *bd)
 }
 
 static void
+row_expose_eh(Widget w, XtPointer client, XEvent *ev, Boolean *cont)
+{
+    DtToolbar tb = (DtToolbar)client;
+    (void)w;
+    (void)ev;
+    (void)cont;
+    if (!tb || tb->destroying || !tb->row)
+        return;
+    Pixel rbg = 0, rfg = 0;
+    XtVaGetValues(tb->row, XmNbackground, &rbg, XmNforeground, &rfg, NULL);
+    if (rbg == tb->bg && rfg == tb->fg)
+        return;
+    compute_palette(tb);
+    for (int i = 0; i < tb->n_entries; i++) {
+        if (tb->entries[i].w && tb->entries[i].bd)
+            apply_look(tb, tb->entries[i].w, (BtnData *)tb->entries[i].bd);
+    }
+    if (tb->overflow_btn)
+        apply_look(tb, tb->overflow_btn, NULL);
+}
+
+static void
 crossing_eh(Widget w, XtPointer client, XEvent *ev, Boolean *cont)
 {
     BtnData *bd = (BtnData *)client;
@@ -1841,6 +1863,7 @@ DtToolbarCreate(DtToolbarCatalog cat, Widget parent, const char *name,
                                        XmNrightAttachment, XmATTACH_FORM,
                                        XmNbottomAttachment, XmATTACH_FORM, NULL);
     XtAddCallback(tb->row, XmNresizeCallback, resize_cb, tb);
+    XtAddEventHandler(tb->row, ExposureMask, False, row_expose_eh, tb);
     XtAddEventHandler(tb->row, ButtonPressMask, False, press_eh, tb);
     if (cat->keyboard_focus)
         XtAddEventHandler(tb->row, KeyPressMask, False, key_eh, tb);

@@ -157,6 +157,7 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
   public:	
     		RoamMenuWindow(char*);
     virtual	~RoamMenuWindow();  
+    void		refreshThemeTints();
     virtual void initialize();
     virtual void manage();
 
@@ -636,6 +637,7 @@ class RoamMenuWindow : public MenuWindow, public AbstractEditorParent
     Widget		_hdr_date_lbl;
     Widget		_html_open_btn;
     Widget		_onboarding_bar;
+    Widget		_onboarding_lbl;
     Widget		_list_empty_w;
     Widget		_list_empty_label;
     Widget		_preview_empty_w;

@@ -381,6 +381,7 @@ extern void		gr_clear_clip_rectangles(new_XContext*);
 extern Boolean		gr_init(new_XContext*, Widget);
 extern new_XContext	*gr_create_xcontext(Calendar*, Widget, GR_depth,
 						   XtAppContext);
+extern void		gr_sync_xcontext_colors(new_XContext*, Widget);
 extern Boolean		today_inrange(Calendar*, time_t);
 extern void		update_browse_menu_names(Calendar*);
 extern char*		get_user_calendar(void);

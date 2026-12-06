@@ -705,6 +705,48 @@ gr_create_xcontext(Calendar *c, Widget widget, GR_depth depth, XtAppContext app)
 
         return xc;                                            
 }
+
+extern void
+gr_sync_xcontext_colors(new_XContext *xc, Widget widget)
+{
+        Pixel bg, fg;
+        GC hilight_gc;
+        XGCValues tmp_vals;
+
+        if (!xc || !widget || !xc->display)
+                return;
+
+        bg = xc->background;
+        fg = xc->foreground;
+        XtVaGetValues(widget,
+                      XmNbackground, &bg,
+                      XmNforeground, &fg,
+                      nullptr);
+        if (bg == xc->background && fg == xc->foreground)
+                return;
+
+        xc->background = bg;
+        xc->foreground = fg;
+        hilight_gc = XmParentHighlightGC(widget);
+        if (hilight_gc &&
+            XGetGCValues(xc->display, hilight_gc, GCForeground, &tmp_vals)) {
+                xc->hilight_color = tmp_vals.foreground;
+        }
+        if (xc->gcvals) {
+                xc->gcvals->foreground = fg;
+                xc->gcvals->background = bg;
+        }
+        if (xc->gc) {
+                XSetForeground(xc->display, xc->gc, fg);
+                XSetBackground(xc->display, xc->gc, bg);
+        }
+        if (xc->clear_gc)
+                XSetForeground(xc->display, xc->clear_gc, bg);
+        if (xc->invert_gc)
+                XSetForeground(xc->display, xc->invert_gc, bg);
+        if (xc->draw_gc)
+                XSetForeground(xc->display, xc->draw_gc, fg);
+}
  
  
 /*

@@ -1,4 +1,30 @@
 2026-12-06
+- libDtWidget (`Editor.c`, `Toolbar.c`), `dtpad` (`main.c`), `dtcm` (`graphics.c`,
+  `calendar.h`, `calendarA.c`), `dtfile` (`FileMgr.c`), `dtmail` (`MailQuickFilter.C`,
+  `RoamMenuWindow.{C,h}`):
+  - `DtEditor` (`extractFontMetrics`): measure `XmFONT_IS_XFT` render tables via
+    `XmStringExtent()` so `DtEditorGetSizeHints()` returns DPI-accurate character
+    cell increments instead of falling back to 6x13 fixed, and fix the
+    `min_height` base-dimension typo (`base_height` vs `base_width`).
+  - `dtpad` (`GetAdjustedResizeHints`, `SetPadGeometry`): enforce a minimum width
+    wide enough for the single-row menu bar so `Help` never wraps onto a second
+    line at 192 DPI or under Modern Motif.
+  - `DtToolbar` (`Toolbar.c`): add an `ExposureMask` handler on `tb->row` that
+    detects live palette changes and re-applies `apply_look()` across toolbar
+    buttons so `IMPORTANT` text+icon buttons (such as `dtmail`'s `New Message`)
+    never retain stale dark-mode foreground colors on Light themes.
+  - `dtcm`: add `gr_sync_xcontext_colors()` and invoke it during canvas repaint
+    so live Dark<->Light theme switches update `xc->background`/`xc->foreground`
+    and all canvas GCs (fixing stuck dark weekend columns and invisible day/week
+    labels in Light themes).
+  - `dtfile`: watch `_DT_COLOR_THEME_STATE` via a debounced `PropertyNotify`
+    dispatcher to refresh `file_window` and its clip window `XmNbackground`/
+    `XmNforeground` on live theme switches (fixing dark-on-dark icon canvas after
+    Dark->Light transitions).
+  - `dtmail`: attach quick-filter chips directly in `bar->form` so `Attach`
+    cannot wrap off-screen under Modern Motif padding, and refresh the
+    onboarding banner, message header card tints, and column header layout on
+    live `_DT_COLOR_THEME_STATE` theme switches.
 - dtcalc (motif.c): watch both `XA_RESOURCE_MANAGER` and `_DT_COLOR_THEME_STATE`
   in `dtcalc_property_dispatcher()` so the first Classic->Modern transition
   cannot race ahead of Motif live sync, and recompute saved shadows for flat

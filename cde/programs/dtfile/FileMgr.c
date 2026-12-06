@@ -388,6 +388,7 @@ typedef struct _ShelfPopupData
 typedef struct _ShelfSlotData ShelfSlotData;
 
 static void ShelfRegisterView(FileMgrRec *file_mgr_rec);
+static void dtfile_install_theme_dispatcher(Display *dpy);
 static void ShelfUnregisterView(FileMgrRec *file_mgr_rec);
 static void ShelfPopupDataFree(ShelfPopupData *data);
 static void ShelfItemPopup(
@@ -2141,6 +2142,8 @@ Create(
 
    XtSetArg (args[0], XmNbackground, select);
    XtSetValues (XtParent (file_mgr_rec->file_window), args, 1);
+
+   dtfile_install_theme_dispatcher(XtDisplay(mainWidget));
 
    if(fileMgrPopup.menu == nullptr)
       CreateFmPopup(file_mgr_rec->file_window);
@@ -6890,6 +6893,94 @@ ShelfRebuild(
    if (getenv("DTFILE_SHELF_DEBUG") != nullptr)
       XtAppAddTimeOut(XtWidgetToApplicationContext(file_mgr_rec->shelf_frame),
                       200, ShelfDebugDumpTimeout, (XtPointer)file_mgr_rec);
+}
+
+static XtEventDispatchProc dtfile_prev_prop_dispatcher = nullptr;
+static Atom dtfile_theme_state_atom = None;
+static XtIntervalId dtfile_theme_refresh_timer = (XtIntervalId)0;
+static Boolean dtfile_theme_dispatcher_installed = False;
+
+static void
+dtfile_theme_refresh_cb(XtPointer client_data, XtIntervalId *id)
+{
+   int i;
+
+   (void)client_data;
+   (void)id;
+   dtfile_theme_refresh_timer = (XtIntervalId)0;
+
+   for (i = 0; i < shelf_view_count; i++)
+   {
+      FileMgrRec *rec = shelf_views[i];
+      Pixel background = 0, foreground = 0;
+      Pixel top_shadow = 0, bottom_shadow = 0, select = 0;
+      Colormap colormap = 0;
+      Arg args[2];
+
+      if (!rec || !rec->main || !rec->file_window)
+         continue;
+      if (rec->file_window->core.being_destroyed ||
+          rec->main->core.being_destroyed)
+         continue;
+
+      XtSetArg(args[0], XmNbackground, &background);
+      XtSetArg(args[1], XmNcolormap, &colormap);
+      XtGetValues(rec->main, args, 2);
+
+      XmGetColors(XtScreen(rec->main), colormap, background,
+                  &foreground, &top_shadow, &bottom_shadow, &select);
+
+      XtSetArg(args[0], XmNbackground, select);
+      XtSetArg(args[1], XmNforeground, foreground);
+      XtSetValues(rec->file_window, args, 2);
+
+      if (XtParent(rec->file_window))
+      {
+         XtSetArg(args[0], XmNbackground, select);
+         XtSetValues(XtParent(rec->file_window), args, 1);
+      }
+
+      if (XtIsRealized(rec->file_window))
+      {
+         XClearArea(XtDisplay(rec->file_window),
+                    XtWindow(rec->file_window), 0, 0, 0, 0, True);
+      }
+   }
+}
+
+static Boolean
+dtfile_property_dispatcher(XEvent *event)
+{
+   Boolean handled = False;
+
+   if (dtfile_prev_prop_dispatcher)
+      handled = dtfile_prev_prop_dispatcher(event);
+
+   if (event && event->type == PropertyNotify &&
+       dtfile_theme_state_atom != None &&
+       event->xproperty.atom == dtfile_theme_state_atom &&
+       event->xproperty.window == DefaultRootWindow(event->xany.display) &&
+       shelf_view_count > 0 && shelf_views[0] && shelf_views[0]->main)
+   {
+      XtAppContext app = XtWidgetToApplicationContext(shelf_views[0]->main);
+      if (dtfile_theme_refresh_timer != (XtIntervalId)0)
+         XtRemoveTimeOut(dtfile_theme_refresh_timer);
+      dtfile_theme_refresh_timer =
+         XtAppAddTimeOut(app, 60, dtfile_theme_refresh_cb, nullptr);
+   }
+
+   return handled;
+}
+
+static void
+dtfile_install_theme_dispatcher(Display *dpy)
+{
+   if (dtfile_theme_dispatcher_installed || !dpy)
+      return;
+   dtfile_theme_state_atom = XInternAtom(dpy, "_DT_COLOR_THEME_STATE", False);
+   dtfile_prev_prop_dispatcher =
+      XtSetEventDispatcher(dpy, PropertyNotify, dtfile_property_dispatcher);
+   dtfile_theme_dispatcher_installed = True;
 }
 
 static void

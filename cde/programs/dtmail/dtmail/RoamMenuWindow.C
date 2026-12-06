@@ -444,6 +444,7 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
     _preview_empty_w = NULL;
     _html_open_btn = NULL;
     _onboarding_bar = NULL;
+    _onboarding_lbl = NULL;
     _onboarding_dismissed = FALSE;
     _auto_sync_timer = 0;
     _thread_mode = FALSE;
@@ -529,8 +530,11 @@ RoamMenuWindow::RoamMenuWindow (char *name) : MenuWindow ("dtmail", True)
 
 }
 
+static void dtmail_unregister_theme_window(RoamMenuWindow *rw);
+
 RoamMenuWindow::~RoamMenuWindow() 
 {
+    dtmail_unregister_theme_window(this);
     if (_focus_timer_id != 0) {
         XtRemoveTimeOut(_focus_timer_id);
         _focus_timer_id = 0;
@@ -825,6 +829,126 @@ dtmail_alloc_tinted_pixel(Widget w,
     return True;
 }
 
+static RoamMenuWindow **dtmail_theme_windows = NULL;
+static int dtmail_theme_window_count = 0;
+static XtEventDispatchProc dtmail_prev_prop_dispatcher = NULL;
+static Atom dtmail_theme_state_atom = None;
+static XtIntervalId dtmail_theme_refresh_timer = 0;
+static Boolean dtmail_theme_dispatcher_installed = False;
+
+static void
+dtmail_theme_refresh_cb(XtPointer client_data, XtIntervalId *id)
+{
+    (void)client_data;
+    (void)id;
+    dtmail_theme_refresh_timer = 0;
+    for (int i = 0; i < dtmail_theme_window_count; ++i) {
+        if (dtmail_theme_windows[i])
+            dtmail_theme_windows[i]->refreshThemeTints();
+    }
+}
+
+static Boolean
+dtmail_property_dispatcher(XEvent *event)
+{
+    Boolean handled = False;
+    if (dtmail_prev_prop_dispatcher)
+        handled = dtmail_prev_prop_dispatcher(event);
+    if (event && event->type == PropertyNotify &&
+        dtmail_theme_state_atom != None &&
+        event->xproperty.atom == dtmail_theme_state_atom &&
+        event->xproperty.window == DefaultRootWindow(event->xany.display) &&
+        dtmail_theme_window_count > 0 && dtmail_theme_windows[0] &&
+        dtmail_theme_windows[0]->baseWidget()) {
+        XtAppContext app = XtWidgetToApplicationContext(
+            dtmail_theme_windows[0]->baseWidget());
+        if (dtmail_theme_refresh_timer != 0)
+            XtRemoveTimeOut(dtmail_theme_refresh_timer);
+        dtmail_theme_refresh_timer =
+            XtAppAddTimeOut(app, 60, dtmail_theme_refresh_cb, NULL);
+    }
+    return handled;
+}
+
+static void
+dtmail_register_theme_window(RoamMenuWindow *rw, Display *dpy)
+{
+    if (!rw) return;
+    for (int i = 0; i < dtmail_theme_window_count; ++i) {
+        if (dtmail_theme_windows[i] == rw)
+            return;
+    }
+    dtmail_theme_windows = (RoamMenuWindow **)XtRealloc(
+        (char *)dtmail_theme_windows,
+        sizeof(RoamMenuWindow *) * (dtmail_theme_window_count + 1));
+    dtmail_theme_windows[dtmail_theme_window_count++] = rw;
+    if (!dtmail_theme_dispatcher_installed && dpy) {
+        dtmail_theme_state_atom = XInternAtom(dpy, "_DT_COLOR_THEME_STATE", False);
+        dtmail_prev_prop_dispatcher =
+            XtSetEventDispatcher(dpy, PropertyNotify, dtmail_property_dispatcher);
+        dtmail_theme_dispatcher_installed = True;
+    }
+}
+
+static void
+dtmail_unregister_theme_window(RoamMenuWindow *rw)
+{
+    for (int i = 0; i < dtmail_theme_window_count; ++i) {
+        if (dtmail_theme_windows[i] == rw) {
+            for (int j = i; j < dtmail_theme_window_count - 1; ++j)
+                dtmail_theme_windows[j] = dtmail_theme_windows[j + 1];
+            dtmail_theme_window_count--;
+            break;
+        }
+    }
+}
+
+void
+RoamMenuWindow::refreshThemeTints()
+{
+    if (_onboarding_bar && XtParent(_onboarding_bar)) {
+        Widget ob_parent = XtParent(_onboarding_bar);
+        Pixel ob_px = 0, pfg = 0;
+        XtVaGetValues(ob_parent, XmNforeground, &pfg, NULL);
+        if (dtmail_alloc_tinted_pixel(ob_parent, 0xe8e8, 0xb8b8, 0x4040, 0.16, &ob_px)) {
+            XtVaSetValues(_onboarding_bar, XmNbackground, ob_px, XmNforeground, pfg, NULL);
+            if (_onboarding_lbl)
+                XtVaSetValues(_onboarding_lbl, XmNbackground, ob_px, XmNforeground, pfg, NULL);
+        }
+    }
+    if (_header_card && XtParent(_header_card)) {
+        Widget hc_parent = XtParent(_header_card);
+        Display *dpy = XtDisplay(hc_parent);
+        Colormap cmap = DefaultColormapOfScreen(XtScreen(hc_parent));
+        Pixel bg = 0, fg = 0;
+        XtVaGetValues(hc_parent, XmNbackground, &bg, XmNforeground, &fg, NULL);
+        XColor bgc;
+        memset(&bgc, 0, sizeof(bgc));
+        bgc.pixel = bg;
+        if (dpy && XQueryColor(dpy, cmap, &bgc)) {
+            int luma = (int)((bgc.red * 299UL + bgc.green * 587UL + bgc.blue * 114UL) / 1000UL);
+            Pixel card_px = 0;
+            unsigned short tr = (luma < 32768) ? 0x4a4a : 0xffff;
+            unsigned short tg = (luma < 32768) ? 0x5252 : 0xffff;
+            unsigned short tb = (luma < 32768) ? 0x5c5c : 0xffff;
+            if (dtmail_alloc_tinted_pixel(hc_parent, tr, tg, tb, 0.22, &card_px)) {
+                XtVaSetValues(_header_card, XmNbackground, card_px, XmNforeground, fg, NULL);
+                if (_hdr_subject_lbl)
+                    XtVaSetValues(_hdr_subject_lbl, XmNbackground, card_px, XmNforeground, fg, NULL);
+                if (_hdr_date_lbl)
+                    XtVaSetValues(_hdr_date_lbl, XmNbackground, card_px, XmNforeground, fg, NULL);
+                if (_hdr_from_lbl)
+                    XtVaSetValues(_hdr_from_lbl, XmNbackground, card_px, XmNforeground, fg, NULL);
+                if (_hdr_to_lbl)
+                    XtVaSetValues(_hdr_to_lbl, XmNbackground, card_px, XmNforeground, fg, NULL);
+            }
+        }
+    }
+    if (_list && _sender_lbl && _subject_lbl && _date_lbl && _size_lbl) {
+        _list->layoutLabels(_sender_lbl, _subject_lbl, _date_lbl, _size_lbl);
+    }
+}
+
 Widget
 RoamMenuWindow::createWorkArea(Widget parent)
 {
@@ -991,7 +1115,7 @@ RoamMenuWindow::createWorkArea(Widget parent)
 
     XmString ob_lbl_s = XmStringCreateLocalized(
         (char *)"Add an email account (Gmail, iCloud, Fastmail, M365, IMAP).");
-    Widget ob_lbl = XtVaCreateManagedWidget("OnboardingLabel", xmLabelWidgetClass,
+    _onboarding_lbl = XtVaCreateManagedWidget("OnboardingLabel", xmLabelWidgetClass,
         _onboarding_bar,
         XmNlabelString, ob_lbl_s,
         XmNalignment, XmALIGNMENT_BEGINNING,
@@ -1006,9 +1130,10 @@ RoamMenuWindow::createWorkArea(Widget parent)
         Pixel ob_px = 0;
         if (dtmail_alloc_tinted_pixel(_onboarding_bar, 0xe8e8, 0xb8b8, 0x4040, 0.16, &ob_px)) {
             XtVaSetValues(_onboarding_bar, XmNbackground, ob_px, NULL);
-            XtVaSetValues(ob_lbl, XmNbackground, ob_px, NULL);
+            XtVaSetValues(_onboarding_lbl, XmNbackground, ob_px, NULL);
         }
     }
+    dtmail_register_theme_window(this, XtDisplay(parent));
     refreshOnboardingBanner();
 
     _list = new MsgScrollingList( this, form2, "Message_List");
