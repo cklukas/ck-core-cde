@@ -182,7 +182,23 @@
 #include "NavModel.h"
 #include "DtSvcInternal.h"
 
+#include <math.h>
 #include <stdarg.h>
+
+/* From Motif ABI 9 live DPI scaling (libXm.so.9) */
+typedef void (*_DtFileXmScaleChangeProc)(Widget widget,
+                                         double old_scale,
+                                         double new_scale,
+                                         XtPointer closure);
+extern Boolean _XmRegisterScaleChange(Widget widget,
+                                      _DtFileXmScaleChangeProc proc,
+                                      XtPointer closure);
+extern void _XmUnregisterScaleChange(Widget widget,
+                                     _DtFileXmScaleChangeProc proc,
+                                     XtPointer closure);
+
+static void FileMgrScaleChangedCB(Widget w, double old_scale, double new_scale,
+                                  XtPointer closure);
 
 unsigned char
 FileMgrGetIconAlignment(const FileMgrData *file_mgr_data)
@@ -1635,6 +1651,7 @@ Create(
    file_mgr_rec->shelf_slot_width = 140;
    file_mgr_rec->shelf_slot_height = 0;
    file_mgr_rec->shelf_icon_px = 0;
+   file_mgr_rec->scale_relayout_timer = (XtIntervalId)0;
    ShelfRegisterView(file_mgr_rec);
 
    /* set up translations in main edit widget */
@@ -1684,6 +1701,8 @@ Create(
    delete_window = XmInternAtom (XtDisplay (shell), "WM_DELETE_WINDOW", False);
    XmAddWMProtocolCallback (shell, delete_window, SystemClose,
                             (XtPointer)file_mgr_rec);
+   (void)_XmRegisterScaleChange(shell, FileMgrScaleChangedCB,
+                                (XtPointer)file_mgr_rec);
 
    file_mgr_rec->main = mainWidget = XmCreateMainWindow (shell, "main", args, 1);
    XtManageChild (mainWidget);
@@ -3455,11 +3474,81 @@ FreeValues(
  ************************************************************************/
 
 static void
+FileMgrScaleRelayoutTimeoutCB(
+        XtPointer client_data,
+        XtIntervalId *id )
+{
+   FileMgrRec *file_mgr_rec = (FileMgrRec *)client_data;
+   DialogData *dialog_data;
+   FileMgrData *file_mgr_data;
+
+   (void)id;
+   if (file_mgr_rec == nullptr)
+      return;
+   file_mgr_rec->scale_relayout_timer = (XtIntervalId)0;
+
+   if (file_mgr_rec->shell == nullptr || file_mgr_rec->file_window == nullptr)
+      return;
+
+   dialog_data = _DtGetInstanceData((XtPointer)file_mgr_rec);
+   if (dialog_data == nullptr)
+      return;
+   file_mgr_data = (FileMgrData *)dialog_data->data;
+   if (file_mgr_data == nullptr)
+      return;
+
+   UpdateHeaders(file_mgr_rec, file_mgr_data, True);
+   FileMgrRedisplayFiles(file_mgr_rec, file_mgr_data, False);
+   if (file_mgr_rec->iconic_path_da != nullptr &&
+       XtIsRealized(file_mgr_rec->iconic_path_da))
+   {
+      XClearArea(XtDisplay(file_mgr_rec->iconic_path_da),
+                 XtWindow(file_mgr_rec->iconic_path_da),
+                 0, 0, 0, 0, True);
+   }
+}
+
+static void
+FileMgrScaleChangedCB(
+        Widget w,
+        double old_scale,
+        double new_scale,
+        XtPointer closure )
+{
+   FileMgrRec *file_mgr_rec = (FileMgrRec *)closure;
+
+   (void)w;
+   if (file_mgr_rec == nullptr || file_mgr_rec->shell == nullptr)
+      return;
+   if (fabs(new_scale - old_scale) < 0.02)
+      return;
+
+   if (file_mgr_rec->scale_relayout_timer != (XtIntervalId)0)
+   {
+      XtRemoveTimeOut(file_mgr_rec->scale_relayout_timer);
+      file_mgr_rec->scale_relayout_timer = (XtIntervalId)0;
+   }
+   file_mgr_rec->scale_relayout_timer = XtAppAddTimeOut(
+      XtWidgetToApplicationContext(file_mgr_rec->shell), 0,
+      FileMgrScaleRelayoutTimeoutCB, (XtPointer)file_mgr_rec);
+}
+
+static void
 Destroy(
         XtPointer recordPtr )
 {
    FileMgrRec *file_mgr_rec = (FileMgrRec *) recordPtr;
 
+   if (file_mgr_rec->scale_relayout_timer != (XtIntervalId)0)
+   {
+      XtRemoveTimeOut(file_mgr_rec->scale_relayout_timer);
+      file_mgr_rec->scale_relayout_timer = (XtIntervalId)0;
+   }
+   if (file_mgr_rec->shell != nullptr)
+   {
+      _XmUnregisterScaleChange(file_mgr_rec->shell, FileMgrScaleChangedCB,
+                               (XtPointer)file_mgr_rec);
+   }
    ShelfUnregisterView(file_mgr_rec);
    DtfileToolbarDetach(file_mgr_rec);
    XtDestroyWidget(file_mgr_rec->shell);

@@ -376,7 +376,7 @@ static XtResource resources[] =
 	{
 		XmNfontList,
 		XmCFontList, XmRFontList, sizeof (XmFontList),
-		I_Offset (font_list), XmRString, "Fixed"
+		I_Offset (font_list), XmRImmediate, (XtPointer) nullptr
 	},
 	{
 		XmNimageName,
@@ -1956,8 +1956,36 @@ Initialize(
 */
 	if (G_FontList (new) == nullptr)
 		G_FontList (new) =
-			XmeGetDefaultRenderTable ((Widget)new, XmBUTTON_FONTLIST);
-	G_FontList (new) = XmFontListCopy (G_FontList (new));
+			XmeGetDefaultRenderTable ((Widget)new, XmLABEL_FONTLIST);
+	if (G_FontList (new) == nullptr)
+	{
+		XmFontListEntry entry = XmFontListEntryLoad (
+			XtDisplay (new), "fixed",
+			XmFONT_IS_FONT, XmFONTLIST_DEFAULT_TAG);
+		if (entry != nullptr)
+		{
+			G_FontList (new) = XmFontListAppendEntry (nullptr, entry);
+			XmFontListEntryFree (&entry);
+		}
+	}
+	else
+	{
+		G_FontList (new) = XmFontListCopy (G_FontList (new));
+	}
+	if (G_FontList (new) != nullptr)
+	{
+		double target_dpi = IconDpiScale (new) * 96.0;
+		if (_XmRenderTableNeedsXftDpi (G_FontList (new), target_dpi))
+		{
+			XmRenderTable scaled_fl = _XmRenderTableCloneForDpi (
+				G_FontList (new), XtDisplay (new), target_dpi);
+			if (scaled_fl != nullptr)
+			{
+				XmFontListFree (G_FontList (new));
+				G_FontList (new) = scaled_fl;
+			}
+		}
+	}
 
 	if (G_String (new) == XmUNSPECIFIED_STRING)
 		G_String (new) = (_XmString) nullptr;
@@ -2114,16 +2142,64 @@ IconScaleChanged(
 		}
 	}
 
-	if (G_ImageName (g) != nullptr &&
-	    G_MaxPixmapWidth (g) == 0 && G_MaxPixmapHeight (g) == 0)
+	if (G_ImageName (g) != nullptr)
 	{
+		if (old_scale > 0.25 && fabs (new_scale - old_scale) >= 0.02)
+		{
+			double ratio = new_scale / old_scale;
+			if (G_MaxPixmapWidth (g) > 0)
+			{
+				long sw_max = lround ((double) G_MaxPixmapWidth (g) * ratio);
+				if (sw_max < 1)
+					sw_max = 1;
+				G_MaxPixmapWidth (g) = (Dimension) sw_max;
+			}
+			if (G_MaxPixmapHeight (g) > 0)
+			{
+				long sh_max = lround ((double) G_MaxPixmapHeight (g) * ratio);
+				if (sh_max < 1)
+					sh_max = 1;
+				G_MaxPixmapHeight (g) = (Dimension) sh_max;
+			}
+		}
+
 		Pixmap new_pm = LoadIconPixmapForGadget (
 			g, G_ImageName (g), G_PixmapForeground (g), G_PixmapBackground (g));
 		if (new_pm != XmUNSPECIFIED_PIXMAP && new_pm != None)
 		{
 			if (new_pm == G_Pixmap (g))
 			{
-				XmDestroyPixmap (XtScreen (g), new_pm);
+				Window root;
+				int int_x = 0, int_y = 0;
+				unsigned int int_w = 0, int_h = 0, int_bw = 0, depth = 0;
+
+				XGetGeometry (dpy, G_Pixmap (g),
+				              &root, &int_x, &int_y,
+				              &int_w, &int_h, &int_bw, &depth);
+				MaybeScaleLoadedPixmap (g, &int_w, &int_h, depth);
+				if (G_Pixmap (g) != new_pm)
+				{
+					/* MaybeScaleLoadedPixmap already released one ref of new_pm;
+					 * release the extra ref returned by LoadIconPixmapForGadget. */
+					XmDestroyPixmap (XtScreen (g), new_pm);
+					G_PixmapWidth (g) = Limit ((Dimension) int_w, G_MaxPixmapWidth (g));
+					G_PixmapHeight (g) = Limit ((Dimension) int_h, G_MaxPixmapHeight (g));
+					changed = True;
+					need_gc_update = True;
+				}
+				else
+				{
+					Dimension lim_w = Limit ((Dimension) int_w, G_MaxPixmapWidth (g));
+					Dimension lim_h = Limit ((Dimension) int_h, G_MaxPixmapHeight (g));
+					XmDestroyPixmap (XtScreen (g), new_pm);
+					if (lim_w != G_PixmapWidth (g) || lim_h != G_PixmapHeight (g))
+					{
+						G_PixmapWidth (g) = lim_w;
+						G_PixmapHeight (g) = lim_h;
+						changed = True;
+						need_gc_update = True;
+					}
+				}
 			}
 			else
 			{
@@ -2771,9 +2847,21 @@ SetValues(
 				G_FontList (new) = G_FontList (current);
 			else
 			{
+				double target_dpi = IconDpiScale (new) * 96.0;
 				XmFontListFree (G_FontList (current));
 				G_FontList (new) =
 					XmFontListCopy (G_FontList (new));
+				if (G_FontList (new) != nullptr &&
+				    _XmRenderTableNeedsXftDpi (G_FontList (new), target_dpi))
+				{
+					XmRenderTable scaled_fl = _XmRenderTableCloneForDpi (
+						G_FontList (new), XtDisplay (new), target_dpi);
+					if (scaled_fl != nullptr)
+					{
+						XmFontListFree (G_FontList (new));
+						G_FontList (new) = scaled_fl;
+					}
+				}
 			}
 		}
 		if (G_String (new))

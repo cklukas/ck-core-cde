@@ -729,10 +729,10 @@ void GenerateFrameDisplayLists (ClientData *pcd)
 		    pcd->pclientBottomShadows, 
 		    0, 0, 
 		    pcd->frameInfo.width, pcd->frameInfo.height,
-		    FRAME_EXTERNAL_SHADOW_WIDTH,
-		    FRAME_EXTERNAL_SHADOW_WIDTH,
-		    FRAME_EXTERNAL_SHADOW_WIDTH,
-		    FRAME_EXTERNAL_SHADOW_WIDTH);
+		    EXTERNAL_BEVEL(pcd),
+		    EXTERNAL_BEVEL(pcd),
+		    EXTERNAL_BEVEL(pcd),
+		    EXTERNAL_BEVEL(pcd));
 
 	if ((pcd->internalBevel > 1) &&
 	    !matte_width && 

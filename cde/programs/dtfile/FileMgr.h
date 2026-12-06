@@ -381,6 +381,7 @@ typedef struct
    Widget preferencesBtn_child;
    Widget defaultEnvBtn_child;
    Widget filterBtn_child;
+   XtIntervalId scale_relayout_timer;
 } FileMgrRec;
 
 typedef struct

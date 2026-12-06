@@ -129,6 +129,19 @@ static int get_client_frame_info(Display *dpy, Window client, Window *frame_out,
     return 1;
 }
 
+static int get_icon_max_size(Display *dpy, int *max_w_out, int *max_h_out) {
+    XIconSize *sizes = NULL;
+    int count = 0;
+    if (!XGetIconSizes(dpy, DefaultRootWindow(dpy), &sizes, &count) ||
+        sizes == NULL || count <= 0) {
+        return 0;
+    }
+    *max_w_out = sizes[0].max_width;
+    *max_h_out = sizes[0].max_height;
+    XFree(sizes);
+    return 1;
+}
+
 static int test_live_dpi_cycle(Display *dpy) {
     Window root = DefaultRootWindow(dpy);
     Window client = XCreateSimpleWindow(dpy, root, 100, 100, 240, 160, 0, 0, 0xffffff);
@@ -148,7 +161,13 @@ static int test_live_dpi_cycle(Display *dpy) {
         fprintf(stderr, "Client was not framed at 96 DPI\n");
         return 30;
     }
-    printf("96dpi frame=0x%lx top=%d\n", (unsigned long)frame_96, top_96);
+    int icon_w_96 = 0, icon_h_96 = 0;
+    if (!get_icon_max_size(dpy, &icon_w_96, &icon_h_96) || icon_w_96 <= 0) {
+        fprintf(stderr, "WM_ICON_SIZE missing at 96 DPI\n");
+        return 30;
+    }
+    printf("96dpi frame=0x%lx top=%d icon_max=%dx%d\n",
+           (unsigned long)frame_96, top_96, icon_w_96, icon_h_96);
 
     /* Switch RandR output DPI to 192 (2x) and wait for debounced restart */
     int rc = set_randr_dpi(dpy, 192);
@@ -179,7 +198,16 @@ static int test_live_dpi_cycle(Display *dpy) {
                 (unsigned long)last_f, last_t);
         return 31;
     }
-    printf("192dpi frame=0x%lx top=%d\n", (unsigned long)frame_192, top_192);
+    int icon_w_192 = 0, icon_h_192 = 0;
+    if (!get_icon_max_size(dpy, &icon_w_192, &icon_h_192) ||
+        icon_w_192 < (icon_w_96 * 3) / 2 || icon_h_192 < (icon_h_96 * 3) / 2) {
+        fprintf(stderr, "dtwm did not rescale WM_ICON_SIZE at 192 DPI "
+                "(96dpi=%dx%d, 192dpi=%dx%d)\n",
+                icon_w_96, icon_h_96, icon_w_192, icon_h_192);
+        return 31;
+    }
+    printf("192dpi frame=0x%lx top=%d icon_max=%dx%d\n",
+           (unsigned long)frame_192, top_192, icon_w_192, icon_h_192);
 
     /* Drain any ReparentNotify from the 192 DPI restart, then ensure no
      * further restarts occur over a 500ms settle window. */
@@ -224,7 +252,16 @@ static int test_live_dpi_cycle(Display *dpy) {
                 (unsigned long)last_bf, last_bt);
         return 33;
     }
-    printf("deleted_dpi frame=0x%lx top=%d\n", (unsigned long)frame_back, top_back);
+    int icon_w_back = 0, icon_h_back = 0;
+    if (!get_icon_max_size(dpy, &icon_w_back, &icon_h_back) ||
+        icon_w_back > icon_w_96 + 2 || icon_h_back > icon_h_96 + 2) {
+        fprintf(stderr, "dtwm did not restore WM_ICON_SIZE after deleting DPI property "
+                "(96dpi=%dx%d, back=%dx%d)\n",
+                icon_w_96, icon_h_96, icon_w_back, icon_h_back);
+        return 33;
+    }
+    printf("deleted_dpi frame=0x%lx top=%d icon_max=%dx%d\n",
+           (unsigned long)frame_back, top_back, icon_w_back, icon_h_back);
 
     XDestroyWindow(dpy, client);
     XSync(dpy, False);
@@ -271,7 +308,7 @@ def main() -> int:
         print(f"check-dtwm-x11-randr-dpi: missing dtwm binary {dtwm_path}", file=sys.stderr)
         return 1
 
-    with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as tmp:
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"), ignore_cleanup_errors=True) as tmp:
         tmp_path = Path(tmp)
         probe_c = tmp_path / "probe.c"
         probe_bin = tmp_path / "probe"
@@ -318,8 +355,7 @@ def main() -> int:
 
             dtwm = subprocess.Popen(
                 [str(dtwm_path),
-                 "-xrm", "Dtwm*useFrontPanel: False",
-                 "-xrm", "*appearanceProfile: modern_light"],
+                 "-xrm", "Dtwm*useFrontPanel: False"],
                 env=env,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,

@@ -2594,9 +2594,9 @@ _WmFontListDefault (Widget widget, int offset, XrmValue *value)
 
     (void)offset;
     renderTable = nullptr;
-    if (widget != nullptr && wmGD.appearanceProfile != XmAPPEARANCE_CLASSIC)
+    if (widget != nullptr)
     {
-	scale = (wmGD.dpiScale > 0.0) ? wmGD.dpiScale : 1.0;
+	scale = (wmGD.dpiScale > 0.25) ? wmGD.dpiScale : 1.0;
 	renderTable = _XmAppearanceCreateRenderTable (
 	    widget, XmAPPEARANCE_ROLE_SECTION, scale);
     }
@@ -4833,6 +4833,14 @@ MakeAppearanceResources (WmScreenData *pSD, AppearanceData *pAData, Boolean make
     }
     else
     {
+	unsigned int titlePad = WM_TITLE_BAR_PADDING;
+	if (wmGD.dpiScale > 1.05)
+	{
+	    unsigned int scaledPad =
+		(unsigned int)lround ((double)WM_TITLE_BAR_PADDING * wmGD.dpiScale);
+	    if (scaledPad > titlePad)
+		titlePad = scaledPad;
+	}
 	if (pAData->font == nullptr)
 	{
 	    pAData->font = XLoadQueryFont (DISPLAY, "fixed");
@@ -4848,16 +4856,16 @@ MakeAppearanceResources (WmScreenData *pSD, AppearanceData *pAData, Boolean make
 	}
 	if (extHeight > 0)
 	{
-	    pAData->titleHeight = extHeight + WM_TITLE_BAR_PADDING;
+	    pAData->titleHeight = extHeight + titlePad;
 	}
 	else if (pAData->font != nullptr)
 	{
 	    pAData->titleHeight = (pAData->font)->ascent +
-		(pAData->font)->descent + WM_TITLE_BAR_PADDING;
+		(pAData->font)->descent + titlePad;
 	}
 	else
 	{
-	    pAData->titleHeight = 16 + WM_TITLE_BAR_PADDING;
+	    pAData->titleHeight = 16 + titlePad;
 	}
     }
 
@@ -5208,6 +5216,18 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
      */
 
 
+    if (wmGD.dpiScale > 1.05)
+    {
+	pSD->iconImageMinimum.width =
+	    (int) lround ((double) pSD->iconImageMinimum.width * wmGD.dpiScale);
+	pSD->iconImageMinimum.height =
+	    (int) lround ((double) pSD->iconImageMinimum.height * wmGD.dpiScale);
+	pSD->iconImageMaximum.width =
+	    (int) lround ((double) pSD->iconImageMaximum.width * wmGD.dpiScale);
+	pSD->iconImageMaximum.height =
+	    (int) lround ((double) pSD->iconImageMaximum.height * wmGD.dpiScale);
+    }
+
     if (pSD->iconImageMinimum.width < ICON_IMAGE_MIN_WIDTH)
     {
 	pSD->iconImageMinimum.width = ICON_IMAGE_MIN_WIDTH;
@@ -5321,8 +5341,17 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
     }
 
 
-    pSD->externalBevel = FRAME_EXTERNAL_SHADOW_WIDTH;
-    pSD->joinBevel = FRAME_INTERNAL_SHADOW_WIDTH;
+    {
+	double bevelScale = (wmGD.dpiScale > 0.25) ? wmGD.dpiScale : 1.0;
+	pSD->externalBevel =
+	    (int) lround ((double) FRAME_EXTERNAL_SHADOW_WIDTH * bevelScale);
+	if (pSD->externalBevel < (int) FRAME_EXTERNAL_SHADOW_WIDTH)
+	    pSD->externalBevel = (int) FRAME_EXTERNAL_SHADOW_WIDTH;
+	pSD->joinBevel =
+	    (int) lround ((double) FRAME_INTERNAL_SHADOW_WIDTH * bevelScale);
+	if (pSD->joinBevel < FRAME_INTERNAL_SHADOW_WIDTH)
+	    pSD->joinBevel = FRAME_INTERNAL_SHADOW_WIDTH;
+    }
     if (pSD->frameBorderWidth < 
 	   (pSD->externalBevel + MIN_INTERNAL_BEVEL))
     {

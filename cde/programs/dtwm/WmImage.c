@@ -34,6 +34,7 @@
  * Included Files:
  */
 
+#include <math.h>
 #include "WmGlobal.h"
 
 #define MWM_NEED_IIMAGE
@@ -351,33 +352,32 @@ Pixmap MakeCachedIconPixmap (ClientData *pCD, int bitmapIndex, Pixmap mask)
 } /* END OF FUNCTION MakeCachedIconPixmap */
 
 static Pixmap
-ScalePixmap(Display *display, Window root, Pixmap pixmap,
-            unsigned int width, unsigned int height,
-            unsigned int depth, unsigned int scale)
+ScalePixmapToSize(Display *display, Window root, Pixmap pixmap,
+                  unsigned int srcWidth, unsigned int srcHeight,
+                  unsigned int dstWidth, unsigned int dstHeight,
+                  unsigned int depth)
 {
     Pixmap scaledPixmap;
     XImage *image;
     GC gc;
     XGCValues gcv;
-    unsigned int scaledWidth;
-    unsigned int scaledHeight;
     unsigned int x;
     unsigned int y;
 
-    if (!pixmap || scale <= 1 || width == 0 || height == 0)
+    if (!pixmap || srcWidth == 0 || srcHeight == 0 ||
+        dstWidth == 0 || dstHeight == 0)
     {
         return None;
     }
 
-    scaledWidth = width * scale;
-    scaledHeight = height * scale;
-    scaledPixmap = XCreatePixmap(display, root, scaledWidth, scaledHeight, depth);
+    scaledPixmap = XCreatePixmap(display, root, dstWidth, dstHeight, depth);
     if (!scaledPixmap)
     {
         return None;
     }
 
-    image = XGetImage(display, pixmap, 0, 0, width, height, AllPlanes, ZPixmap);
+    image = XGetImage(display, pixmap, 0, 0, srcWidth, srcHeight,
+                      AllPlanes, ZPixmap);
     if (!image)
     {
         XFreePixmap(display, scaledPixmap);
@@ -396,19 +396,20 @@ ScalePixmap(Display *display, Window root, Pixmap pixmap,
         return None;
     }
 
-    XFillRectangle(display, scaledPixmap, gc, 0, 0, scaledWidth, scaledHeight);
+    XFillRectangle(display, scaledPixmap, gc, 0, 0, dstWidth, dstHeight);
 
-    for (y = 0; y < height; y++)
+    for (y = 0; y < dstHeight; y++)
     {
-        for (x = 0; x < width; x++)
+        unsigned int sy = (unsigned int)((unsigned long)y * srcHeight / dstHeight);
+        for (x = 0; x < dstWidth; x++)
         {
-            Pixel pixel = XGetPixel(image, x, y);
+            unsigned int sx = (unsigned int)((unsigned long)x * srcWidth / dstWidth);
+            Pixel pixel = XGetPixel(image, (int)sx, (int)sy);
 
             if (pixel)
             {
                 XSetForeground(display, gc, pixel);
-                XFillRectangle(display, scaledPixmap, gc,
-                               x * scale, y * scale, scale, scale);
+                XDrawPoint(display, scaledPixmap, gc, (int)x, (int)y);
             }
         }
     }
@@ -479,7 +480,9 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
     unsigned int drawHeight = height;
     unsigned int copyWidth = width;
     unsigned int copyHeight = height;
-    unsigned int scale = 1;
+    unsigned int dstWidth = width;
+    unsigned int dstHeight = height;
+    double targetScale = 1.0;
 
     if ((top_rects == nullptr) && 
 	(top_rects = AllocateRList 
@@ -509,42 +512,66 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
     }
 
     /*
-     * Optional upscaling to make small client icons more visible in the icon
-     * frame. Avoid upscaling icons that are already large enough: if doubling
-     * would exceed the configured maximum icon image size, keep the source
-     * unscaled to prevent a "zoomed/cropped" look.
+     * Upscale desktop icon pixmaps for HiDPI (wmGD.dpiScale > 1.05) and/or
+     * doubleIconSize when the source icon is smaller than iconImageMaximum.
+     * Avoid upscaling icons that already fill iconImageMaximum.
      */
-    scale = 1;
-    if (pSD->doubleIconSize)
+    if (wmGD.dpiScale > 1.05)
     {
-	unsigned int maxW = pSD->iconImageMaximum.width;
-	unsigned int maxH = pSD->iconImageMaximum.height;
+	targetScale = wmGD.dpiScale;
+    }
+    if (pSD->doubleIconSize && targetScale < 2.0)
+    {
+	targetScale = 2.0;
+    }
+    if (targetScale > 1.05 && iconWidth > 0 && iconHeight > 0)
+    {
+	unsigned int maxW = (unsigned int)pSD->iconImageMaximum.width;
+	unsigned int maxH = (unsigned int)pSD->iconImageMaximum.height;
 
-	if ((iconWidth * 2) <= maxW && (iconHeight * 2) <= maxH)
+	if (iconWidth < maxW && iconHeight < maxH)
 	{
-	    scale = 2;
+	    unsigned int wantW = (unsigned int)lround((double)iconWidth * targetScale);
+	    unsigned int wantH = (unsigned int)lround((double)iconHeight * targetScale);
+
+	    if (wantW > maxW || wantH > maxH)
+	    {
+		double fit = (double)maxW / (double)iconWidth;
+		double fitH = (double)maxH / (double)iconHeight;
+		if (fitH < fit)
+		    fit = fitH;
+		wantW = (unsigned int)lround((double)iconWidth * fit);
+		wantH = (unsigned int)lround((double)iconHeight * fit);
+	    }
+	    if (wantW > iconWidth || wantH > iconHeight)
+	    {
+		dstWidth = wantW;
+		dstHeight = wantH;
+	    }
 	}
     }
 
-    /* don't make icon pixmap if bitmap is too small */
+    /* don't make icon pixmap if bitmap is too small even after DPI scaling */
 
-    if (((int)iconWidth < pSD->iconImageMinimum.width) ||
-	((int)iconHeight < pSD->iconImageMinimum.height))
+    if (((int)dstWidth < pSD->iconImageMinimum.width) ||
+	((int)dstHeight < pSD->iconImageMinimum.height))
     {
 	/* bitmap is too small */
 	return (None);
     }
 
-    if (scale > 1)
+    if (dstWidth != iconWidth || dstHeight != iconHeight)
     {
-	Pixmap tmpBitmap = ScalePixmap(DISPLAY, pSD->rootWindow, bitmap,
-				       iconWidth, iconHeight, depth, scale);
+	Pixmap tmpBitmap = ScalePixmapToSize(DISPLAY, pSD->rootWindow, bitmap,
+					     iconWidth, iconHeight,
+					     dstWidth, dstHeight, depth);
 	Pixmap tmpMask = None;
 
 	if (mask)
 	{
-	    tmpMask = ScalePixmap(DISPLAY, pSD->rootWindow, mask,
-				  iconWidth, iconHeight, 1, scale);
+	    tmpMask = ScalePixmapToSize(DISPLAY, pSD->rootWindow, mask,
+					iconWidth, iconHeight,
+					dstWidth, dstHeight, 1);
 	}
 
 	if (tmpBitmap && (!mask || tmpMask))
@@ -553,8 +580,8 @@ Pixmap MakeIconPixmap (ClientData *pCD, Pixmap bitmap, Pixmap mask, unsigned int
 	    scaledMask = tmpMask;
 	    bitmapToUse = scaledBitmap;
 	    maskToUse = mask ? scaledMask : None;
-	    drawWidth = iconWidth * scale;
-	    drawHeight = iconHeight * scale;
+	    drawWidth = dstWidth;
+	    drawHeight = dstHeight;
 	    copyWidth = drawWidth;
 	    copyHeight = drawHeight;
 	}

@@ -1,4 +1,26 @@
 2026-12-06
+- dtwm, libDtWidget, dtfile: fix remaining live X11 DPI scaling gaps for Classic
+  window decorations, desktop minimized icons, `DtIconGadget` default fonts and
+  bounded pixmaps, and `dtfile` live grid/path re-layout:
+  - dtwm (WmResource.c, WmGlobal.h, WmImage.c, WmCDecor.c): always create a
+    DPI-scaled Xft render table in `_WmFontListDefault()` even in the Classic
+    appearance profile (falling back to `"fixed"` only if Xft creation fails),
+    scale title bar padding, frame external/join bevels, and
+    `iconImageMinimum`/`iconImageMaximum` (bumping `ICON_IMAGE_MAX_*` to 256)
+    by `wmGD.dpiScale`, and scale desktop minimized window icon pixmaps/masks
+    to fit the scaled icon bounds. Extended `check-dtwm-x11-randr-dpi.py` to
+    verify Classic-mode title bar height and `WM_ICON_SIZE` across 96 -> 192 -> 96 DPI.
+  - libDtWidget (Icon.c): remove the hardcoded `"Fixed"` default on
+    `XmNfontList` so `DtIconGadget` / `DtControlGadget` inherit the session's
+    Xft `*labelRenderTable` via `XmeGetDefaultRenderTable()` (scaled to the
+    active DPI in `Initialize` and `SetValues`), and rescale both unbounded and
+    `XmNmaxPixmapWidth`/`XmNmaxPixmapHeight`-bounded icon pixmaps in
+    `IconScaleChanged()`. Extended `check-icon-live-scale.{py,c}` to cover
+    default `XmNfontList` inheritance and bounded pixmap scaling.
+  - dtfile (FileMgr.h, FileMgr.c): register `_XmRegisterScaleChange` on each
+    `file_mgr_rec->shell` (unregistered on destroy) to schedule a coalesced
+    header (`UpdateHeaders` / `DtUpdateIconicPath`) and directory icon grid
+    (`FileMgrRedisplayFiles` / `LayoutFileIcons`) re-layout on live DPI change.
 - dtwm, libDtWidget: complete live X11 DPI scaling for window manager frames,
   Front Panel, and `DtIconGadget` labels/icons:
   - dtwm (WmInitWs.c, WmResource.c, WmResource.h, WmEvent.c): select RandR

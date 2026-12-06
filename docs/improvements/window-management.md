@@ -126,3 +126,12 @@ primary (or first enabled) output's selected DPI, and updates `Xft.dpi` in the
 root `RESOURCE_MANAGER` property while preserving all other X resources so both
 running Motif shells and newly launched Xft clients reflect the new scale
 immediately.
+
+On live DPI changes, `dtwm` restarts seamlessly (debounced) to rebuild window
+title bars, frame borders and bevels, Front Panel controls, and minimized
+desktop icons (scaling both the Xft title/icon-label render tables and
+`iconImageMaximum`/pixmap bounds up to 256×256) in both Classic and Modern
+appearance profiles. `DtIconGadget` / `DtControlGadget` inherit the session's
+Xft label render table by default and rescale both unbounded and bounded icon
+pixmaps live, while `dtfile` recalculates its iconic path bar, shelf, and
+directory icon grid spacing on scale changes.
