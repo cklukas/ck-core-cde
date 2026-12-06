@@ -1,4 +1,14 @@
 2026-12-06
+- dtwm (WmCDecor.c, WmResource.c): render Modern Motif (`modern_light` and
+  `modern_dark`) client window decorations on X11 to match the Style Manager
+  Modern preview: slim DPI-scaled frames with a single outer hairline border
+  (no inner frame box, 3D bevels, or corner resize notches), flat titlebars
+  with bold sans-serif titles and a bottom hairline, and flat menu/minimize/
+  maximize glyphs with no vertical button divider lines. Remove hardcoded
+  grey/blue hex color overrides for `modern_light`/`modern_dark` in
+  `WmResource.c` so Modern Motif window frames, titlebars, and desktop icons
+  honor the active CDE palette (keeping fixed overrides for High Contrast
+  only); Classic Motif remains unchanged.
 - dtwm (WmGlobal.h, WmWinState.{c,h}, WmIDecor.{c,h}, WmManage.c): fix heap
   use-after-free corruption when Front Panel subpanels or minimized clients are
   withdrawn while an animation timer is still active. Store the `XtIntervalId`

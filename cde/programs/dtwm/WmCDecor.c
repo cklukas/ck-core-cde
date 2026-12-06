@@ -38,6 +38,7 @@
 #include "WmXSMP.h"
 
 
+#include <math.h>
 #include <X11/cursorfont.h>
 #include <Xm/Xm.h>
 #include <Xm/XmP.h>
@@ -279,10 +280,260 @@ Boolean FrameWindow (ClientData *pcd)
  * 
  *************************************<->***********************************/
 
+static Boolean
+IsModernFrameAppearance (void)
+{
+    return (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT ||
+	    wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK);
+}
+
+static void
+DrawModernRectOutline (Display *dpy, Window win, GC gc,
+		       int x, int y, int w, int h, int lw)
+{
+    XRectangle rects[4];
+
+    if (w <= 0 || h <= 0 || lw <= 0)
+	return;
+    if (lw * 2 > w)
+	lw = (w > 1) ? (w / 2) : 1;
+    if (lw * 2 > h)
+	lw = (h > 1) ? (h / 2) : 1;
+
+    /* top */
+    rects[0].x = (short)x;
+    rects[0].y = (short)y;
+    rects[0].width = (unsigned short)w;
+    rects[0].height = (unsigned short)lw;
+    /* bottom */
+    rects[1].x = (short)x;
+    rects[1].y = (short)(y + h - lw);
+    rects[1].width = (unsigned short)w;
+    rects[1].height = (unsigned short)lw;
+    /* left */
+    rects[2].x = (short)x;
+    rects[2].y = (short)(y + lw);
+    rects[2].width = (unsigned short)lw;
+    rects[2].height = (unsigned short)(h - 2 * lw);
+    /* right */
+    rects[3].x = (short)(x + w - lw);
+    rects[3].y = (short)(y + lw);
+    rects[3].width = (unsigned short)lw;
+    rects[3].height = (unsigned short)(h - 2 * lw);
+
+    XFillRectangles (dpy, win, gc, rects, 4);
+}
+
+static void
+DrawModernClientFrame (ClientData *pcd)
+{
+    GC topGC, botGC, titleTopGC, titleBotGC, titleFgGC;
+    Window win = pcd->clientFrameWin;
+    Window titleWin = win;
+    int xAdj = 0, yAdj = 0;
+    double scale = (wmGD.dpiScale > 0.25) ? wmGD.dpiScale : 1.0;
+    int lw = (int)lround (scale);
+    int x, y;
+    unsigned int width, height;
+
+    if (lw < 1)
+	lw = 1;
+
+    if (pcd == wmGD.keyboardFocus)
+    {
+	topGC = CLIENT_APPEARANCE(pcd).activeTopShadowGC;
+	botGC = CLIENT_APPEARANCE(pcd).activeBottomShadowGC;
+    }
+    else
+    {
+	topGC = CLIENT_APPEARANCE(pcd).inactiveTopShadowGC;
+	botGC = CLIENT_APPEARANCE(pcd).inactiveBottomShadowGC;
+    }
+
+    /* Single crisp outer hairline border (matches Style Manager Modern preview) */
+    DrawModernRectOutline (DISPLAY, win, botGC, 0, 0,
+			   (int)pcd->frameInfo.width,
+			   (int)pcd->frameInfo.height, lw);
+
+    if (DECOUPLE_TITLE_APPEARANCE(pcd) && (pcd->decor & MWM_DECOR_TITLE))
+    {
+	titleWin = pcd->clientTitleWin;
+	xAdj = (int)pcd->frameInfo.upperBorderWidth;
+	yAdj = (int)pcd->frameInfo.upperBorderWidth;
+	if (pcd == wmGD.keyboardFocus)
+	{
+	    titleTopGC = CLIENT_TITLE_APPEARANCE(pcd).activeTopShadowGC;
+	    titleBotGC = CLIENT_TITLE_APPEARANCE(pcd).activeBottomShadowGC;
+	    titleFgGC = CLIENT_TITLE_APPEARANCE(pcd).activeGC;
+	}
+	else
+	{
+	    titleTopGC = CLIENT_TITLE_APPEARANCE(pcd).inactiveTopShadowGC;
+	    titleBotGC = CLIENT_TITLE_APPEARANCE(pcd).inactiveBottomShadowGC;
+	    titleFgGC = CLIENT_TITLE_APPEARANCE(pcd).inactiveGC;
+	}
+    }
+    else
+    {
+	titleTopGC = topGC;
+	titleBotGC = botGC;
+	titleFgGC = (pcd == wmGD.keyboardFocus)
+		    ? CLIENT_APPEARANCE(pcd).activeGC
+		    : CLIENT_APPEARANCE(pcd).inactiveGC;
+    }
+
+    if (pcd->decor & MWM_DECOR_TITLE)
+    {
+	int header_x = (int)pcd->frameInfo.upperBorderWidth - xAdj;
+	int header_w = (int)pcd->frameInfo.width - 2 * (int)pcd->frameInfo.upperBorderWidth;
+
+	GetFramePartInfo (pcd, FRAME_TITLE, &x, &y, &width, &height);
+	y -= yAdj;
+	if (header_w > 0 && height > (unsigned int)lw)
+	{
+	    /* Single subtle hairline separating header bar from client area */
+	    XFillRectangle (DISPLAY, titleWin, titleBotGC,
+			    header_x, y + (int)height - lw,
+			    (unsigned int)header_w, (unsigned int)lw);
+	}
+    }
+
+    if (pcd->decor & MWM_DECOR_MENU)
+    {
+	int gp, gh, gw;
+
+	GetFramePartInfo (pcd, FRAME_SYSTEM, &x, &y, &width, &height);
+	x -= xAdj;
+	y -= yAdj;
+	if (width > (unsigned int)lw && height > (unsigned int)lw)
+	{
+	    if (pcd->decorFlags & SYSTEM_DEPRESSED)
+	    {
+		DrawModernRectOutline (DISPLAY, titleWin, titleTopGC,
+				       x + lw, y + lw,
+				       (int)width - 2 * lw,
+				       (int)height - 3 * lw, lw);
+	    }
+	    /* Clean flat menu bar glyph (no vertical divider lines) */
+	    gp = (int)lround (6.0 * scale);
+	    gh = (int)lround (2.0 * scale);
+	    if (gh < 2)
+		gh = 2;
+	    gw = (int)width - 2 * gp;
+	    if (gw < 4)
+	    {
+		gp = (int)width / 4;
+		gw = (int)width - 2 * gp;
+	    }
+	    if (gw > 0)
+	    {
+		XFillRectangle (DISPLAY, titleWin, titleFgGC,
+				x + gp, y + ((int)height - gh) / 2,
+				(unsigned int)gw, (unsigned int)gh);
+	    }
+	}
+    }
+
+    if (pcd->decor & MWM_DECOR_MINIMIZE)
+    {
+	int gp, gh, gw, gy;
+
+	GetFramePartInfo (pcd, FRAME_MINIMIZE, &x, &y, &width, &height);
+	x -= xAdj;
+	y -= yAdj;
+	if (width > (unsigned int)lw && height > (unsigned int)lw)
+	{
+	    if (pcd->decorFlags & MINIMIZE_DEPRESSED)
+	    {
+		DrawModernRectOutline (DISPLAY, titleWin, titleTopGC,
+				       x + lw, y + lw,
+				       (int)width - 2 * lw,
+				       (int)height - 3 * lw, lw);
+	    }
+	    /* Clean flat minimize underscore glyph (no vertical divider lines) */
+	    gp = (int)lround (7.0 * scale);
+	    gh = (int)lround (2.0 * scale);
+	    if (gh < 2)
+		gh = 2;
+	    gw = (int)width - 2 * gp;
+	    if (gw < 4)
+	    {
+		gp = (int)width / 4;
+		gw = (int)width - 2 * gp;
+	    }
+	    gy = y + (int)height - (int)lround (8.0 * scale);
+	    if (gy < y + (int)height / 2)
+		gy = y + (int)height - gh - 2 * lw;
+	    if (gw > 0)
+	    {
+		XFillRectangle (DISPLAY, titleWin, titleFgGC,
+				x + gp, gy, (unsigned int)gw, (unsigned int)gh);
+	    }
+	}
+    }
+
+    if (pcd->decor & MWM_DECOR_MAXIMIZE)
+    {
+	int sq, sw, sx, sy;
+
+	GetFramePartInfo (pcd, FRAME_MAXIMIZE, &x, &y, &width, &height);
+	x -= xAdj;
+	y -= yAdj;
+	if (width > (unsigned int)lw && height > (unsigned int)lw)
+	{
+	    if (pcd->decorFlags & MAXIMIZE_DEPRESSED)
+	    {
+		DrawModernRectOutline (DISPLAY, titleWin, titleTopGC,
+				       x + lw, y + lw,
+				       (int)width - 2 * lw,
+				       (int)height - 3 * lw, lw);
+	    }
+	    /* Clean flat hollow square (or overlapping restore squares, no divider lines) */
+	    sq = (int)lround (10.0 * scale);
+	    if (sq > (int)height - 4 * lw)
+		sq = (int)height - 4 * lw;
+	    if (sq < 6)
+		sq = 6;
+	    sw = (int)lround (1.5 * scale);
+	    if (sw < 1)
+		sw = 1;
+	    sx = x + ((int)width - sq) / 2;
+	    sy = y + ((int)height - sq) / 2;
+	    if (pcd->maxConfig && sq >= 8)
+	    {
+		int rsq = sq - 2 * sw;
+		int off = sw * 2;
+		if (rsq < 5)
+		    rsq = 5;
+		DrawModernRectOutline (DISPLAY, titleWin, titleFgGC,
+				       sx + off / 2, sy - off / 2,
+				       rsq, rsq, sw);
+		DrawModernRectOutline (DISPLAY, titleWin, titleFgGC,
+				       sx - off / 2, sy + off / 2,
+				       rsq, rsq, sw);
+	    }
+	    else
+	    {
+		DrawModernRectOutline (DISPLAY, titleWin, titleFgGC,
+				       sx, sy, sq, sq, sw);
+	    }
+	}
+    }
+
+    /* draw the title bar text */
+    DrawWindowTitle (pcd, False);
+}
+
 void FrameExposureProc (ClientData *pcd)
 {
     GC topGC, botGC;
     Window win = pcd->clientFrameWin;
+
+    if (IsModernFrameAppearance ())
+    {
+	DrawModernClientFrame (pcd);
+	return;
+    }
 
     /* use "active" GCs if we have keyboard focus */
 
@@ -2710,6 +2961,13 @@ Boolean DepressGadget (ClientData *pcd, int gadget, Boolean depressed)
 
 	/* draw into client frame window */
 	win = pcd->clientFrameWin;
+    }
+
+    if (IsModernFrameAppearance ())
+    {
+	XClearArea (DISPLAY, win, x, y, width, height, FALSE);
+	FrameExposureProc (pcd);
+	return (TRUE);
     }
 
     /* 

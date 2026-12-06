@@ -2624,22 +2624,17 @@ _WmBackgroundDefault (Widget widget, int offset, XrmValue *value)
 			  _pAppearanceData == &(pResSD->feedbackAppearance));
 
     (void)offset;
-    if (!Monochrome (XtScreen (widget)))
+    if (!Monochrome (XtScreen (widget)) &&
+	wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
     {
-	const char *spec = nullptr;
-	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT)
-	    spec = isFeedback ? "#f1f2f4" : "#e2e6eb";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
-	    spec = isFeedback ? "#303134" : "#26282c";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
-	    spec = "#000000";
-	if (spec != nullptr && _WmResolveHexPixel (widget, spec, &modernBg))
+	if (_WmResolveHexPixel (widget, "#000000", &modernBg))
 	{
 	    value->addr = (char *)&modernBg;
 	    value->size = sizeof (Pixel);
 	    return;
 	}
     }
+    (void)isFeedback;
     _WmGetDynamicDefault (widget, WmBGC, _defaultBackground, 0, value);
 
 } /* END OF FUNCTION _WmBackgroundDefault */
@@ -2651,16 +2646,10 @@ _WmForegroundDefault (Widget widget, int offset, XrmValue *value)
     static Pixel modernFg;
 
     (void)offset;
-    if (!Monochrome (XtScreen (widget)))
+    if (!Monochrome (XtScreen (widget)) &&
+	wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
     {
-	const char *spec = nullptr;
-	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT)
-	    spec = "#3c4043";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
-	    spec = "#bdc1c6";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
-	    spec = "#ffffff";
-	if (spec != nullptr && _WmResolveHexPixel (widget, spec, &modernFg))
+	if (_WmResolveHexPixel (widget, "#ffffff", &modernFg))
 	{
 	    value->addr = (char *)&modernFg;
 	    value->size = sizeof (Pixel);
@@ -2709,16 +2698,10 @@ _WmBottomShadowColorDefault (Widget widget, int offset, XrmValue *value)
     static Pixel modernBs;
 
     (void)offset;
-    if (!Monochrome (XtScreen (widget)))
+    if (!Monochrome (XtScreen (widget)) &&
+	wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
     {
-	const char *spec = nullptr;
-	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT)
-	    spec = "#80868b";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
-	    spec = "#5f6368";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
-	    spec = "#ffffff";
-	if (spec != nullptr && _WmResolveHexPixel (widget, spec, &modernBs))
+	if (_WmResolveHexPixel (widget, "#ffffff", &modernBs))
 	{
 	    value->addr = (char *)&modernBs;
 	    value->size = sizeof (Pixel);
@@ -2737,16 +2720,10 @@ _WmTopShadowColorDefault (Widget widget, int offset, XrmValue *value)
     static Pixel modernTs;
 
     (void)offset;
-    if (!Monochrome (XtScreen (widget)))
+    if (!Monochrome (XtScreen (widget)) &&
+	wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
     {
-	const char *spec = nullptr;
-	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT)
-	    spec = "#80868b";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
-	    spec = "#5f6368";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
-	    spec = "#ffffff";
-	if (spec != nullptr && _WmResolveHexPixel (widget, spec, &modernTs))
+	if (_WmResolveHexPixel (widget, "#ffffff", &modernTs))
 	{
 	    value->addr = (char *)&modernTs;
 	    value->size = sizeof (Pixel);
@@ -2802,16 +2779,10 @@ _WmABackgroundDefault (Widget widget, int offset, XrmValue *value)
     static Pixel modernABg;
 
     (void)offset;
-    if (!Monochrome (XtScreen (widget)))
+    if (!Monochrome (XtScreen (widget)) &&
+	wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
     {
-	const char *spec = nullptr;
-	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT)
-	    spec = "#dae7f9";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
-	    spec = "#283952";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
-	    spec = "#ffff00";
-	if (spec != nullptr && _WmResolveHexPixel (widget, spec, &modernABg))
+	if (_WmResolveHexPixel (widget, "#ffff00", &modernABg))
 	{
 	    value->addr = (char *)&modernABg;
 	    value->size = sizeof (Pixel);
@@ -2829,16 +2800,10 @@ _WmAForegroundDefault (Widget widget, int offset, XrmValue *value)
     static Pixel modernAFg;
 
     (void)offset;
-    if (!Monochrome (XtScreen (widget)))
+    if (!Monochrome (XtScreen (widget)) &&
+	wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
     {
-	const char *spec = nullptr;
-	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT)
-	    spec = "#17202c";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
-	    spec = "#f1f3f4";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
-	    spec = "#000000";
-	if (spec != nullptr && _WmResolveHexPixel (widget, spec, &modernAFg))
+	if (_WmResolveHexPixel (widget, "#000000", &modernAFg))
 	{
 	    value->addr = (char *)&modernAFg;
 	    value->size = sizeof (Pixel);
@@ -2886,16 +2851,10 @@ _WmABottomShadowColorDefault (Widget widget, int offset, XrmValue *value)
     static Pixel modernABs;
 
     (void)offset;
-    if (!Monochrome (XtScreen (widget)))
+    if (!Monochrome (XtScreen (widget)) &&
+	wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
     {
-	const char *spec = nullptr;
-	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT)
-	    spec = "#80868b";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
-	    spec = "#5f6368";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
-	    spec = "#ffff00";
-	if (spec != nullptr && _WmResolveHexPixel (widget, spec, &modernABs))
+	if (_WmResolveHexPixel (widget, "#ffff00", &modernABs))
 	{
 	    value->addr = (char *)&modernABs;
 	    value->size = sizeof (Pixel);
@@ -2914,16 +2873,10 @@ _WmATopShadowColorDefault (Widget widget, int offset, XrmValue *value)
     static Pixel modernATs;
 
     (void)offset;
-    if (!Monochrome (XtScreen (widget)))
+    if (!Monochrome (XtScreen (widget)) &&
+	wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
     {
-	const char *spec = nullptr;
-	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT)
-	    spec = "#80868b";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
-	    spec = "#5f6368";
-	else if (wmGD.appearanceProfile == XmAPPEARANCE_HIGH_CONTRAST)
-	    spec = "#ffff00";
-	if (spec != nullptr && _WmResolveHexPixel (widget, spec, &modernATs))
+	if (_WmResolveHexPixel (widget, "#ffff00", &modernATs))
 	{
 	    value->addr = (char *)&modernATs;
 	    value->size = sizeof (Pixel);
@@ -4784,8 +4737,12 @@ MakeAppearanceResources (WmScreenData *pSD, AppearanceData *pAData, Boolean make
 	pSD != nullptr && pSD->screenTopLevelW != nullptr)
     {
 	double scale = (wmGD.dpiScale > 0.0) ? wmGD.dpiScale : 1.0;
+	unsigned char role = (pAData == &(pSD->clientAppearance) ||
+			      pAData == &(pSD->clientTitleAppearance))
+			     ? XmAPPEARANCE_ROLE_SECTION
+			     : XmAPPEARANCE_ROLE_NORMAL;
 	XmRenderTable modernTable = _XmAppearanceCreateRenderTable (
-	    pSD->screenTopLevelW, XmAPPEARANCE_ROLE_NORMAL, scale);
+	    pSD->screenTopLevelW, role, scale);
 	if (modernTable != nullptr)
 	{
 	    pAData->fontList = modernTable;
@@ -5340,38 +5297,69 @@ ProcessScreenResources (WmScreenData *pSD, unsigned char *screenName)
 	/* Multiply times width in mm (avg. 7-8 pixels at 1x, scaled by dpiScale) */
 	if (pSD->resizeBorderWidth == (Dimension)BIGSIZE)
 	{
-	    int base = (int) (avg_res * 2.2);
-	    int max_w = (int) lround (6.0 * scale);
-	    if (base > 6) base = 6;
-	    pSD->resizeBorderWidth = (Dimension) lround ((double) base * scale);
-	    if ((int) pSD->resizeBorderWidth > max_w)
-		pSD->resizeBorderWidth = (Dimension) max_w;
+	    if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT ||
+		wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
+	    {
+		pSD->resizeBorderWidth = (Dimension) lround (3.0 * scale);
+		if (pSD->resizeBorderWidth < 2)
+		    pSD->resizeBorderWidth = 2;
+	    }
+	    else
+	    {
+		int base = (int) (avg_res * 2.2);
+		int max_w = (int) lround (6.0 * scale);
+		if (base > 6) base = 6;
+		pSD->resizeBorderWidth = (Dimension) lround ((double) base * scale);
+		if ((int) pSD->resizeBorderWidth > max_w)
+		    pSD->resizeBorderWidth = (Dimension) max_w;
+	    }
 	}
 
 	/* Multiply times width in mm (avg. 5-6 pixels at 1x, scaled by dpiScale) */
 	if (pSD->frameBorderWidth == (Dimension)BIGSIZE)
 	{
-	    int base = (int) (avg_res * 1.7);
-	    int cap = (wmGD.frameStyle == WmSLAB) ? 4 : 5;
-	    int max_w = (int) lround ((double) cap * scale);
-	    if (base > cap) base = cap;
-	    pSD->frameBorderWidth = (Dimension) lround ((double) base * scale);
-	    if ((int) pSD->frameBorderWidth > max_w)
-		pSD->frameBorderWidth = (Dimension) max_w;
+	    if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT ||
+		wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
+	    {
+		pSD->frameBorderWidth = (Dimension) lround (2.0 * scale);
+		if (pSD->frameBorderWidth < 2)
+		    pSD->frameBorderWidth = 2;
+	    }
+	    else
+	    {
+		int base = (int) (avg_res * 1.7);
+		int cap = (wmGD.frameStyle == WmSLAB) ? 4 : 5;
+		int max_w = (int) lround ((double) cap * scale);
+		if (base > cap) base = cap;
+		pSD->frameBorderWidth = (Dimension) lround ((double) base * scale);
+		if ((int) pSD->frameBorderWidth > max_w)
+		    pSD->frameBorderWidth = (Dimension) max_w;
+	    }
 	}
     }
 
 
     {
 	double bevelScale = (wmGD.dpiScale > 0.25) ? wmGD.dpiScale : 1.0;
-	pSD->externalBevel =
-	    (int) lround ((double) FRAME_EXTERNAL_SHADOW_WIDTH * bevelScale);
-	if (pSD->externalBevel < (int) FRAME_EXTERNAL_SHADOW_WIDTH)
-	    pSD->externalBevel = (int) FRAME_EXTERNAL_SHADOW_WIDTH;
-	pSD->joinBevel =
-	    (int) lround ((double) FRAME_INTERNAL_SHADOW_WIDTH * bevelScale);
-	if (pSD->joinBevel < FRAME_INTERNAL_SHADOW_WIDTH)
-	    pSD->joinBevel = FRAME_INTERNAL_SHADOW_WIDTH;
+	if (wmGD.appearanceProfile == XmAPPEARANCE_MODERN_LIGHT ||
+	    wmGD.appearanceProfile == XmAPPEARANCE_MODERN_DARK)
+	{
+	    pSD->externalBevel = (int) lround (bevelScale);
+	    if (pSD->externalBevel < 1)
+		pSD->externalBevel = 1;
+	    pSD->joinBevel = pSD->externalBevel;
+	}
+	else
+	{
+	    pSD->externalBevel =
+		(int) lround ((double) FRAME_EXTERNAL_SHADOW_WIDTH * bevelScale);
+	    if (pSD->externalBevel < (int) FRAME_EXTERNAL_SHADOW_WIDTH)
+		pSD->externalBevel = (int) FRAME_EXTERNAL_SHADOW_WIDTH;
+	    pSD->joinBevel =
+		(int) lround ((double) FRAME_INTERNAL_SHADOW_WIDTH * bevelScale);
+	    if (pSD->joinBevel < FRAME_INTERNAL_SHADOW_WIDTH)
+		pSD->joinBevel = FRAME_INTERNAL_SHADOW_WIDTH;
+	}
     }
     if (pSD->frameBorderWidth < 
 	   (pSD->externalBevel + MIN_INTERNAL_BEVEL))
