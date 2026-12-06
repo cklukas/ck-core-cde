@@ -88,6 +88,7 @@
 
 #include "Help.h"
 #include "Main.h"
+#include "MainWin.h"
 #include "SaveRestore.h"
 #include "ColorMain.h"
 #include "ColorFile.h"
@@ -2622,6 +2623,7 @@ ApplyColorAndThemeToDesktop(Boolean restartWmAndPanel)
     if (style.shell) {
         (void)XtAppAddTimeOut(XtWidgetToApplicationContext(style.shell),
                               25UL, SyncSwatchesDeferredCB, nullptr);
+        MainWinScheduleRelayout(style.shell, 120UL);
     }
     XSync(style.display, False);
 }

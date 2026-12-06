@@ -49,6 +49,7 @@ extern char * _dt_version;
 
 
 extern void init_mainWindow( Widget shell) ;
+extern void MainWinScheduleRelayout( Widget shell, unsigned long delay_ms ) ;
 extern void callCancels( void ) ;
 extern void activateCB_exitBtn( 
                         Widget w,

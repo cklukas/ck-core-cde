@@ -166,6 +166,17 @@ MainWinRelayoutTimeoutCB(XtPointer client_data, XtIntervalId *id)
         XtVaSetValues(mainRCWidget, XmNspacing, scaled_sp, NULL);
     }
 
+    {
+        Dimension pad_w = (Dimension)lround(8.0 * scale);
+        Dimension pad_h = (Dimension)lround(8.0 * scale);
+        if (pad_w < 4) pad_w = 4;
+        if (pad_h < 4) pad_h = 4;
+        XtVaSetValues(mainRCWidget,
+                      XmNmarginWidth, pad_w,
+                      XmNmarginHeight, pad_h,
+                      NULL);
+    }
+
     Dimension max_child_h = 0;
     Dimension sum_child_w = 0;
     Cardinal managed_count = 0;
@@ -223,25 +234,25 @@ MainWinRelayoutTimeoutCB(XtPointer client_data, XtIntervalId *id)
     XtVaGetValues(style.mainWindow, XmNshadowThickness, &mw_st, NULL);
 
     {
-        Dimension rc_w = (rc_pref.request_mode & CWWidth) ? rc_pref.width : 0;
-        Dimension rc_h = (rc_pref.request_mode & CWHeight) ? rc_pref.height : 0;
         Dimension calc_w = (Dimension)(sum_child_w + 2 * rc_mw +
             ((managed_count > 1) ? (managed_count - 1) * rc_spacing : 0));
         Dimension calc_h = (Dimension)(max_child_h + 2 * rc_mh);
+        Dimension rc_w = calc_w;
+        Dimension rc_h = calc_h;
         Dimension mh = (menu_pref.request_mode & CWHeight)
             ? menu_pref.height
             : (mainMenuWidget ? XtHeight(mainMenuWidget) : 0);
 
-        if (calc_w > rc_w)
-            rc_w = calc_w;
-        if (calc_h > rc_h)
-            rc_h = calc_h;
+        if (mainMenuWidget != nullptr && XtHeight(mainMenuWidget) > mh)
+            mh = XtHeight(mainMenuWidget);
+        if (rc_w == 0 && (rc_pref.request_mode & CWWidth))
+            rc_w = rc_pref.width;
+        if ((rc_pref.request_mode & CWHeight) && rc_pref.height > rc_h)
+            rc_h = rc_pref.height;
 
         want_w = (Dimension)(rc_w + 2 * (frame_st + mw_st));
         if ((menu_pref.request_mode & CWWidth) && menu_pref.width > want_w)
             want_w = menu_pref.width;
-        if ((mw_pref.request_mode & CWWidth) && mw_pref.width > want_w)
-            want_w = mw_pref.width;
 
         want_h = (Dimension)(mh + rc_h + 2 * (frame_st + mw_st));
         if ((mw_pref.request_mode & CWHeight) && mw_pref.height > want_h)
@@ -290,6 +301,22 @@ MainWinRelayoutTimeoutCB(XtPointer client_data, XtIntervalId *id)
     }
 }
 
+void
+MainWinScheduleRelayout(Widget shell, unsigned long delay_ms)
+{
+    if (shell == nullptr || style.mainWindow == nullptr || mainRCWidget == nullptr)
+        return;
+
+    if (mainScaleRelayoutTimer != (XtIntervalId)0)
+    {
+        XtRemoveTimeOut(mainScaleRelayoutTimer);
+        mainScaleRelayoutTimer = (XtIntervalId)0;
+    }
+    mainScaleRelayoutTimer = XtAppAddTimeOut(
+        XtWidgetToApplicationContext(shell), delay_ms,
+        MainWinRelayoutTimeoutCB, (XtPointer)shell);
+}
+
 static void
 MainWinScaleChangedCB(Widget w, double old_scale, double new_scale, XtPointer closure)
 {
@@ -299,14 +326,7 @@ MainWinScaleChangedCB(Widget w, double old_scale, double new_scale, XtPointer cl
     if (shell == nullptr || fabs(new_scale - old_scale) < 0.02)
         return;
 
-    if (mainScaleRelayoutTimer != (XtIntervalId)0)
-    {
-        XtRemoveTimeOut(mainScaleRelayoutTimer);
-        mainScaleRelayoutTimer = (XtIntervalId)0;
-    }
-    mainScaleRelayoutTimer = XtAppAddTimeOut(
-        XtWidgetToApplicationContext(shell), 0,
-        MainWinRelayoutTimeoutCB, (XtPointer)shell);
+    MainWinScheduleRelayout(shell, 0);
 }
 
 static void
@@ -636,6 +656,7 @@ build_mainWindow(
     baseHorizontalSpacing = style.horizontalSpacing;
     (void)_XmRegisterScaleChange(shell, MainWinScaleChangedCB, (XtPointer)shell);
     XtAddCallback(shell, XmNdestroyCallback, MainWinShellDestroyCB, nullptr);
+    MainWinScheduleRelayout(shell, 0);
 
 }
 

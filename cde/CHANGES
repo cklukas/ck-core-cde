@@ -1,4 +1,10 @@
 2026-12-06
+- dtstyle (MainWin.{c,h}, ColorMain.c): apply DPI-scaled `XmNmarginWidth`/
+  `XmNmarginHeight` padding to `mainRC`, fit the Style Manager main window
+  tightly to its icon row and menu bar height without stale width bloat, and
+  schedule `MainWinScheduleRelayout()` on initial realization and after live
+  Classic/Modern/density theme applies so icon labels keep comfortable bottom
+  padding instead of clipping.
 - dtwm (WmCDecor.c, WmResource.c): render Modern Motif (`modern_light` and
   `modern_dark`) client window decorations on X11 to match the Style Manager
   Modern preview: slim DPI-scaled frames with a single outer hairline border
