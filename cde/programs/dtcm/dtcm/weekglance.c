@@ -803,7 +803,7 @@ paint_week_create_preview(Calendar *c, Week *w, XRectangle *rect)
 	int line_h = (th > 0 ? th : 12);
 	CalDrawString(dpy, xc->xid, bf, gc, px + 7, py + line_h + 3, tbuf, (int)strlen(tbuf));
 	if (ph >= line_h * 2 + 10) {
-		const char *lbl = "New Event";
+		char lbl[] = "New Event";
 		CalDrawString(dpy, xc->xid, rf, gc, px + 7, py + line_h * 2 + 6, lbl, (int)strlen(lbl));
 	}
 
