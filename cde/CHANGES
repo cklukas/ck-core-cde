@@ -1,4 +1,12 @@
 2026-12-07
+- libDtWidget (Toolbar.c, tests/check-toolbar-layout.c): fix vertical clipping
+  of `DtToolbar` rows when the toolbar grows after shell realization (such as
+  Application Manager scaling from 1× to 2× DPI at startup, or enabling text
+  labels with `DtTOOLBAR_KEEP_WINDOW_SIZE`). Anchor `toolbarRule` to the bottom
+  of the toolbar container with fixed height and attach the `toolbar` row
+  above it so growing the container stretches the row instead of the separator,
+  and re-apply container/row heights in `fit_parent()` after resizing the
+  `XmMainWindow` command area.
 - dtwm (WmGraphics.c): fix heap buffer overflow and memory leak in
   `ExtendRList()` when `prl->used == 0`. Previously `XtFree(prl->prect)` and
   `prl->prect = pNewRect` were gated inside `if (prl->used != 0)`, so growing

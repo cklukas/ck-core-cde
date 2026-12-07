@@ -1412,11 +1412,18 @@ fit_parent(DtToolbar tb)
 {
     if (tb->destroying)
         return;
+    int rule_h = 2;
+    if (tb->rule) {
+        Dimension sh = 2;
+        XtVaGetValues(tb->rule, XmNshadowThickness, &sh, NULL);
+        rule_h = sh > 0 ? (int)sh : 2;
+    }
+    int want = tb->row_h + rule_h;
     if (XtIsManaged(tb->container)) {
-        int rule_h = tb->rule && tb->rule->core.height > 1 ? tb->rule->core.height : 2;
-        int want = tb->row_h + rule_h;
         if (want > 1 && tb->container->core.height != want)
             XtVaSetValues(tb->container, XmNheight, (Dimension)want, NULL);
+        if (tb->row && tb->row_h > 1 && tb->row->core.height != tb->row_h)
+            XtVaSetValues(tb->row, XmNheight, (Dimension)tb->row_h, NULL);
     }
     Widget area = tb->parent, mw = area ? XtParent(area) : NULL;
     if (!mw || !XmIsMainWindow(mw) || !XtIsRealized(mw) || !XtIsManaged(area)
@@ -1425,15 +1432,28 @@ fit_parent(DtToolbar tb)
     XtWidgetGeometry pref;
     memset(&pref, 0, sizeof(pref));
     (void)XtQueryGeometry(area, NULL, &pref);
-    if (!(pref.request_mode & CWHeight) || pref.height < 1
-        || pref.height == area->core.height)
+    if (!(pref.request_mode & CWHeight) || pref.height < 1)
         return;
-    XtVaSetValues(area, XmNheight, pref.height, NULL);
-    if (area->core.height != pref.height) {
-        XtResizeWidget(area, area->core.width, pref.height, area->core.border_width);
-        XtWidgetProc resize = XtClass(mw)->core_class.resize;
-        if (resize)
-            (*resize)(mw);
+    Dimension target_h = pref.height;
+    if (XtIsManaged(tb->container) && want > 1 && tb->container->core.height != want) {
+        int adjusted = (int)target_h + (want - (int)tb->container->core.height);
+        if (adjusted >= want)
+            target_h = (Dimension)adjusted;
+    }
+    if (target_h != area->core.height) {
+        XtVaSetValues(area, XmNheight, target_h, NULL);
+        if (area->core.height != target_h) {
+            XtResizeWidget(area, area->core.width, target_h, area->core.border_width);
+            XtWidgetProc resize = XtClass(mw)->core_class.resize;
+            if (resize)
+                (*resize)(mw);
+        }
+    }
+    if (XtIsManaged(tb->container)) {
+        if (want > 1 && tb->container->core.height != want)
+            XtVaSetValues(tb->container, XmNheight, (Dimension)want, NULL);
+        if (tb->row && tb->row_h > 1 && tb->row->core.height != tb->row_h)
+            XtVaSetValues(tb->row, XmNheight, (Dimension)tb->row_h, NULL);
     }
 }
 
@@ -1839,6 +1859,16 @@ DtToolbarCreate(DtToolbarCatalog cat, Widget parent, const char *name,
     } else {
         tb->orig_top_attachment = XmATTACH_FORM;
     }
+    tb->rule = XtVaCreateManagedWidget("toolbarRule", xmSeparatorGadgetClass, tb->container,
+                                       XmNorientation, XmHORIZONTAL,
+                                       XmNseparatorType, XmSHADOW_ETCHED_IN,
+                                       XmNshadowThickness, 2,
+                                       XmNmargin, 0,
+                                       XmNheight, 2,
+                                       XmNtopAttachment, XmATTACH_NONE,
+                                       XmNleftAttachment, XmATTACH_FORM,
+                                       XmNrightAttachment, XmATTACH_FORM,
+                                       XmNbottomAttachment, XmATTACH_FORM, NULL);
     tb->row = XtVaCreateManagedWidget("toolbar", xmDrawingAreaWidgetClass, tb->container,
                                       XmNresizePolicy, XmRESIZE_NONE,
                                       XmNmarginWidth, 0,
@@ -1851,17 +1881,9 @@ DtToolbarCreate(DtToolbarCatalog cat, Widget parent, const char *name,
                                       XmNheight, 16,
                                       XmNtopAttachment, XmATTACH_FORM,
                                       XmNleftAttachment, XmATTACH_FORM,
-                                      XmNrightAttachment, XmATTACH_FORM, NULL);
-    tb->rule = XtVaCreateManagedWidget("toolbarRule", xmSeparatorGadgetClass, tb->container,
-                                       XmNorientation, XmHORIZONTAL,
-                                       XmNseparatorType, XmSHADOW_ETCHED_IN,
-                                       XmNshadowThickness, 2,
-                                       XmNmargin, 0,
-                                       XmNtopAttachment, XmATTACH_WIDGET,
-                                       XmNtopWidget, tb->row,
-                                       XmNleftAttachment, XmATTACH_FORM,
-                                       XmNrightAttachment, XmATTACH_FORM,
-                                       XmNbottomAttachment, XmATTACH_FORM, NULL);
+                                      XmNrightAttachment, XmATTACH_FORM,
+                                      XmNbottomAttachment, XmATTACH_WIDGET,
+                                      XmNbottomWidget, tb->rule, NULL);
     XtAddCallback(tb->row, XmNresizeCallback, resize_cb, tb);
     XtAddEventHandler(tb->row, ExposureMask, False, row_expose_eh, tb);
     XtAddEventHandler(tb->row, ButtonPressMask, False, press_eh, tb);

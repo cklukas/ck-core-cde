@@ -457,9 +457,13 @@ mainwindow_checks(void)
            yesno(y_of(mw_work) == wy), yesno(height_of(mw_shell) == sh));
     DtToolbarCatalogSetLabelMode(mw_cat, DtTOOLBAR_ICONS_AND_LABELS);
     settle();
+    Widget mw_row = XtNameToWidget(c, "toolbar");
+    Widget mw_btn = DtToolbarGetItemWidget(mw_tb, "viewList");
     printf("mw_labels %s %s\n",
            yesno(height_of(c) > 74 && height_of(mw_area) == height_of(c) + hh
-                 && y_of(mw_header) == height_of(c)),
+                 && y_of(mw_header) == height_of(c)
+                 && mw_row && height_of(mw_row) == height_of(c) - 2
+                 && mw_btn && height_of(mw_row) >= height_of(mw_btn)),
            yesno(height_of(mw_shell) == sh));
     DtToolbarCatalogSetLabelMode(mw_cat, DtTOOLBAR_ICONS_ONLY);
     settle();
