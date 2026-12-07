@@ -949,13 +949,13 @@ Boolean ExtendRList (RList *prl, unsigned int amt)
 	prl->allocated = total;
 	rval = True;
 
-	if (prl->used != 0) {		/* copy from old structure */
+	if (prl->used != 0 && prl->prect != nullptr) {		/* copy from old structure */
 	    count = prl->used * sizeof(XRectangle);
 	    (void) memcpy ((void *)pNewRect, (void *)prl->prect, count);
-	    if (prl->prect != nullptr)
-		XtFree ((char *)prl->prect);
-	    prl->prect = pNewRect;
 	}
+	if (prl->prect != nullptr)
+	    XtFree ((char *)prl->prect);
+	prl->prect = pNewRect;
     }
     return (rval);
 } /* END OF FUNCTION ExtendRList */

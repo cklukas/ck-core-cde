@@ -1,4 +1,12 @@
 2026-12-07
+- dtwm (WmGraphics.c): fix heap buffer overflow and memory leak in
+  `ExtendRList()` when `prl->used == 0`. Previously `XtFree(prl->prect)` and
+  `prl->prect = pNewRect` were gated inside `if (prl->used != 0)`, so growing
+  an empty `RList` (such as `DepressGadget()`'s 2-rect `pTopRect`/`pBotRect`
+  at 2× DPI where `BevelRectangle()` needs 4 rects) updated `prl->allocated`
+  while leaving `prl->prect` pointing at the undersized buffer, corrupting
+  adjacent glibc heap metadata and crashing `dtwm` when clicking titlebar
+  buttons to close or manage windows.
 - dtsession (SmUI.c): query live `RootWindow` dimensions via
   `XGetWindowAttributes()` in `CreateCoverDialog()` and explicitly set
   `XmNx=0`, `XmNy=0`, `XmNwidth`, and `XmNheight` on `coverDialog` so the
