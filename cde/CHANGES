@@ -1,4 +1,8 @@
 2026-12-07
+- dtmail (localized/{de_DE,es_ES,fr_FR,it_IT,ja_JP}.UTF-8/msg/DtMail.msg): add
+  missing message catalog `$set 28` (72 toolbar/action strings) to all five
+  installed localized `DtMail.msg` catalogs so `check-message-catalogs.py`
+  passes 8/8 across every built locale.
 - libDtWidget (tests/check-date-sheet-layout.c): raise `ink_threshold` from
   128 to 200 (against a 255 white background) so anti-aliased thin Xft strokes
   (such as `'l'` in `"Jul"` at 96 DPI 1× point sizes) are included in the drawn
