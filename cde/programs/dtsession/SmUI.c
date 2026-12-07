@@ -1052,11 +1052,24 @@ CreateCoverDialog(
 {
     int i;
     Widget	tmpCover, table;
-    int displayHeight = DisplayHeight(smGD.display, smGD.screen);
-    int displayWidth = DisplayWidth(smGD.display, smGD.screen);
+    XWindowAttributes rootAttr;
+    int displayHeight = DisplayHeight(smGD.display, screenNum);
+    int displayWidth = DisplayWidth(smGD.display, screenNum);
+
+    if (XGetWindowAttributes(smGD.display, RootWindow(smGD.display, screenNum),
+                             &rootAttr) &&
+        rootAttr.width > 0 && rootAttr.height > 0)
+    {
+	displayWidth = rootAttr.width;
+	displayHeight = rootAttr.height;
+    }
 
     i = 0;
     XtSetArg(uiArgs[i], XmNmwmDecorations, 0);i++;
+    XtSetArg(uiArgs[i], XmNx, 0);i++;
+    XtSetArg(uiArgs[i], XmNy, 0);i++;
+    XtSetArg(uiArgs[i], XmNwidth, (Dimension) displayWidth);i++;
+    XtSetArg(uiArgs[i], XmNheight, (Dimension) displayHeight);i++;
     XtSetArg(uiArgs[i], XmNmaxHeight, displayHeight);i++;
     XtSetArg(uiArgs[i], XmNmaxWidth, displayWidth);i++;
     XtSetArg(uiArgs[i], XmNuseAsyncGeometry, True);i++;

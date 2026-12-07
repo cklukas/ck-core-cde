@@ -1,4 +1,9 @@
 2026-12-07
+- dtsession (SmUI.c): query live `RootWindow` dimensions via
+  `XGetWindowAttributes()` in `CreateCoverDialog()` and explicitly set
+  `XmNx=0`, `XmNy=0`, `XmNwidth`, and `XmNheight` on `coverDialog` so the
+  lockscreen cover spans 100% of the current screen even after RandR
+  resolution changes.
 - dtmail (localized/{de_DE,es_ES,fr_FR,it_IT,ja_JP}.UTF-8/msg/DtMail.msg): add
   missing message catalog `$set 28` (72 toolbar/action strings) to all five
   installed localized `DtMail.msg` catalogs so `check-message-catalogs.py`
