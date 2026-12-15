@@ -1,3 +1,13 @@
+2026-12-15
+- dtwm-wayland (cde_bevel.c, dtwm_wayland.h, dtwm_wayland_main.c):
+  - Align outer frame resize-corner separation grooves with classic X11 `dtwm`
+    (`corner_len = border_w + title_h`, centered on the inner seams of the left
+    Window Menu and right Maximize buttons and the bottom edge of the titlebar).
+  - Add depressed/inverted 3D bevel feedback when pressing the Window Menu
+    (`[-]`, staying depressed while the Window Menu is posted), Minimize
+    (`[.]`), Maximize (`[□]`), and titlebar move area (`DTWM_PART_TITLE`), with
+    arm/disarm pointer tracking on Minimize/Maximize and activation on release.
+
 2026-12-07
 - libDtWidget (Toolbar.c, tests/check-toolbar-layout.c): fix vertical clipping
   of `DtToolbar` rows when the toolbar grows after shell realization (such as

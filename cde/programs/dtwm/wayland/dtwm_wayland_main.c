@@ -186,6 +186,19 @@ static bool any_device_button_held(const DtwmServer *server) {
     return false;
 }
 
+static void set_view_pressed_part(DtwmView *view, DtwmFramePart part) {
+    if (!view) {
+        return;
+    }
+    if (view->pressed_part == part) {
+        return;
+    }
+    view->pressed_part = part;
+    if (view->mapped && view->decorated) {
+        dtwm_view_update_frame(view);
+    }
+}
+
 static void close_window_menu(DtwmServer *server);
 static void hide_task_switcher(DtwmServer *server, bool activate_selected);
 static void hide_wireframe_outline(DtwmServer *server);
@@ -3281,6 +3294,9 @@ static void open_window_menu(DtwmServer *server, DtwmView *view, int x, int y) {
     server->menu_open_y = server->cursor ? server->cursor->y : y;
     server->menu_drag_moved = false;
     update_window_menu_buffer(server);
+    if (view && view->mapped && view->decorated) {
+        dtwm_view_update_frame(view);
+    }
 }
 
 void dtwm_open_window_menu_for_view(DtwmServer *server, DtwmView *view, int x, int y) {
@@ -3303,6 +3319,7 @@ static void open_root_menu(DtwmServer *server, int x, int y, uint32_t t_ms) {
 }
 
 static void close_window_menu(DtwmServer *server) {
+    DtwmView *prev_target = (!server->menu_is_root) ? server->menu_target : nullptr;
     server->menu_visible = false;
     server->menu_is_root = false;
     server->menu_target = nullptr;
@@ -3311,6 +3328,12 @@ static void close_window_menu(DtwmServer *server) {
     if (server->menu_buf) {
         wlr_scene_buffer_set_buffer(server->menu_buf, nullptr);
         wlr_scene_node_set_enabled(&server->menu_buf->node, false);
+    }
+    if (prev_target) {
+        prev_target->pressed_part = DTWM_PART_NONE;
+        if (prev_target->mapped && prev_target->decorated) {
+            dtwm_view_update_frame(prev_target);
+        }
     }
 }
 
@@ -3605,6 +3628,9 @@ static void begin_interactive(DtwmView *view, DtwmCursorMode mode, uint32_t edge
     }
     dtwm_anim_cancel_for_view(server, view);
     close_window_menu(server);
+    if (mode == DTWM_CURSOR_MOVE) {
+        set_view_pressed_part(view, DTWM_PART_TITLE);
+    }
     dismiss_open_client_popups(server, dtwm_now_msec());
     hide_wireframe_outline(server);
     server->split_peer_count = 0;
@@ -5107,6 +5133,20 @@ static void process_cursor_motion(DtwmServer *server, uint32_t time_msec) {
         return;
     }
 
+    if (server->pressed_btn_view) {
+        DtwmView *pv = server->pressed_btn_view;
+        if (pv->mapped) {
+            DtwmFramePart cur = dtwm_frame_hit_test(
+                pv, (int)(server->cursor->x - pv->x), (int)(server->cursor->y - pv->y)
+            );
+            set_view_pressed_part(pv, (cur == server->pressed_btn_part) ? server->pressed_btn_part : DTWM_PART_NONE);
+        } else {
+            server->pressed_btn_view = nullptr;
+            server->pressed_btn_part = DTWM_PART_NONE;
+        }
+        return;
+    }
+
     if (server->drag_icon_tree) {
         wlr_scene_node_set_position(
             &server->drag_icon_tree->node, (int)server->cursor->x, (int)server->cursor->y
@@ -5996,8 +6036,10 @@ static bool finish_interactive_grab(DtwmServer *server) {
         }
         finish_split_resize_peers(server);
     }
+    DtwmView *prev_grabbed = server->grabbed_view;
     server->cursor_mode = DTWM_CURSOR_PASSTHROUGH;
     server->grabbed_view = nullptr;
+    set_view_pressed_part(prev_grabbed, DTWM_PART_NONE);
     update_snap_preview(server, DTWM_SNAP_NONE, nullptr);
     return true;
 }
@@ -6086,6 +6128,28 @@ static void handle_cursor_button(struct wl_listener *listener, void *data) {
                     execute_menu_action(server, idx);
                 }
                 server->menu_drag_moved = false;
+            }
+            return;
+        }
+        if (server->pressed_btn_view) {
+            DtwmView *pv = server->pressed_btn_view;
+            DtwmFramePart pp = server->pressed_btn_part;
+            server->pressed_btn_view = nullptr;
+            server->pressed_btn_part = DTWM_PART_NONE;
+            bool still_over = false;
+            if (pv->mapped) {
+                DtwmFramePart cur = dtwm_frame_hit_test(
+                    pv, (int)(server->cursor->x - pv->x), (int)(server->cursor->y - pv->y)
+                );
+                still_over = (cur == pp);
+            }
+            set_view_pressed_part(pv, DTWM_PART_NONE);
+            if (still_over && pv->mapped) {
+                if (pp == DTWM_PART_BTN_MINIMIZE) {
+                    view_set_minimized(pv, true);
+                } else if (pp == DTWM_PART_BTN_MAXIMIZE) {
+                    view_set_maximized(pv, !pv->maximized);
+                }
             }
             return;
         }
@@ -6279,16 +6343,21 @@ static void handle_cursor_button(struct wl_listener *listener, void *data) {
                     }
                     server->last_menu_btn_view = view;
                     server->last_menu_btn_ms = t_ms;
+                    set_view_pressed_part(view, DTWM_PART_BTN_MENU);
                     int l, t, r, b;
                     dtwm_view_insets(view, &l, &t, &r, &b);
                     open_window_menu(server, view, view->x + l, view->y + t);
                     return;
                 }
                 case DTWM_PART_BTN_MINIMIZE:
-                    view_set_minimized(view, true);
+                    server->pressed_btn_view = view;
+                    server->pressed_btn_part = DTWM_PART_BTN_MINIMIZE;
+                    set_view_pressed_part(view, DTWM_PART_BTN_MINIMIZE);
                     return;
                 case DTWM_PART_BTN_MAXIMIZE:
-                    view_set_maximized(view, !view->maximized);
+                    server->pressed_btn_view = view;
+                    server->pressed_btn_part = DTWM_PART_BTN_MAXIMIZE;
+                    set_view_pressed_part(view, DTWM_PART_BTN_MAXIMIZE);
                     return;
                 case DTWM_PART_TITLE:
                     if (view->has_max_btn && server->last_title_click_view == view &&
@@ -6992,6 +7061,28 @@ static void handle_cursor_tablet_tool_tip(struct wl_listener *listener, void *da
     wlr_cursor_warp_absolute(server->cursor, &ev->tablet->base, ev->x, ev->y);
 
     if (ev->state == WLR_TABLET_TOOL_TIP_UP) {
+        if (server->pressed_btn_view) {
+            DtwmView *pv = server->pressed_btn_view;
+            DtwmFramePart pp = server->pressed_btn_part;
+            server->pressed_btn_view = nullptr;
+            server->pressed_btn_part = DTWM_PART_NONE;
+            bool still_over = false;
+            if (pv->mapped) {
+                DtwmFramePart cur = dtwm_frame_hit_test(
+                    pv, (int)(server->cursor->x - pv->x), (int)(server->cursor->y - pv->y)
+                );
+                still_over = (cur == pp);
+            }
+            set_view_pressed_part(pv, DTWM_PART_NONE);
+            if (still_over && pv->mapped) {
+                if (pp == DTWM_PART_BTN_MINIMIZE) {
+                    view_set_minimized(pv, true);
+                } else if (pp == DTWM_PART_BTN_MAXIMIZE) {
+                    view_set_maximized(pv, !pv->maximized);
+                }
+            }
+            return;
+        }
         if (finish_interactive_grab(server)) {
             return;
         }
@@ -10309,6 +10400,10 @@ static void xdg_toplevel_unmap(struct wl_listener *listener, void *data) {
     if (view == view->server->last_menu_btn_view) {
         view->server->last_menu_btn_view = nullptr;
     }
+    if (view == view->server->pressed_btn_view) {
+        view->server->pressed_btn_view = nullptr;
+        view->server->pressed_btn_part = DTWM_PART_NONE;
+    }
     if (view == view->server->last_typing_view) {
         view->server->last_typing_view = nullptr;
         view->server->last_typing_ms = 0;
@@ -10563,6 +10658,10 @@ static void xdg_toplevel_destroy(struct wl_listener *listener, void *data) {
     }
     if (view == server->last_menu_btn_view) {
         server->last_menu_btn_view = nullptr;
+    }
+    if (view == server->pressed_btn_view) {
+        server->pressed_btn_view = nullptr;
+        server->pressed_btn_part = DTWM_PART_NONE;
     }
     if (view == server->last_typing_view) {
         server->last_typing_view = nullptr;
@@ -11324,6 +11423,10 @@ static void xwayland_unmap(struct wl_listener *listener, void *data) {
     if (view == view->server->last_menu_btn_view) {
         view->server->last_menu_btn_view = nullptr;
     }
+    if (view == view->server->pressed_btn_view) {
+        view->server->pressed_btn_view = nullptr;
+        view->server->pressed_btn_part = DTWM_PART_NONE;
+    }
     if (view == view->server->popup_sink_view) {
         view->server->popup_sink_view = nullptr;
     } else if (view->xwayland_surface && view->xwayland_surface->override_redirect &&
@@ -11688,6 +11791,10 @@ static void xwayland_destroy(struct wl_listener *listener, void *data) {
     }
     if (view == server->last_menu_btn_view) {
         server->last_menu_btn_view = nullptr;
+    }
+    if (view == server->pressed_btn_view) {
+        server->pressed_btn_view = nullptr;
+        server->pressed_btn_part = DTWM_PART_NONE;
     }
     if (view == server->last_typing_view) {
         server->last_typing_view = nullptr;

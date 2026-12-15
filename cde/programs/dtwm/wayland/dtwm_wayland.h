@@ -342,6 +342,7 @@ struct DtwmView {
     bool has_menu_btn;
     bool has_min_btn;
     bool has_max_btn;
+    DtwmFramePart pressed_part;
 
     struct wl_listener map;
     struct wl_listener unmap;
@@ -741,6 +742,8 @@ struct DtwmServer {
     DtwmView *last_title_click_view;
     uint32_t last_menu_btn_ms;
     DtwmView *last_menu_btn_view;
+    DtwmView *pressed_btn_view;
+    DtwmFramePart pressed_btn_part;
     char cursor_theme[128];
     int cursor_size;
 

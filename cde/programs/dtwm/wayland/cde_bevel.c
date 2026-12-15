@@ -218,8 +218,11 @@ DtwmMetrics dtwm_metrics_for_dpi(int dpi) {
     if (m.panel_border_w < 3) m.panel_border_w = 3;
     m.title_h = (int)lround((double)DTWM_TITLE_HEIGHT * s);
     if (m.title_h < 18) m.title_h = 18;
-    m.corner_len = (int)lround((double)DTWM_CORNER_HANDLE_LEN * s);
-    if (m.corner_len < 18) m.corner_len = 18;
+    /* Classic CDE/MWM corner handles span border_w + title_h so the outer
+     * resize grooves continue the inner edges of the left/right title buttons
+     * and the bottom seam of the titlebar. */
+    m.corner_len = m.border_w + m.title_h;
+    if (m.corner_len < 22) m.corner_len = 22;
     m.outer_bevel = (int)lround(2.0 * s);
     if (m.outer_bevel < 1) m.outer_bevel = 1;
     m.inner_bevel = (int)lround(1.0 * s);
@@ -586,21 +589,22 @@ static void render_frame_strip(
             cs->top_shadow
         );
 
-        /* 4. Iconic CDE/MWM corner resize handle notches */
+        /* 4. Iconic CDE/MWM corner resize handle notches — aligned with the
+         * inner edges of the left/right titlebar buttons (c = border_w + title_h). */
         if (view->has_resize_handles && !is_hc) {
             int c = m->corner_len;
             int gl = (int)ib;
             if (outer_w > 2 * c + 16) {
-                draw_groove_line_v_w(cr, c, gl, bw - gl, ib, cs->bottom_shadow, cs->top_shadow);
-                draw_groove_line_v_w(cr, outer_w - c - 2 * gl, gl, bw - gl, ib, cs->bottom_shadow, cs->top_shadow);
-                draw_groove_line_v_w(cr, c, outer_h - bw + gl, outer_h - gl, ib, cs->bottom_shadow, cs->top_shadow);
-                draw_groove_line_v_w(cr, outer_w - c - 2 * gl, outer_h - bw + gl, outer_h - gl, ib, cs->bottom_shadow, cs->top_shadow);
+                draw_groove_line_v_w(cr, c - gl, gl, bw - gl, ib, cs->bottom_shadow, cs->top_shadow);
+                draw_groove_line_v_w(cr, outer_w - c - gl, gl, bw - gl, ib, cs->bottom_shadow, cs->top_shadow);
+                draw_groove_line_v_w(cr, c - gl, outer_h - bw + gl, outer_h - gl, ib, cs->bottom_shadow, cs->top_shadow);
+                draw_groove_line_v_w(cr, outer_w - c - gl, outer_h - bw + gl, outer_h - gl, ib, cs->bottom_shadow, cs->top_shadow);
             }
             if (outer_h > 2 * c + 16) {
-                draw_groove_line_h_w(cr, gl, bw - gl, c, ib, cs->bottom_shadow, cs->top_shadow);
-                draw_groove_line_h_w(cr, outer_w - bw + gl, outer_w - gl, c, ib, cs->bottom_shadow, cs->top_shadow);
-                draw_groove_line_h_w(cr, gl, bw - gl, outer_h - c - 2 * gl, ib, cs->bottom_shadow, cs->top_shadow);
-                draw_groove_line_h_w(cr, outer_w - bw + gl, outer_w - gl, outer_h - c - 2 * gl, ib, cs->bottom_shadow, cs->top_shadow);
+                draw_groove_line_h_w(cr, gl, bw - gl, c - gl, ib, cs->bottom_shadow, cs->top_shadow);
+                draw_groove_line_h_w(cr, outer_w - bw + gl, outer_w - gl, c - gl, ib, cs->bottom_shadow, cs->top_shadow);
+                draw_groove_line_h_w(cr, gl, bw - gl, outer_h - c - gl, ib, cs->bottom_shadow, cs->top_shadow);
+                draw_groove_line_h_w(cr, outer_w - bw + gl, outer_w - gl, outer_h - c - gl, ib, cs->bottom_shadow, cs->top_shadow);
             }
         }
     }
@@ -616,9 +620,20 @@ static void render_frame_strip(
 
         double title_x = tx;
         double title_w = tw;
+        bool menu_pressed = (view->pressed_part == DTWM_PART_BTN_MENU) ||
+                            (view->server && view->server->menu_visible &&
+                             !view->server->menu_is_root && view->server->menu_target == view);
+        bool max_pressed = (view->pressed_part == DTWM_PART_BTN_MAXIMIZE);
+        bool min_pressed = (view->pressed_part == DTWM_PART_BTN_MINIMIZE);
+        bool title_pressed = (view->pressed_part == DTWM_PART_TITLE);
 
         if (view->has_menu_btn && title_w >= btn_w * 2) {
             if (is_modern) {
+                if (menu_pressed) {
+                    cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.14);
+                    cairo_rectangle(cr, tx, ty, btn_w, th);
+                    cairo_fill(cr);
+                }
                 set_rgba(cr, cs->bottom_shadow);
                 cairo_set_line_width(cr, ib);
                 cairo_move_to(cr, tx + btn_w - ib * 0.5, ty);
@@ -630,13 +645,21 @@ static void render_frame_strip(
                 cairo_rectangle(cr, tx + gp, ty + floor((th - gh) * 0.5), btn_w - 2.0 * gp, gh);
                 cairo_fill(cr);
             } else {
-                draw_bevel(cr, tx, ty, btn_w, th, ib, cs->top_shadow, cs->bottom_shadow);
+                draw_bevel(
+                    cr, tx, ty, btn_w, th, ib,
+                    menu_pressed ? cs->bottom_shadow : cs->top_shadow,
+                    menu_pressed ? cs->top_shadow : cs->bottom_shadow
+                );
                 double gp = round(4.0 * s);
                 double gh = round(4.0 * s);
                 double gx = tx + gp;
                 double gy = ty + floor((th - gh) * 0.5);
                 double gw = btn_w - 2.0 * gp;
-                draw_bevel(cr, gx, gy, gw, gh, ib, cs->top_shadow, cs->bottom_shadow);
+                draw_bevel(
+                    cr, gx, gy, gw, gh, ib,
+                    menu_pressed ? cs->bottom_shadow : cs->top_shadow,
+                    menu_pressed ? cs->top_shadow : cs->bottom_shadow
+                );
             }
             title_x += btn_w;
             title_w -= btn_w;
@@ -647,6 +670,11 @@ static void render_frame_strip(
             right_edge -= btn_w;
             title_w -= btn_w;
             if (is_modern) {
+                if (max_pressed) {
+                    cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.14);
+                    cairo_rectangle(cr, right_edge, ty, btn_w, th);
+                    cairo_fill(cr);
+                }
                 set_rgba(cr, cs->bottom_shadow);
                 cairo_set_line_width(cr, ib);
                 cairo_move_to(cr, right_edge + ib * 0.5, ty);
@@ -660,12 +688,17 @@ static void render_frame_strip(
                 cairo_rectangle(cr, sx, sy, sq - 1.0, sq - 1.0);
                 cairo_stroke(cr);
             } else {
-                draw_bevel(cr, right_edge, ty, btn_w, th, ib, cs->top_shadow, cs->bottom_shadow);
+                draw_bevel(
+                    cr, right_edge, ty, btn_w, th, ib,
+                    max_pressed ? cs->bottom_shadow : cs->top_shadow,
+                    max_pressed ? cs->top_shadow : cs->bottom_shadow
+                );
                 double pad_sq = round(8.0 * s);
                 double sq = (th > pad_sq + 4.0) ? (th - pad_sq) : round(4.0 * s);
                 double sx = right_edge + floor((btn_w - sq) * 0.5);
                 double sy = ty + floor((th - sq) * 0.5);
-                if (view->maximized) {
+                bool sq_sunken = view->maximized ^ max_pressed;
+                if (sq_sunken) {
                     draw_bevel(cr, sx, sy, sq, sq, ib, cs->bottom_shadow, cs->top_shadow);
                 } else {
                     draw_bevel(cr, sx, sy, sq, sq, ib, cs->top_shadow, cs->bottom_shadow);
@@ -677,6 +710,11 @@ static void render_frame_strip(
             right_edge -= btn_w;
             title_w -= btn_w;
             if (is_modern) {
+                if (min_pressed) {
+                    cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.14);
+                    cairo_rectangle(cr, right_edge, ty, btn_w, th);
+                    cairo_fill(cr);
+                }
                 set_rgba(cr, cs->bottom_shadow);
                 cairo_set_line_width(cr, ib);
                 cairo_move_to(cr, right_edge + ib * 0.5, ty);
@@ -688,23 +726,40 @@ static void render_frame_strip(
                 cairo_rectangle(cr, right_edge + gp, ty + th - round(8.0 * s), btn_w - 2.0 * gp, gh);
                 cairo_fill(cr);
             } else {
-                draw_bevel(cr, right_edge, ty, btn_w, th, ib, cs->top_shadow, cs->bottom_shadow);
+                draw_bevel(
+                    cr, right_edge, ty, btn_w, th, ib,
+                    min_pressed ? cs->bottom_shadow : cs->top_shadow,
+                    min_pressed ? cs->top_shadow : cs->bottom_shadow
+                );
                 double sq = round(4.0 * s);
                 double sx = right_edge + floor((btn_w - sq) * 0.5);
                 double sy = ty + floor((th - sq) * 0.5);
-                draw_bevel(cr, sx, sy, sq, sq, ib, cs->top_shadow, cs->bottom_shadow);
+                draw_bevel(
+                    cr, sx, sy, sq, sq, ib,
+                    min_pressed ? cs->bottom_shadow : cs->top_shadow,
+                    min_pressed ? cs->top_shadow : cs->bottom_shadow
+                );
             }
         }
 
         if (title_w > 4.0) {
             if (is_modern) {
+                if (title_pressed) {
+                    cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.10);
+                    cairo_rectangle(cr, title_x, ty, title_w, th);
+                    cairo_fill(cr);
+                }
                 set_rgba(cr, cs->bottom_shadow);
                 cairo_set_line_width(cr, ib);
                 cairo_move_to(cr, tx, ty + th - ib * 0.5);
                 cairo_line_to(cr, tx + tw, ty + th - ib * 0.5);
                 cairo_stroke(cr);
             } else {
-                draw_bevel(cr, title_x, ty, title_w, th, ib, cs->top_shadow, cs->bottom_shadow);
+                draw_bevel(
+                    cr, title_x, ty, title_w, th, ib,
+                    title_pressed ? cs->bottom_shadow : cs->top_shadow,
+                    title_pressed ? cs->top_shadow : cs->bottom_shadow
+                );
             }
             /* Classic CDE titles use the plain system font; the modern
              * profiles keep their bold title emphasis in the same family. */
