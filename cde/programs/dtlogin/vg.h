@@ -214,12 +214,12 @@ extern int errno;
 
 
 /*
- *  macros to use when differentiating on resolution...
+ *  macros to use when differentiating on logical (DPI-independent) resolution...
  */
 
-#define HIRES	(dpyinfo.width >  1200)		/* SUN MED_RES = 1182  */
-#define MEDRES	(dpyinfo.width >   800 && dpyinfo.width <= 1200)
-#define LOWRES	(dpyinfo.width <=  800)
+#define HIRES	(LogicalDisplayWidth() >  1200)		/* SUN MED_RES = 1182  */
+#define MEDRES	(LogicalDisplayWidth() >   800 && LogicalDisplayWidth() <= 1200)
+#define LOWRES	(LogicalDisplayWidth() <=  800)
 
 
 /*
@@ -248,9 +248,12 @@ typedef enum dialogType { error, help, copyright, hostname, expassword,
 
 typedef struct {
     Boolean    	workspaceCursor;/* whether to define a root window cursor  */
-    XmFontList	labelFont;	/* font for labels and buttons		   */
-    XmFontList	textFont;	/* font for dialog text			   */
-    XmFontList	chlistFont;	/* font for chooser list and heading       */
+    char	*labelFontSpec;	/* optional user font string for labels    */
+    char	*textFontSpec;	/* optional user font string for dialog    */
+    char	*chlistFontSpec;/* optional user font string for chooser   */
+    XmFontList	labelFont;	/* resolved explicit font for labels/btns  */
+    XmFontList	textFont;	/* resolved explicit font for dialog text  */
+    XmFontList	chlistFont;	/* resolved explicit font for chooser list */
     int		optionsDelay;	/* seconds to delay before building menu   */
     int         altDts;         /* number of alternate desktops            */
     char 	*languageList;	/* list of languages to display in menu	   */
@@ -381,6 +384,10 @@ extern void EditPasswdCB( Widget w, XtPointer client, XtPointer call_data) ;
 extern void FakeFocusIn( Widget focus_widget, XtPointer client_data,
 				   XEvent *eventprm, 
 				   Boolean *continue_to_dispatch) ;
+extern double GetUiDpiScale( void ) ;
+extern int  LogicalDisplayWidth( void ) ;
+extern int  ScalePx( int px ) ;
+extern XmFontList ResolveOptionalLegacyFontList( Widget w, const char *spec ) ;
 extern int  FromMM( int mm ) ;
 extern int  FromPixel( Widget w, int orientation, int pixel) ;
 extern void GetBiggest( Widget widget, Dimension *width, Dimension *height) ;

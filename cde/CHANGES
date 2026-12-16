@@ -1,4 +1,33 @@
 2026-12-16
+- dtlogin, dtgreet, dtchooser (`cde/programs/dtlogin/config/Xresources.src`,
+  `cde/programs/dtlogin/config/Dtlogin.src`, `cde/programs/dtlogin/vg.h`,
+  `cde/programs/dtlogin/vgutil.c`, `cde/programs/dtlogin/vglogo.c`,
+  `cde/programs/dtlogin/vgmain.c`, `cde/programs/dtlogin/vgcallback.c`,
+  `cde/programs/dtlogin/dtchooser.c`, `cde/programs/dtlogin/Makefile.am`,
+  `cde/programs/dtlogin/tests/check-logo.py`,
+  `cde/programs/dtlogin/tests/check-greeter-hidpi.py`,
+  `docs/improvements/login-manager.md`):
+  - Switch `dtlogin`'s default font resources (`Xresources.src`, `Dtlogin.src`,
+    and `vgutil.c`'s fallback database) from legacy 1995 core-X11 XLFD bitmap
+    overrides to scalable `FONT_IS_XFT` render tables (`sans-serif`,
+    `monospace`, and 16pt greeting) so CK Core Motif automatically adapts all
+    login and chooser fonts to `Xft.dpi` and live display-scale changes, while
+    still honoring explicit non-factory user font overrides and automatically
+    falling back to legible core-X11 fonts on `< 16`-bit / `PseudoColor`
+    visuals where XRender/Xft alpha compositing cannot blend into an 8-bit
+    colormap.
+  - Scale all greeter/chooser layout metrics (`FromMM()`, `ScalePx()`, logical
+    `HIRES`/`MEDRES`/`LOWRES` thresholds, frame/button/text shadows and
+    highlights, margins, offsets, button face alignment, and pre-centering
+    button spacing in `LayoutCB()`) with `XmGetWidgetScale()` and lock `logo1`
+    to the DPI-scaled square frame bounded by active screen dimensions so the
+    login dialog preserves its classic ~2.86:1 aspect ratio across 1× (96 DPI),
+    1.5× (144 DPI), 2× (192 DPI), and 3× (288 DPI) displays and is never
+    distorted by high-resolution or custom non-square logo images.
+  - Extend `check-logo.py` with screen-bounded box-limit and non-square banner
+    checks and add `check-greeter-hidpi.py` verifying Xft resource templates
+    and live `dtgreet` proportions across 96 / 192 / 288 DPI, wide custom
+    banners, and 8-bit `PseudoColor`.
 - dtlogin, icons (`cde/programs/icons/Dtlogo3.{png,pm,16.pm,gray.pm,bm}`,
   `cde/programs/icons/Makefile.am`, `cde/programs/dtlogin/Makefile.am`,
   `cde/programs/dtlogin/vg.h`, `cde/programs/dtlogin/vglogo.c`,

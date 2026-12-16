@@ -244,16 +244,16 @@ static
 	XtRImmediate, (caddr_t)False					},
 
     { "labelFont", "LabelFont", 
-	XmRFontList, sizeof(XmFontList), XtOffset(AppInfoPtr, labelFont),
-	XmRString, "Fixed"						},
+	XtRString, sizeof(char *), XtOffset(AppInfoPtr, labelFontSpec),
+	XtRString, nullptr						},
 
     { "textFont", "TextFont", 
-	XmRFontList, sizeof(XmFontList), XtOffset(AppInfoPtr, textFont),
-	XmRString, "Fixed"						},
+	XtRString, sizeof(char *), XtOffset(AppInfoPtr, textFontSpec),
+	XtRString, nullptr						},
 
     { "chlistFont", "ChlistFont",
-        XmRFontList, sizeof(XmFontList), XtOffset(AppInfoPtr, chlistFont),
-        XmRString, "Fixed"                                              },
+        XtRString, sizeof(char *), XtOffset(AppInfoPtr, chlistFontSpec),
+        XtRString, nullptr                                              },
 
     { "optionsDelay", "OptionsDelay", 
 	XtRInt, sizeof(int), XtOffset(AppInfoPtr, optionsDelay),
@@ -322,6 +322,9 @@ MakeBackground( void )
     SetResourceDatabase();
     XtGetApplicationResources(toplevel, &appInfo, AppResources,
                                 XtNumber(AppResources), nullptr, 0);
+    appInfo.labelFont  = ResolveOptionalLegacyFontList(toplevel, appInfo.labelFontSpec);
+    appInfo.textFont   = ResolveOptionalLegacyFontList(toplevel, appInfo.textFontSpec);
+    appInfo.chlistFont = ResolveOptionalLegacyFontList(toplevel, appInfo.chlistFontSpec);
     
     
     /* 
@@ -393,16 +396,16 @@ MakeBackground( void )
 
     i = 0;
 	XtSetArg(argt[i], XmNshadowType, XmSHADOW_OUT); i++;
-	XtSetArg(argt[i], XmNshadowThickness, 2); i++;
+	XtSetArg(argt[i], XmNshadowThickness, ScalePx(2)); i++;
 	XtSetArg(argt[i], XmNtopAttachment, XmATTACH_FORM); i++;
 	XtSetArg(argt[i], XmNbottomAttachment, XmATTACH_FORM); i++;
 	XtSetArg(argt[i], XmNleftAttachment, XmATTACH_FORM); i++;
 	/*
 	XtSetArg(argt[i], XmNrightAttachment, XmATTACH_FORM); i++;
 	*/
-	XtSetArg(argt[i], XmNtopOffset, 15); i++;
-	XtSetArg(argt[i], XmNbottomOffset, 15); i++;
-	XtSetArg(argt[i], XmNleftOffset, 15); i++;
+	XtSetArg(argt[i], XmNtopOffset, ScalePx(15)); i++;
+	XtSetArg(argt[i], XmNbottomOffset, ScalePx(15)); i++;
+	XtSetArg(argt[i], XmNleftOffset, ScalePx(15)); i++;
 	/*
 	XtSetArg(argt[i], XmNrightOffset, 15); i++;
 	*/
@@ -555,6 +558,7 @@ MakeButtons( void )
  *  Widgets: greeting, list_head, chooser_list
  ***************************************************************************/
 typedef  struct {
+    char        *fontListSpec;
     XmFontList  fontList;
 } GreetInfo, *GreetInfoPtr;
 
@@ -562,8 +566,8 @@ static GreetInfo greetInfo;
 
 static  XtResource greetResources[] = {
     {XmNfontList, XmCFontList,
-        XmRFontList, sizeof(XmFontList),
-        XtOffset(GreetInfoPtr, fontList), XtRString, nullptr               }
+        XtRString, sizeof(char *),
+        XtOffset(GreetInfoPtr, fontListSpec), XtRString, nullptr        }
 };
 
 void
@@ -574,12 +578,13 @@ MakeChooser( void )
     /** greeting **/
     XtGetSubresources(table, &greetInfo, "greeting", "Greeting",
                       greetResources, XtNumber(greetResources), nullptr, 0);
+    greetInfo.fontList = ResolveOptionalLegacyFontList(table, greetInfo.fontListSpec);
     i = InitArg(LabelG);
     xmstr = ReadCatalogXms(MC_CHOOSER_SET, MC_CHOOSER_TITLE, MC_DEF_CHOOSER_TITLE);
     XtSetArg(argt[i], XmNtraversalOn,      False); i++;
     XtSetArg(argt[i], XmNlabelString,      xmstr); i++;
     XtSetArg(argt[i], XmNtopAttachment,    XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNtopOffset,	   10); i++;
+    XtSetArg(argt[i], XmNtopOffset,	   ScalePx(10)); i++;
     XtSetArg(argt[i], XmNleftAttachment,   XmATTACH_FORM); i++;
     XtSetArg(argt[i], XmNrightAttachment,  XmATTACH_FORM); i++;
     XtSetArg(argt[i], XmNalignment,        XmALIGNMENT_CENTER); i++;
@@ -598,9 +603,9 @@ MakeChooser( void )
     XtSetArg(argt[i], XmNlabelString,      xmstr); i++;
     XtSetArg(argt[i], XmNtopAttachment,    XmATTACH_WIDGET); i++;
     XtSetArg(argt[i], XmNtopWidget,        greeting); i++;
-    XtSetArg(argt[i], XmNtopOffset,        10); i++;
+    XtSetArg(argt[i], XmNtopOffset,        ScalePx(10)); i++;
     XtSetArg(argt[i], XmNleftAttachment,   XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNleftOffset,       13); i++;
+    XtSetArg(argt[i], XmNleftOffset,       ScalePx(13)); i++;
     if (appInfo.chlistFont != nullptr) {
 	XtSetArg(argt[i], XmNfontList,     appInfo.chlistFont); i++;
     }
@@ -616,15 +621,15 @@ MakeChooser( void )
     /** chooser_list **/
     i = 0;
     XtSetArg(argt[i], XmNleftAttachment,   XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNleftOffset,       10); i++;
+    XtSetArg(argt[i], XmNleftOffset,       ScalePx(10)); i++;
     XtSetArg(argt[i], XmNrightAttachment,  XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNrightOffset,      10); i++;
+    XtSetArg(argt[i], XmNrightOffset,      ScalePx(10)); i++;
     XtSetArg(argt[i], XmNtopAttachment,    XmATTACH_WIDGET); i++;
     XtSetArg(argt[i], XmNtopWidget,        list_head); i++;
-    XtSetArg(argt[i], XmNtopOffset,        1); i++;
+    XtSetArg(argt[i], XmNtopOffset,        ScalePx(1)); i++;
     XtSetArg(argt[i], XmNbottomAttachment, XmATTACH_WIDGET); i++;
     XtSetArg(argt[i], XmNbottomWidget,     ok_button); i++;
-    XtSetArg(argt[i], XmNbottomOffset,     10); i++;
+    XtSetArg(argt[i], XmNbottomOffset,     ScalePx(10)); i++;
     XtSetArg(argt[i], XmNallowShellResize, True); i++;
     XtSetArg(argt[i], XmNlistSizePolicy,   XmCONSTANT); i++;
     XtSetArg(argt[i], XmNscrollBarDisplayPolicy, XmSTATIC); i++;

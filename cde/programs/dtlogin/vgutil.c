@@ -54,6 +54,8 @@
  *
  ***************************************************************************/
 
+#include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <setjmp.h>
 #include <time.h>
@@ -65,6 +67,7 @@
 
 #include <X11/Xlibint.h>
 #include <Xm/Xm.h>
+#include <Xm/Display.h>
 #include <Dt/MsgCatP.h>
 
 #include "vg.h"
@@ -341,7 +344,9 @@ InitArg( WidgetType wtype )
     
 	XtSetArg(argt[i], XmNallowOverlap,	True			); i++;
 	XtSetArg(argt[i], XmNautoUnmanage,	True			); i++;
-	XtSetArg(argt[i], XmNbuttonFontList,	appInfo.labelFont	); i++;
+	if (appInfo.labelFont != nullptr) {
+	    XtSetArg(argt[i], XmNbuttonFontList, appInfo.labelFont	); i++;
+	}
 	/*		  XmNcancelButton,	(set by Xm)		*/
 	/*		  XmNdefaultButton,	(set by Xm)		*/
 	XtSetArg(argt[i], XmNdefaultPosition,	True			); i++;
@@ -357,7 +362,9 @@ InitArg( WidgetType wtype )
 	XtSetArg(argt[i], XmNresizePolicy,	XmRESIZE_ANY		); i++;
 	XtSetArg(argt[i], XmNshadowType,	XmSHADOW_OUT		); i++;
 	XtSetArg(argt[i], XmNstringDirection, XmSTRING_DIRECTION_L_TO_R );i++;
-	XtSetArg(argt[i], XmNtextFontList,	appInfo.textFont	); i++;
+	if (appInfo.textFont != nullptr) {
+	    XtSetArg(argt[i], XmNtextFontList,	appInfo.textFont	); i++;
+	}
 	XtSetArg(argt[i], XmNtextTranslations,	NULL			); i++;
 	XtSetArg(argt[i], XmNunmapCallback,	NULL			); i++;
     }
@@ -437,7 +444,9 @@ InitArg( WidgetType wtype )
 	XtSetArg(argt[i], XmNacceleratorText,	NULL			); i++;
 /*	XtSetArg(argt[i], XmNalignment,		XmALIGNMENT_CENTER	); i++;*/
 	/*		  XmNalignment,		(default)		*/
-	XtSetArg(argt[i], XmNfontList,		appInfo.labelFont	); i++;
+	if (appInfo.labelFont != nullptr) {
+	    XtSetArg(argt[i], XmNfontList,	appInfo.labelFont	); i++;
+	}
 	XtSetArg(argt[i], XmNlabelInsensitivePixmap,
 						XmUNSPECIFIED_PIXMAP	); i++;
 	XtSetArg(argt[i], XmNlabelPixmap,	XmUNSPECIFIED_PIXMAP	); i++;
@@ -537,7 +546,9 @@ InitArg( WidgetType wtype )
     
 	/*		XmText Output Resource Set			*/
 	/*		  XmNblinkRate,			(set by user)	*/
-	XtSetArg(argt[i], XmNfontList,		     appInfo.labelFont	); i++;
+	if (appInfo.labelFont != nullptr) {
+	    XtSetArg(argt[i], XmNfontList,	appInfo.labelFont	); i++;
+	}
 	XtSetArg(argt[i], XmNcursorPositionVisible,	True		); i++;
 	XtSetArg(argt[i], XmNresizeHeight,		False		); i++;
 	XtSetArg(argt[i], XmNresizeWidth,		False		); i++;
@@ -578,6 +589,110 @@ InitArg( WidgetType wtype )
 
 /***************************************************************************
  *
+ *  GetUiDpiScale / LogicalDisplayWidth / ScalePx / ResolveOptionalLegacyFontList
+ *
+ *  Query Motif's effective widget DPI scale (Xft.dpi / monitor scale /
+ *  display scale override) so greeter layout geometry stays proportional
+ *  to Motif's auto-scaled Xft fonts and controls across 1x..3x+ displays.
+ ***************************************************************************/
+
+double
+GetUiDpiScale( void )
+{
+    double scale = 1.0;
+
+    if (toplevel != nullptr && XmGetWidgetScale(toplevel, &scale) &&
+        isfinite(scale) && scale >= 1.0) {
+        return (scale > 8.0) ? 8.0 : scale;
+    }
+
+    if (dpyinfo.dpy != nullptr) {
+        XrmDatabase db = XtDatabase(dpyinfo.dpy);
+        char *rmtype = nullptr;
+        XrmValue rmval;
+        if (db != nullptr &&
+            XrmGetResource(db, "Xft.dpi", "Xft.Dpi", &rmtype, &rmval) &&
+            rmval.addr != nullptr) {
+            char *endp = nullptr;
+            double dpi = strtod(rmval.addr, &endp);
+            if (endp != rmval.addr && isfinite(dpi) && dpi > 96.0) {
+                scale = dpi / 96.0;
+                return (scale > 8.0) ? 8.0 : scale;
+            }
+        }
+    }
+
+    return 1.0;
+}
+
+int
+LogicalDisplayWidth( void )
+{
+    double scale = GetUiDpiScale();
+    if (dpyinfo.width <= 0)
+        return 0;
+    return (int)lround((double)dpyinfo.width / scale);
+}
+
+int
+ScalePx( int px )
+{
+    double scale;
+    long scaled;
+
+    if (px == 0)
+        return 0;
+
+    scale = GetUiDpiScale();
+    if (scale <= 1.0)
+        return px;
+
+    scaled = lround((double)px * scale);
+    if (scaled == 0)
+        scaled = (px > 0) ? 1 : -1;
+    return (int)scaled;
+}
+
+XmFontList
+ResolveOptionalLegacyFontList( Widget w, const char *spec )
+{
+    const char *p = spec;
+    XrmValue from;
+    XrmValue to;
+    XmFontList fl = nullptr;
+
+    if (w == nullptr || p == nullptr)
+        return nullptr;
+
+    while (*p != '\0' && isspace((unsigned char)*p))
+        p++;
+    if (*p == '\0')
+        return nullptr;
+
+    /* Ignore legacy 1995 factory core-X11 font aliases / app-defaults so
+     * Motif's DPI-aware Xft render tables stay active even if an older
+     * Xresources or app-defaults/Dtlogin file is present on the host.
+     * Explicit user fonts still take precedence. */
+    if (strncmp(p, "-dt-interface ", 14) == 0 ||
+        strncmp(p, "-*-swiss 742-", 13) == 0 ||
+        strncmp(p, "-*-prestige-", 12) == 0 ||
+        strncmp(p, "-*-*schoolbook-", 15) == 0)
+        return nullptr;
+
+    from.addr = (XPointer)p;
+    from.size = (unsigned int)strlen(p) + 1U;
+    to.addr = (XPointer)&fl;
+    to.size = sizeof(fl);
+
+    if (XtConvertAndStore(w, XmRString, &from, XmRFontList, &to) && fl != nullptr)
+        return fl;
+
+    return nullptr;
+}
+
+
+/***************************************************************************
+ *
  *  FromMM
  *
  *  Convert from 100th Millimeter units into the widget's units.
@@ -593,14 +708,7 @@ InitArg( WidgetType wtype )
  *  in a generic unit (approx.  100th Millimeters) and then converted to an
  *  equivalent pixel value by this routine.  All Dtgreet widgets default
  *  to pixel unit type.  Displays of the same resolution will contain
- *  identical pixel values, but the actual size on the screen may vary
- *  depending on the monitor size.
- *
- *  There are three conversion values, one each for LowRes (640x480), MedRes
- *  (1024x768), and HiRes (1280x1024) displays.  They are calculated to
- *  produce the same pixel values as does the Motif R.I. mechanism on the
- *  HP 13" Low Res. display, 16" Med. Res.  display and 19" Hi Res. display, 
- *  all pleasing visuals.
+ *  identical pixel values, scaled by Motif's effective DPI factor.
  *
  *  If the user specifies the widgets unit type to be 100TH_MILLIMETERS, the
  *  Motif Resolution Independence mechanism is reactivated and can be used by
@@ -612,6 +720,8 @@ InitArg( WidgetType wtype )
 int 
 FromMM( int mm )
 {
+    double		base;
+    double		scale;
     int			pixel;
     
     if ( appInfo.unitType == Xm100TH_MILLIMETERS )
@@ -619,18 +729,27 @@ FromMM( int mm )
     
 
     /*
-     *  convert 100thMillimeters to Pixels. Do not round up to the next
-     *  pixel...
+     *  convert 100thMillimeters to logical 1x pixels, then scale by the
+     *  effective Motif DPI factor so greeter metrics track HiDPI fonts.
      */
      
     if ( HIRES ) 
-	pixel = (mm * 0.035854);		/* HiRes	*/
+	base = (mm * 0.035854);		/* HiRes	*/
 
     else  if ( MEDRES )
-	pixel = (mm * 0.033574);		/* MedRes	*/
+	base = (mm * 0.033574);		/* MedRes	*/
 
     else 
-	pixel = (mm * 0.026016);		/* LowRes	*/
+	base = (mm * 0.026016);		/* LowRes	*/
+
+    if ((int)base == 0)
+	return(0);
+
+    scale = GetUiDpiScale();
+    if (scale <= 1.0)
+	pixel = (int)base;
+    else
+	pixel = (int)lround(base * scale);
 
     return(pixel);
 
@@ -993,6 +1112,33 @@ UnsecureDisplay( void )
  *
  ***************************************************************************/
 
+static Boolean
+DisplaySupportsXft( void )
+{
+    if (dpyinfo.depth < 16 || dpyinfo.visual == nullptr)
+        return False;
+    return (dpyinfo.visual->class == TrueColor ||
+            dpyinfo.visual->class == DirectColor) ? True : False;
+}
+
+static const char *
+PickCoreX11Font( Display *dpy, const char *const *candidates, size_t count )
+{
+    size_t idx;
+
+    if (dpy == nullptr || candidates == nullptr)
+        return "fixed";
+
+    for (idx = 0; idx < count; idx++) {
+        XFontStruct *fs = XLoadQueryFont(dpy, candidates[idx]);
+        if (fs != nullptr) {
+            XFreeFont(dpy, fs);
+            return candidates[idx];
+        }
+    }
+    return "fixed";
+}
+
 void 
 SetResourceDatabase( void )
 {
@@ -1094,19 +1240,179 @@ static DefResource defResourceCO[] = {
     XrmPutStringResource(&defDb, VnNmatteHeight, defaultHeight);
 	*/
 
-    if(!XrmGetResource(defDb, "*labelFont", "*LabelFont",
-       &rmtype, &rmvalue))
-        XrmPutStringResource(&defDb, "*labelFont",
-    			     ( HIRES ? LABEL_FONT_HRES : LABEL_FONT));
+    /*
+     *  Seed scalable Xft render tables (on TrueColor/DirectColor displays)
+     *  and DPI-scaled control defaults without overriding explicit user
+     *  specifications (override = False).  On indexed / <16-bit displays
+     *  (such as 8-bit PseudoColor where XRender/Xft alpha compositing can
+     *  produce solid black boxes), force crisp core-X11 bitmap fonts so
+     *  greeter text always remains legible.
+     */
+    {
+        int ui_pt = LOWRES ? 9 : 10;
+        int text_pt = LOWRES ? 9 : 10;
+        int greet_pt = LOWRES ? 14 : 16;
+        int ctrl_shadow = ScalePx(2);
+        int ctrl_highlight = ScalePx(2);
+        int def_btn_shadow = ScalePx(1);
+        int btn_margin_w = ScalePx(4);
+        int btn_margin_h = ScalePx(2);
+        char xft_defaults[4096];
+        int written;
+        XrmDatabase fallbackDb;
 
-    if(!XrmGetResource(defDb, "*textFont", "*TextFont",
-       &rmtype, &rmvalue))
-        XrmPutStringResource(&defDb, "*textFont",
-			     ( LOWRES ? TEXT_FONT_LRES : TEXT_FONT));
+        if (DisplaySupportsXft()) {
+            written = snprintf(xft_defaults, sizeof(xft_defaults),
+                "*renderTable: variable\n"
+                "*renderTable.variable.fontType: FONT_IS_XFT\n"
+                "*renderTable.variable.fontName: sans-serif\n"
+                "*renderTable.variable.fontSize: %d\n"
+                "*buttonRenderTable: variable\n"
+                "*buttonRenderTable.variable.fontType: FONT_IS_XFT\n"
+                "*buttonRenderTable.variable.fontName: sans-serif\n"
+                "*buttonRenderTable.variable.fontSize: %d\n"
+                "*labelRenderTable: variable\n"
+                "*labelRenderTable.variable.fontType: FONT_IS_XFT\n"
+                "*labelRenderTable.variable.fontName: sans-serif\n"
+                "*labelRenderTable.variable.fontSize: %d\n"
+                "*textRenderTable: fixed\n"
+                "*textRenderTable.fixed.fontType: FONT_IS_XFT\n"
+                "*textRenderTable.fixed.fontName: monospace\n"
+                "*textRenderTable.fixed.fontSize: %d\n"
+                "*XmText*renderTable: fixed\n"
+                "*XmText*renderTable.fixed.fontType: FONT_IS_XFT\n"
+                "*XmText*renderTable.fixed.fontName: monospace\n"
+                "*XmText*renderTable.fixed.fontSize: %d\n"
+                "*XmTextField*renderTable: fixed\n"
+                "*XmTextField*renderTable.fixed.fontType: FONT_IS_XFT\n"
+                "*XmTextField*renderTable.fixed.fontName: monospace\n"
+                "*XmTextField*renderTable.fixed.fontSize: %d\n"
+                "*greeting.renderTable: greeting\n"
+                "*greeting.renderTable.greeting.fontType: FONT_IS_XFT\n"
+                "*greeting.renderTable.greeting.fontName: sans-serif\n"
+                "*greeting.renderTable.greeting.fontSize: %d\n"
+                "*chooser_list*renderTable: fixed\n"
+                "*chooser_list*renderTable.fixed.fontType: FONT_IS_XFT\n"
+                "*chooser_list*renderTable.fixed.fontName: monospace\n"
+                "*chooser_list*renderTable.fixed.fontSize: %d\n"
+                "*list_head*renderTable: fixed\n"
+                "*list_head*renderTable.fixed.fontType: FONT_IS_XFT\n"
+                "*list_head*renderTable.fixed.fontName: monospace\n"
+                "*list_head*renderTable.fixed.fontSize: %d\n"
+                "*XmPushButtonGadget.shadowThickness: %d\n"
+                "*XmPushButtonGadget.highlightThickness: %d\n"
+                "*XmPushButtonGadget.defaultButtonShadowThickness: %d\n"
+                "*XmPushButtonGadget.marginWidth: %d\n"
+                "*XmPushButtonGadget.marginHeight: %d\n"
+                "*DtMenuButton.shadowThickness: %d\n"
+                "*DtMenuButton.highlightThickness: %d\n"
+                "*DtMenuButton.marginWidth: %d\n"
+                "*DtMenuButton.marginHeight: %d\n"
+                "*XmTextField.shadowThickness: %d\n"
+                "*XmTextField.highlightThickness: %d\n",
+                ui_pt, ui_pt, ui_pt,
+                text_pt, text_pt, text_pt,
+                greet_pt, text_pt, text_pt,
+                ctrl_shadow, ctrl_highlight, def_btn_shadow,
+                btn_margin_w, btn_margin_h,
+                ctrl_shadow, ctrl_highlight,
+                btn_margin_w, btn_margin_h,
+                ctrl_shadow, ctrl_highlight);
 
-    if(!XrmGetResource(defDb, "*greeting.fontList",
-       "*Greeting.FontList", &rmtype, &rmvalue))
-        XrmPutStringResource(&defDb, "*greeting.fontList", GREET_FONT);
+            if (written > 0 && (size_t)written < sizeof(xft_defaults)) {
+                fallbackDb = XrmGetStringDatabase(xft_defaults);
+                if (fallbackDb != nullptr)
+                    XrmCombineDatabase(fallbackDb, &defDb, False);
+            }
+        } else {
+            static const char *const ui_fonts[] = {
+                "-*-helvetica-medium-r-normal--14-*-*-*-*-*-iso8859-1",
+                "-*-helvetica-bold-r-normal--14-*-*-*-*-*-iso8859-1",
+                "variable",
+                "fixed"
+            };
+            static const char *const mono_fonts[] = {
+                "-*-courier-medium-r-normal--14-*-*-*-*-*-iso8859-1",
+                "7x13",
+                "fixed"
+            };
+            static const char *const greet_fonts[] = {
+                "-*-helvetica-medium-r-normal--24-*-*-*-*-*-iso8859-1",
+                "-*-helvetica-bold-r-normal--24-*-*-*-*-*-iso8859-1",
+                "-*-helvetica-bold-r-normal--18-*-*-*-*-*-iso8859-1",
+                "variable",
+                "fixed"
+            };
+            const char *ui_fn = PickCoreX11Font(dpyinfo.dpy, ui_fonts,
+                                                sizeof(ui_fonts) / sizeof(ui_fonts[0]));
+            const char *mono_fn = PickCoreX11Font(dpyinfo.dpy, mono_fonts,
+                                                  sizeof(mono_fonts) / sizeof(mono_fonts[0]));
+            const char *greet_fn = PickCoreX11Font(dpyinfo.dpy, greet_fonts,
+                                                   sizeof(greet_fonts) / sizeof(greet_fonts[0]));
+
+            written = snprintf(xft_defaults, sizeof(xft_defaults),
+                "Dtlogin*renderTable: variable\n"
+                "Dtlogin*renderTable.variable.fontType: FONT_IS_FONT\n"
+                "Dtlogin*renderTable.variable.fontName: %s\n"
+                "Dtlogin*buttonRenderTable: variable\n"
+                "Dtlogin*buttonRenderTable.variable.fontType: FONT_IS_FONT\n"
+                "Dtlogin*buttonRenderTable.variable.fontName: %s\n"
+                "Dtlogin*labelRenderTable: variable\n"
+                "Dtlogin*labelRenderTable.variable.fontType: FONT_IS_FONT\n"
+                "Dtlogin*labelRenderTable.variable.fontName: %s\n"
+                "Dtlogin*textRenderTable: fixed\n"
+                "Dtlogin*textRenderTable.fixed.fontType: FONT_IS_FONT\n"
+                "Dtlogin*textRenderTable.fixed.fontName: %s\n"
+                "Dtlogin*XmText*renderTable: fixed\n"
+                "Dtlogin*XmText*renderTable.fixed.fontType: FONT_IS_FONT\n"
+                "Dtlogin*XmText*renderTable.fixed.fontName: %s\n"
+                "Dtlogin*XmTextField*renderTable: fixed\n"
+                "Dtlogin*XmTextField*renderTable.fixed.fontType: FONT_IS_FONT\n"
+                "Dtlogin*XmTextField*renderTable.fixed.fontName: %s\n"
+                "Dtlogin*greeting.renderTable: greeting\n"
+                "Dtlogin*greeting.renderTable.greeting.fontType: FONT_IS_FONT\n"
+                "Dtlogin*greeting.renderTable.greeting.fontName: %s\n"
+                "dtchooser*chooser_list*renderTable: fixed\n"
+                "dtchooser*chooser_list*renderTable.fixed.fontType: FONT_IS_FONT\n"
+                "dtchooser*chooser_list*renderTable.fixed.fontName: %s\n"
+                "dtchooser*list_head*renderTable: fixed\n"
+                "dtchooser*list_head*renderTable.fixed.fontType: FONT_IS_FONT\n"
+                "dtchooser*list_head*renderTable.fixed.fontName: %s\n",
+                ui_fn, ui_fn, ui_fn,
+                mono_fn, mono_fn, mono_fn,
+                greet_fn, mono_fn, mono_fn);
+
+            if (written > 0 && (size_t)written < sizeof(xft_defaults)) {
+                fallbackDb = XrmGetStringDatabase(xft_defaults);
+                if (fallbackDb != nullptr)
+                    XrmCombineDatabase(fallbackDb, &defDb, True);
+            }
+
+            written = snprintf(xft_defaults, sizeof(xft_defaults),
+                "*XmPushButtonGadget.shadowThickness: %d\n"
+                "*XmPushButtonGadget.highlightThickness: %d\n"
+                "*XmPushButtonGadget.defaultButtonShadowThickness: %d\n"
+                "*XmPushButtonGadget.marginWidth: %d\n"
+                "*XmPushButtonGadget.marginHeight: %d\n"
+                "*DtMenuButton.shadowThickness: %d\n"
+                "*DtMenuButton.highlightThickness: %d\n"
+                "*DtMenuButton.marginWidth: %d\n"
+                "*DtMenuButton.marginHeight: %d\n"
+                "*XmTextField.shadowThickness: %d\n"
+                "*XmTextField.highlightThickness: %d\n",
+                ctrl_shadow, ctrl_highlight, def_btn_shadow,
+                btn_margin_w, btn_margin_h,
+                ctrl_shadow, ctrl_highlight,
+                btn_margin_w, btn_margin_h,
+                ctrl_shadow, ctrl_highlight);
+
+            if (written > 0 && (size_t)written < sizeof(xft_defaults)) {
+                fallbackDb = XrmGetStringDatabase(xft_defaults);
+                if (fallbackDb != nullptr)
+                    XrmCombineDatabase(fallbackDb, &defDb, False);
+            }
+        }
+    }
 
 
     for (i = 0; (size_t)i < NUM_RESOURCES; i++)

@@ -308,12 +308,12 @@ static
 	XtRImmediate, (caddr_t)False					},
 
     { "labelFont", "LabelFont", 
-	XmRFontList, sizeof(XmFontList), XtOffset(AppInfoPtr, labelFont),
-	XmRString, "Fixed"						},
+	XtRString, sizeof(char *), XtOffset(AppInfoPtr, labelFontSpec),
+	XtRString, nullptr						},
 
     { "textFont", "TextFont", 
-	XmRFontList, sizeof(XmFontList), XtOffset(AppInfoPtr, textFont),
-	XmRString, "Fixed"						},
+	XtRString, sizeof(char *), XtOffset(AppInfoPtr, textFontSpec),
+	XtRString, nullptr						},
 
     { "optionsDelay", "OptionsDelay", 
 	XtRInt, sizeof(int), XtOffset(AppInfoPtr, optionsDelay),
@@ -517,6 +517,9 @@ main( int argc, char **argv )
  
     XtGetApplicationResources(toplevel, &appInfo, AppResources,
     				XtNumber(AppResources), nullptr, 0);
+    appInfo.labelFont = ResolveOptionalLegacyFontList(toplevel, appInfo.labelFontSpec);
+    appInfo.textFont  = ResolveOptionalLegacyFontList(toplevel, appInfo.textFontSpec);
+    appInfo.chlistFont = nullptr;
 
 #ifdef VG_TRACE
     vg_TRACE_EXECUTION("main:  got application resources ...");
@@ -816,16 +819,16 @@ MakeBackground( void )
 
     i = 0;
 	XtSetArg(argt[i], XmNshadowType, XmSHADOW_OUT); i++;
-	XtSetArg(argt[i], XmNshadowThickness, 2); i++;
+	XtSetArg(argt[i], XmNshadowThickness, ScalePx(2)); i++;
 	XtSetArg(argt[i], XmNtopAttachment, XmATTACH_FORM); i++;
 	XtSetArg(argt[i], XmNbottomAttachment, XmATTACH_FORM); i++;
 	XtSetArg(argt[i], XmNleftAttachment, XmATTACH_FORM); i++;
 	/*
 	XtSetArg(argt[i], XmNrightAttachment, XmATTACH_FORM); i++;
 	*/
-	XtSetArg(argt[i], XmNtopOffset, 15); i++;
-	XtSetArg(argt[i], XmNbottomOffset, 15); i++;
-	XtSetArg(argt[i], XmNleftOffset, 15); i++;
+	XtSetArg(argt[i], XmNtopOffset, ScalePx(15)); i++;
+	XtSetArg(argt[i], XmNbottomOffset, ScalePx(15)); i++;
+	XtSetArg(argt[i], XmNleftOffset, ScalePx(15)); i++;
 	/*
 	XtSetArg(argt[i], XmNrightOffset, 15); i++;
 	*/
@@ -1125,40 +1128,60 @@ MakeButtons( void )
     XtSetValues(matte1,  argt, i);
 	
     /*
-     * make all buttons *look* the same size...
+     * make all buttons' inner 3D faces align identically in width, height,
+     * and baseline: XmPushButtonGadget reserves (2 * defaultButtonShadowThickness
+     * + Xm3D_ENHANCE_PIXEL(2)) on each side for the default-button frame,
+     * whereas DtMenuButton (options_button) does not.
      */
-     
+    {
+        Dimension bw = 0, bh = 0;
+        Dimension def_inset = 0;
+        Widget pbg_buttons[3] = { ok_button, clear_button, help_button };
+        int b;
 
-    max_width = max_height = 0;
-    GetBiggest(ok_button, &max_width, &max_height);
-    GetBiggest(clear_button,   &max_width, &max_height);
-    GetBiggest(options_button, &max_width, &max_height);
-    GetBiggest(help_button,    &max_width, &max_height);
+        i = 0;
+        XtSetArg(argt[i], XmNdefaultButtonShadowThickness, &thick1); i++;
+        XtSetArg(argt[i], XmNshadowThickness, &thick2); i++;
+        XtGetValues(ok_button, argt, i);
+        (void)thick2;
 
-    if ( (int) max_width < MIN_BUTTON_SIZE) max_width = MIN_BUTTON_SIZE;
-    
-    i = 0;
-    XtSetArg(argt[i], XmNdefaultButtonShadowThickness, &thick1); i++;
-    XtSetArg(argt[i], XmNshadowThickness, &thick2); i++;
-    XtGetValues(ok_button,      argt, i);
-    thick1 *= 4;
-    thick1 += thick2;
+        if (thick1 > 0)
+            def_inset = (Dimension)(2U * thick1 + 2U);
 
-    i = 0;
-    XtSetArg(argt[i], XmNwidth,			max_width		); i++;
-    XtSetArg(argt[i], XmNheight,		max_height		); i++;
-    XtSetArg(argt[i], XmNrecomputeSize,		False			); i++;
-    XtSetArg(argt[i], XmNbottomOffset,		thick1			); i++;
-    XtSetValues(options_button, argt, i);
+        max_width = max_height = 0;
+        for (b = 0; b < 3; b++) {
+            bw = bh = 0;
+            GetBiggest(pbg_buttons[b], &bw, &bh);
+            if (bw > (Dimension)(2U * def_inset))
+                bw = (Dimension)(bw - 2U * def_inset);
+            if (bh > (Dimension)(2U * def_inset))
+                bh = (Dimension)(bh - 2U * def_inset);
+            if (bw > max_width)
+                max_width = bw;
+            if (bh > max_height)
+                max_height = bh;
+        }
+        GetBiggest(options_button, &max_width, &max_height);
 
-    i = 0;
-    XtSetArg(argt[i], XmNwidth,			max_width + 2*thick1	); i++;
-    XtSetArg(argt[i], XmNheight,		max_height + 2*thick1	); i++;
-    XtSetArg(argt[i], XmNrecomputeSize,		False			); i++;
+        if ((int)max_width < MIN_BUTTON_SIZE)
+            max_width = (Dimension)MIN_BUTTON_SIZE;
 
-    XtSetValues(ok_button,      argt, i);
-    XtSetValues(clear_button,   argt, i);
-    XtSetValues(help_button,    argt, i);
+        i = 0;
+        XtSetArg(argt[i], XmNwidth,		max_width		); i++;
+        XtSetArg(argt[i], XmNheight,		max_height		); i++;
+        XtSetArg(argt[i], XmNrecomputeSize,	False			); i++;
+        XtSetArg(argt[i], XmNbottomOffset,	def_inset		); i++;
+        XtSetValues(options_button, argt, i);
+
+        i = 0;
+        XtSetArg(argt[i], XmNwidth,		max_width + 2 * def_inset); i++;
+        XtSetArg(argt[i], XmNheight,		max_height + 2 * def_inset); i++;
+        XtSetArg(argt[i], XmNrecomputeSize,	False			); i++;
+
+        XtSetValues(ok_button,      argt, i);
+        XtSetValues(clear_button,   argt, i);
+        XtSetValues(help_button,    argt, i);
+    }
 }
 
 
@@ -1220,7 +1243,9 @@ MakeDialog( DialogType dtype )
     cancel = ReadCatalogXms(MC_LABEL_SET, MC_CANCEL_LABEL, MC_DEF_CANCEL_LABEL);
 
     i = InitArg(MessageBox);
-    XtSetArg(argt[i], XmNlabelFontList,		appInfo.labelFont	); i++;
+    if (appInfo.labelFont != nullptr) {
+	XtSetArg(argt[i], XmNlabelFontList,	appInfo.labelFont	); i++;
+    }
     XtSetArg(argt[i], XmNmarginHeight,		MBOX_MARGIN_HEIGHT	); i++;
     XtSetArg(argt[i], XmNmarginWidth,		MBOX_MARGIN_WIDTH	); i++;
     XtSetArg(argt[i], XmNshadowThickness,	SHADOW_THICKNESS	); i++;
@@ -1292,8 +1317,10 @@ MakeDialog( DialogType dtype )
 
         {
             XtWidgetGeometry pref;
-            Dimension max_w = (dpwidth > 120) ? (Dimension)(dpwidth - 120) : (Dimension)dpwidth;
-            Dimension max_h = (dpheight > 240) ? (Dimension)(dpheight - 240) : (Dimension)dpheight;
+            unsigned int pad_w = (unsigned int)ScalePx(120);
+            unsigned int pad_h = (unsigned int)ScalePx(240);
+            Dimension max_w = (dpwidth > pad_w) ? (Dimension)(dpwidth - pad_w) : (Dimension)dpwidth;
+            Dimension max_h = (dpheight > pad_h) ? (Dimension)(dpheight - pad_h) : (Dimension)dpheight;
 
             memset(&pref, 0, sizeof(pref));
             XtQueryGeometry(text, nullptr, &pref);
@@ -1478,6 +1505,7 @@ MakeDtlabel( void )
 typedef  struct {
     char	*labelString;	/* string for label			   */
     char        *persLabelString; /* alternate string for label */
+    char	*fontListSpec;
     XmFontList	fontList;
 } GreetInfo, *GreetInfoPtr;
 
@@ -1493,8 +1521,8 @@ static	XtResource greetResources[] = {
         XtOffset(GreetInfoPtr, persLabelString), XtRString, "default"       },
 
     {XmNfontList, XmCFontList, 
-        XmRFontList, sizeof(XmFontList),
-	XtOffset(GreetInfoPtr, fontList), XtRString, nullptr		}
+        XtRString, sizeof(char *),
+	XtOffset(GreetInfoPtr, fontListSpec), XtRString, nullptr		}
 };     
 
 static void 
@@ -1519,6 +1547,7 @@ MakeGreeting( void )
      
     XtGetSubresources(table, &greetInfo, "greeting", "Greeting",
 	greetResources, XtNumber(greetResources), nullptr, 0);
+    greetInfo.fontList = ResolveOptionalLegacyFontList(table, greetInfo.fontListSpec);
 
 
     /*
@@ -1724,9 +1753,9 @@ MakeLogin( void )
     XtSetArg(argt[i], XmNshadowThickness, 0); i++; 
     XtSetArg(argt[i], XmNresizable,		False			); i++;
     XtSetArg(argt[i], XmNleftAttachment, XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNleftOffset, 80); i++;
+    XtSetArg(argt[i], XmNleftOffset, LOWRES ? ScalePx(24) : ScalePx(80)); i++;
     XtSetArg(argt[i], XmNrightAttachment, XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNrightOffset, 80); i++;
+    XtSetArg(argt[i], XmNrightOffset, LOWRES ? ScalePx(24) : ScalePx(80)); i++;
     XtSetArg(argt[i], XmNbottomAttachment, XmATTACH_POSITION); i++;
     XtSetArg(argt[i], XmNbottomPosition, 65); i++;
 /*
@@ -1825,6 +1854,7 @@ MakeLogin( void )
 
     XtSetArg(argt[i], XmNleftWidget,            login_text              ); i++;
     XtSetArg(argt[i], XmNbottomWidget,  	login_text              ); i++;
+    XtSetArg(argt[i], XmNbottomOffset,          ScalePx(4)              ); i++;
 
 
 

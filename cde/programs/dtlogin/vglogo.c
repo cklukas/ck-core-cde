@@ -310,18 +310,12 @@ vg_logo_build_candidates(const char *logo_file, VgLogoColorTier tier,
     return count;
 }
 
-static bool
-vg_logo_compute_target_size(unsigned int src_w, unsigned int src_h,
-                            double dpi_scale,
-                            unsigned int *dst_w_out, unsigned int *dst_h_out)
+static unsigned int
+vg_logo_compute_box_limit(double dpi_scale,
+                          unsigned int screen_w, unsigned int screen_h)
 {
     double scale = dpi_scale;
     unsigned int target_box;
-    unsigned int dst_w;
-    unsigned int dst_h;
-
-    if (src_w == 0 || src_h == 0 || dst_w_out == nullptr || dst_h_out == nullptr)
-        return false;
 
     if (!isfinite(scale) || scale < 0.25)
         scale = 1.0;
@@ -333,6 +327,45 @@ vg_logo_compute_target_size(unsigned int src_w, unsigned int src_h,
         target_box = VG_LOGO_MIN_TARGET;
     if (target_box > VG_LOGO_MAX_TARGET)
         target_box = VG_LOGO_MAX_TARGET;
+
+    /* Never let the logo box exceed the classic proportion of a small or
+     * tightly zoomed screen so the login dialog keeps its aspect ratio. */
+    if (screen_w > 0U) {
+        unsigned int max_w = (screen_w * 31U) / 100U;
+        if (max_w < VG_LOGO_MIN_TARGET)
+            max_w = (screen_w > 16U) ? screen_w / 3U : VG_LOGO_MIN_TARGET;
+        if (target_box > max_w)
+            target_box = max_w;
+    }
+
+    if (screen_h > 0U) {
+        unsigned int max_h = (screen_h * 72U) / 100U;
+        if (max_h < VG_LOGO_MIN_TARGET)
+            max_h = (screen_h > 16U) ? (screen_h * 2U) / 3U : VG_LOGO_MIN_TARGET;
+        if (target_box > max_h)
+            target_box = max_h;
+    }
+
+    if (target_box < 1U)
+        target_box = 1U;
+    return target_box;
+}
+
+static bool
+vg_logo_compute_target_size_bounded(unsigned int src_w, unsigned int src_h,
+                                    double dpi_scale,
+                                    unsigned int screen_w, unsigned int screen_h,
+                                    unsigned int *dst_w_out,
+                                    unsigned int *dst_h_out)
+{
+    unsigned int target_box;
+    unsigned int dst_w;
+    unsigned int dst_h;
+
+    if (src_w == 0 || src_h == 0 || dst_w_out == nullptr || dst_h_out == nullptr)
+        return false;
+
+    target_box = vg_logo_compute_box_limit(dpi_scale, screen_w, screen_h);
 
     if (src_w <= target_box && src_h <= target_box) {
         *dst_w_out = src_w;
@@ -356,6 +389,15 @@ vg_logo_compute_target_size(unsigned int src_w, unsigned int src_h,
     *dst_w_out = dst_w;
     *dst_h_out = dst_h;
     return true;
+}
+
+static bool
+vg_logo_compute_target_size(unsigned int src_w, unsigned int src_h,
+                            double dpi_scale,
+                            unsigned int *dst_w_out, unsigned int *dst_h_out)
+{
+    return vg_logo_compute_target_size_bounded(src_w, src_h, dpi_scale,
+                                               0U, 0U, dst_w_out, dst_h_out);
 }
 
 static void
@@ -665,6 +707,31 @@ ximage_put_pixel_cb(void *ctx, unsigned int x, unsigned int y, unsigned long pix
     XPutPixel(img, (int)x, (int)y, pixel);
 }
 
+static void
+GetActiveScreenSize(unsigned int *width_out, unsigned int *height_out)
+{
+    unsigned int w = (dpyinfo.width > 0) ? (unsigned int)dpyinfo.width : 0U;
+    unsigned int h = (dpyinfo.height > 0) ? (unsigned int)dpyinfo.height : 0U;
+
+#ifdef USE_XINERAMA
+    if (dpyinfo.DtXineramaInfo != nullptr) {
+        unsigned int sw = 0, sh = 0, sx = 0, sy = 0;
+        if (_DtXineramaGetScreen(dpyinfo.DtXineramaInfo,
+                                 appInfo.xineramaPreferredScreen,
+                                 &sw, &sh, &sx, &sy) &&
+            sw > 0U && sh > 0U) {
+            w = sw;
+            h = sh;
+        }
+    }
+#endif
+
+    if (width_out != nullptr)
+        *width_out = w;
+    if (height_out != nullptr)
+        *height_out = h;
+}
+
 static double
 GetLogoDpiScale(Widget ref_w)
 {
@@ -674,7 +741,7 @@ GetLogoDpiScale(Widget ref_w)
         isfinite(scale) && scale >= 0.25) {
         return scale;
     }
-    return 1.0;
+    return GetUiDpiScale();
 }
 
 static char *
@@ -826,6 +893,9 @@ LoadLogoFilePixmap(Widget ref_w, const char *path, VgLogoColorTier tier,
     Window root;
     int x = 0, y = 0;
     unsigned int w = 0, h = 0, bw = 0, depth = 0;
+    unsigned int scr_w = 0, scr_h = 0;
+    unsigned int target_box;
+    double effective_scale;
 
     *from_xm_out = False;
     *owned_out = False;
@@ -834,8 +904,13 @@ LoadLogoFilePixmap(Widget ref_w, const char *path, VgLogoColorTier tier,
         return None;
 
     screen = XtScreen(ref_w);
+    GetActiveScreenSize(&scr_w, &scr_h);
+    target_box = vg_logo_compute_box_limit(dpi_scale, scr_w, scr_h);
+    effective_scale = (double)target_box / (double)VG_LOGO_BASE_SIZE;
+    if (!isfinite(effective_scale) || effective_scale < 0.25)
+        effective_scale = 1.0;
 
-    if (tier == VG_LOGO_TIER_TRUECOLOR && vg_logo_is_png_path(path)) {
+    if (tier == VG_LOGO_TIER_TRUECOLOR) {
         Pixmap raw_pm = XmGetScaledPixmap(ref_w, (char *)path, fg, bg,
                                           dpyinfo.depth, 1.0);
         if (raw_pm == XmUNSPECIFIED_PIXMAP || raw_pm == None)
@@ -846,7 +921,9 @@ LoadLogoFilePixmap(Widget ref_w, const char *path, VgLogoColorTier tier,
             unsigned int dst_w = w;
             unsigned int dst_h = h;
 
-            if (vg_logo_compute_target_size(w, h, dpi_scale, &dst_w, &dst_h)) {
+            if (vg_logo_compute_target_size_bounded(w, h, dpi_scale,
+                                                    scr_w, scr_h,
+                                                    &dst_w, &dst_h)) {
                 Pixmap down_pm = DownsampleTrueColorPixmap(raw_pm, w, h,
                                                            dst_w, dst_h);
                 if (down_pm != None) {
@@ -854,12 +931,12 @@ LoadLogoFilePixmap(Widget ref_w, const char *path, VgLogoColorTier tier,
                     *owned_out = True;
                     return down_pm;
                 }
-            } else if (dpi_scale > 1.05 && w <= VG_LOGO_BASE_SIZE &&
+            } else if (effective_scale > 1.05 && w <= VG_LOGO_BASE_SIZE &&
                        h <= VG_LOGO_BASE_SIZE) {
-                /* Small legacy PNG on HiDPI: let Motif scale up consistently. */
+                /* Small legacy PNG/XPM on HiDPI: scale up to match DPI box. */
                 Pixmap scaled_pm = XmGetScaledPixmap(ref_w, (char *)path,
                                                      fg, bg, dpyinfo.depth,
-                                                     dpi_scale);
+                                                     effective_scale);
                 if (scaled_pm != XmUNSPECIFIED_PIXMAP && scaled_pm != None) {
                     XmDestroyPixmap(screen, raw_pm);
                     *from_xm_out = True;
@@ -873,7 +950,7 @@ LoadLogoFilePixmap(Widget ref_w, const char *path, VgLogoColorTier tier,
     }
 
     pm = XmGetScaledPixmap(ref_w, (char *)path, fg, bg, dpyinfo.depth,
-                           dpi_scale);
+                           effective_scale);
     if (pm == XmUNSPECIFIED_PIXMAP || pm == None)
         return None;
 
@@ -968,23 +1045,37 @@ ReleaseLogoPixmap(Screen *screen, Pixmap pm, Boolean from_xm, Boolean owned)
 static void
 UpdateLogoFrameSize(void)
 {
-    XtWidgetGeometry pref;
-    Dimension frame_w = 245;
-    Dimension frame_h = 245;
+    double dpi_scale;
+    unsigned int scr_w = 0, scr_h = 0;
+    unsigned int target_box;
+    unsigned int unclipped_box;
+    unsigned int frame_shadow;
+    unsigned int inner_pad;
+    unsigned int min_side;
+    unsigned int frame_side;
 
     if (logo1 == nullptr || logo_pixmap == nullptr)
         return;
 
-    memset(&pref, 0, sizeof(pref));
-    XtQueryGeometry(logo_pixmap, nullptr, &pref);
-    /* Add frame shadow thickness (2px each side) + small breathing room. */
-    if (pref.width > 0 && (Dimension)(pref.width + 8) > frame_w)
-        frame_w = (Dimension)(pref.width + 8);
-    if (pref.height > 0 && (Dimension)(pref.height + 8) > frame_h)
-        frame_h = (Dimension)(pref.height + 8);
+    dpi_scale = GetLogoDpiScale(logo1);
+    GetActiveScreenSize(&scr_w, &scr_h);
+    target_box = vg_logo_compute_box_limit(dpi_scale, scr_w, scr_h);
+    unclipped_box = vg_logo_compute_box_limit(dpi_scale, 0U, 0U);
+    frame_shadow = (unsigned int)ScalePx(2);
+    inner_pad = (unsigned int)ScalePx(4);
+    frame_side = target_box + 2U * frame_shadow + inner_pad;
 
-    XtSetArg(argt[0], XmNheight, frame_h); /* keeps dialog a consistent height and width */
-    XtSetArg(argt[1], XmNwidth,  frame_w);
+    if (target_box >= unclipped_box) {
+        min_side = (unsigned int)ScalePx(245);
+        if (frame_side < min_side)
+            frame_side = min_side;
+    }
+
+    /* Keep logo1 locked to the DPI-scaled square frame so neither high-res
+     * artwork nor custom logo dimensions distort the login dialog's default
+     * aspect ratio. */
+    XtSetArg(argt[0], XmNheight, (Dimension)frame_side);
+    XtSetArg(argt[1], XmNwidth,  (Dimension)frame_side);
     XtSetValues(logo1, argt, 2);
 }
 
@@ -1078,13 +1169,13 @@ MakeLogo( void )
 
     i = InitArg(Frame);
     XtSetArg(argt[i], XmNshadowType, XmSHADOW_OUT); i++;
-    XtSetArg(argt[i], XmNshadowThickness, 2); i++;
+    XtSetArg(argt[i], XmNshadowThickness, ScalePx(2)); i++;
     XtSetArg(argt[i], XmNtopAttachment, XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNtopOffset, 15); i++;
+    XtSetArg(argt[i], XmNtopOffset, ScalePx(15)); i++;
     XtSetArg(argt[i], XmNbottomAttachment, XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNbottomOffset, 15); i++;
+    XtSetArg(argt[i], XmNbottomOffset, ScalePx(15)); i++;
     XtSetArg(argt[i], XmNrightAttachment, XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNrightOffset, 15); i++;
+    XtSetArg(argt[i], XmNrightOffset, ScalePx(15)); i++;
     XtSetArg(argt[i], XmNleftAttachment, XmATTACH_WIDGET); i++;
     XtSetArg(argt[i], XmNleftWidget, matteFrame); i++;
     logo1 = XmCreateFrame(matte, "logo", argt, i);

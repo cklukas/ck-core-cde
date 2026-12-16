@@ -329,10 +329,32 @@ at exit; the code from before the change fails all four scenarios.
   (239×239 at 96 DPI, 478×478 at 192 DPI, 717×717 at 288 DPI, 956×956 at
   384 DPI), while lower-color or monochrome visuals automatically step down
   through the XPM/XBM variants without colormap exhaustion.
+- `dtgreet` and `dtchooser` now use scalable Xft render tables (`FONT_IS_XFT`,
+  `sans-serif` / `monospace`) by default across `Xresources.src`, `Dtlogin.src`,
+  and `vgutil.c`'s built-in fallback database—matching `dtsession`'s
+  `sys.resources`—so CK Core Motif automatically scales login and chooser fonts
+  with `Xft.dpi` and live display-scale changes instead of forcing legacy
+  core-X11 bitmap XLFD overrides. Explicit custom user overrides in
+  `Dtlogin*labelFont`, `Dtlogin*textFont`, `Dtlogin*greeting.fontList`, or
+  `*renderTable` remain supported; on `< 16`-bit / `PseudoColor` visuals,
+  `vgutil.c` automatically falls back to core-X11 Helvetica/Courier bitmap
+  fonts so text stays legible without XRender colormap artifacts.
+- All greeter and chooser layout metrics (`FromMM()`, `ScalePx()`, logical
+  resolution tiers, frame/button/text shadows and highlights, margins, offsets,
+  and button spacing/centering in `LayoutCB()`) scale proportionally with
+  `XmGetWidgetScale()`, and `logo1` is locked to the DPI-scaled square logo
+  frame (bounded by the active screen size). As a result, the login dialog
+  preserves its classic ~2.86:1 aspect ratio across 1× (96 DPI), 1.5×
+  (144 DPI), 2× (192 DPI), and 3× (288 DPI) displays and is never resized or
+  warped by high-resolution or non-square custom logo images.
 - `tests/check-logo.py` verifies the installed asset formats, legacy `Dtlogo.pm`
   preservation, visual-tier classification, fallback ordering, legacy
-  `pmSearchPath` probing, HiDPI target sizing, and 16/32-bit TrueColor
-  area-box downsampling under ASan/UBSan.
+  `pmSearchPath` probing, HiDPI target sizing, screen-bounded logo clamping,
+  and 16/32-bit TrueColor area-box downsampling under ASan/UBSan.
+- `tests/check-greeter-hidpi.py` checks the `Xresources.src` and `Dtlogin.src`
+  Xft render-table templates and launches live `dtgreet` instances across 96,
+  192, and 288 DPI, a 1200×400 custom banner, and 8-bit `PseudoColor` to verify
+  proportional scaling, aspect-ratio invariance, and legible 8-bit text.
 
 ## Locale auto-discovery and UTF-8 defaults
 

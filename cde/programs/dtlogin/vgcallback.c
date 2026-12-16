@@ -612,40 +612,13 @@ LayoutCB( Widget w, XtPointer client_data, XtPointer call_data )
     xorg = yorg = 0;
 #endif    
 
-    /*
-     * - squeeze dialog to fit onto screen (if necessary)
-     */
-    i = 0;
-    XtSetArg(argt[i], XmNwidth,                 &width                  ); i++;
-    XtGetValues(matte, argt, i);
-    mw.width  = ToPixel(matte, XmHORIZONTAL, (int)width  );
-#define HMARGIN 4 /* min sum horizontal margin of matte */
-    if (mw.width+HMARGIN > dpwidth)
-    {
-      int delta = mw.width + HMARGIN - dpwidth;
-     /*
-      * Matte width greater than screen so shrink matteFrame
-      * and matte1 width to compensate.
-      */
-      i=0;
-      XtSetArg(argt[i], XmNwidth,       &width          ); i++;
-      XtGetValues(matteFrame, argt, i);
-
-      width1 = ToPixel(matteFrame, XmHORIZONTAL, (int)width  );
-      width1 -= delta;
-      width1 = FromPixel(matteFrame, XmHORIZONTAL, width1 );
-
-      i=0;
-      XtSetArg(argt[i], XmNwidth,       width1          ); i++;
-      XtSetValues(matteFrame, argt, i);
-
-      width1 = dpwidth - HMARGIN;
-      mw.width = FromPixel(matte, XmHORIZONTAL, width1 );
-
-      i=0;
-      XtSetArg(argt[i], XmNwidth,       mw.width        ); i++;
-      XtSetValues(matte, argt, i);
-    }
+    int hmargin = ScalePx(4); /* min sum horizontal margin of matte */
+    int overlap_gap = ScalePx(10);
+    int min_spacing = ScalePx(12);
+    Dimension w_ok = 0, w_clear = 0, w_options = 0, w_help = 0;
+    Dimension logo_w = 0, matte_shadow = 0, frame_shadow = 0;
+    int btn_total;
+    int avail_matte1;
 
     /*
      * - Make sure the login widgets don't overlap.
@@ -664,20 +637,170 @@ LayoutCB( Widget w, XtPointer client_data, XtPointer call_data )
 
 	overlap = y + height - y1;
 
-	if (overlap > -10) {
+	if (overlap > -overlap_gap) {
             i = 0;
             XtSetArg(argt[i], XmNbottomAttachment, XmATTACH_WIDGET); 	i++;
             XtSetArg(argt[i], XmNbottomWidget,	   login_form); 	i++;
-            XtSetArg(argt[i], XmNbottomOffset,	   10);			i++;
+            XtSetArg(argt[i], XmNbottomOffset,	   overlap_gap);	i++;
             XtSetValues(top_label, argt, i);
 	}
     }
- 
+
+    /*
+     * - space the buttons horizontally across matte1 before squeezing/centering
+     *   so matte's final realized width is known accurately.
+     */
+    i = 0;
+    XtSetArg(argt[i], XmNwidth,		&width				); i++;
+    XtGetValues(matte1, argt, i);
+    max_width = ToPixel(matte1, XmHORIZONTAL, (int)width);
+
+    XtSetArg(argt[0], XmNwidth, &w_ok);
+    XtGetValues(ok_button, argt, 1);
+    XtSetArg(argt[0], XmNwidth, &w_clear);
+    XtGetValues(clear_button, argt, 1);
+    XtSetArg(argt[0], XmNwidth, &w_options);
+    XtGetValues(options_button, argt, 1);
+    XtSetArg(argt[0], XmNwidth, &w_help);
+    XtGetValues(help_button, argt, 1);
+
+    btn_total = ToPixel(ok_button, XmHORIZONTAL, (int)w_ok) +
+                ToPixel(clear_button, XmHORIZONTAL, (int)w_clear) +
+                ToPixel(options_button, XmHORIZONTAL, (int)w_options) +
+                ToPixel(help_button, XmHORIZONTAL, (int)w_help);
+
+    if (logo1 != nullptr) {
+        XtSetArg(argt[0], XmNwidth, &logo_w);
+        XtGetValues(logo1, argt, 1);
+    }
+    XtSetArg(argt[0], XmNshadowThickness, &matte_shadow);
+    XtGetValues(matte, argt, 1);
+    XtSetArg(argt[0], XmNshadowThickness, &frame_shadow);
+    XtGetValues(matteFrame, argt, 1);
+
+    avail_matte1 = dpwidth - hmargin -
+                   ToPixel(logo1 ? logo1 : matte, XmHORIZONTAL, (int)logo_w) -
+                   2 * ScalePx(15) -
+                   2 * ToPixel(matte, XmHORIZONTAL, (int)matte_shadow) -
+                   2 * ToPixel(matteFrame, XmHORIZONTAL, (int)frame_shadow);
+
+    space = max_width - btn_total;
+    spacing = space / 4;
+    if (spacing < min_spacing)
+        spacing = min_spacing;
+    if (avail_matte1 > 0 && btn_total + 4 * spacing > avail_matte1) {
+        if (avail_matte1 > btn_total) {
+            spacing = (avail_matte1 - btn_total) / 4;
+            if (spacing < 2)
+                spacing = 2;
+        } else {
+            /* Extreme narrow logical display: keep all four buttons visible
+             * inside matte1 by trimming equal button width proportionally. */
+            int min_gap = ScalePx(4);
+            int target_total;
+            int shrink;
+            int min_bw = ScalePx(48);
+            spacing = min_gap;
+            target_total = avail_matte1 - 4 * spacing;
+            if (target_total > 4 * min_bw && btn_total > target_total) {
+                shrink = (btn_total - target_total + 3) / 4;
+                if ((int)w_ok > shrink + min_bw) {
+                    w_ok = (Dimension)((int)w_ok - shrink);
+                    XtSetArg(argt[0], XmNwidth, w_ok);
+                    XtSetValues(ok_button, argt, 1);
+                }
+                if ((int)w_clear > shrink + min_bw) {
+                    w_clear = (Dimension)((int)w_clear - shrink);
+                    XtSetArg(argt[0], XmNwidth, w_clear);
+                    XtSetValues(clear_button, argt, 1);
+                }
+                if ((int)w_options > shrink + min_bw) {
+                    w_options = (Dimension)((int)w_options - shrink);
+                    XtSetArg(argt[0], XmNwidth, w_options);
+                    XtSetValues(options_button, argt, 1);
+                }
+                if ((int)w_help > shrink + min_bw) {
+                    w_help = (Dimension)((int)w_help - shrink);
+                    XtSetArg(argt[0], XmNwidth, w_help);
+                    XtSetValues(help_button, argt, 1);
+                }
+                btn_total = ToPixel(ok_button, XmHORIZONTAL, (int)w_ok) +
+                            ToPixel(clear_button, XmHORIZONTAL, (int)w_clear) +
+                            ToPixel(options_button, XmHORIZONTAL, (int)w_options) +
+                            ToPixel(help_button, XmHORIZONTAL, (int)w_help);
+            }
+        }
+    }
+
+    i = 0;
+    XtSetArg(argt[i], XmNleftAttachment, XmATTACH_FORM); i++;
+    XtSetArg(argt[i], XmNleftOffset, spacing / 2); i++;
+    XtSetValues(ok_button,  argt, i);
+
+    i = 0;
+    XtSetArg(argt[i], XmNleftAttachment, XmATTACH_WIDGET); i++;
+    XtSetArg(argt[i], XmNleftWidget, ok_button); i++;
+    XtSetArg(argt[i], XmNleftOffset, spacing); i++;
+    XtSetValues(clear_button,  argt, i);
+
+    i = 0;
+    XtSetArg(argt[i], XmNleftAttachment, XmATTACH_WIDGET); i++;
+    XtSetArg(argt[i], XmNleftWidget, clear_button); i++;
+    XtSetArg(argt[i], XmNleftOffset, spacing); i++;
+    XtSetValues(options_button,  argt, i);
+
+    i = 0;
+    XtSetArg(argt[i], XmNleftAttachment, XmATTACH_WIDGET); i++;
+    XtSetArg(argt[i], XmNleftWidget, options_button); i++;
+    XtSetArg(argt[i], XmNleftOffset, spacing); i++;
+    if (btn_total + 4 * spacing <= avail_matte1) {
+        XtSetArg(argt[i], XmNrightAttachment, XmATTACH_FORM); i++;
+        XtSetArg(argt[i], XmNrightOffset, spacing / 2); i++;
+    }
+    XtSetValues(help_button,  argt, i);
+
+    /*
+     * - squeeze dialog to fit onto screen (if necessary)
+     */
+    i = 0;
+    XtSetArg(argt[i], XmNwidth,                 &width                  ); i++;
+    XtGetValues(matte, argt, i);
+    mw.width  = ToPixel(matte, XmHORIZONTAL, (int)width  );
+    if (mw.width + hmargin > dpwidth)
+    {
+      int delta = mw.width + hmargin - dpwidth;
+     /*
+      * Matte width greater than screen so shrink matteFrame
+      * and matte1 width to compensate.
+      */
+      i=0;
+      XtSetArg(argt[i], XmNwidth,       &width          ); i++;
+      XtGetValues(matteFrame, argt, i);
+
+      width1 = ToPixel(matteFrame, XmHORIZONTAL, (int)width  );
+      width1 -= delta;
+      if (width1 < ScalePx(64))
+          width1 = ScalePx(64);
+      width1 = FromPixel(matteFrame, XmHORIZONTAL, width1 );
+
+      i=0;
+      XtSetArg(argt[i], XmNwidth,       width1          ); i++;
+      XtSetValues(matteFrame, argt, i);
+
+      width1 = dpwidth - hmargin;
+      if (width1 < ScalePx(64))
+          width1 = dpwidth;
+      mw.width = FromPixel(matte, XmHORIZONTAL, width1 );
+
+      i=0;
+      XtSetArg(argt[i], XmNwidth,       mw.width        ); i++;
+      XtSetValues(matte, argt, i);
+    }
 
     /*
      *  - center the main matte horizontally and vertically...
      */
-     
+
     i = 0;
     XtSetArg(argt[i], XmNx,			&x			); i++;
     XtSetArg(argt[i], XmNy,			&y			); i++;
@@ -709,50 +832,6 @@ LayoutCB( Widget w, XtPointer client_data, XtPointer call_data )
     XtSetArg(argt[i], XmNx,			x1			); i++;
     XtSetArg(argt[i], XmNy,			y1			); i++;
     XtSetValues(matte, argt, i);
-
-
-    /*
-     * space the buttons horizontally. Start at the center of the matte
-     * and allow them to grow towards the edges...
-     */
-
-    i = 0;
-    XtSetArg(argt[i], XmNwidth,		&width				); i++;
-    XtGetValues(matte1, argt, i);
-
-    max_width = width;
-
-    i = 0;
-    XtSetArg(argt[i], XmNwidth,		&width				); i++;
-    XtGetValues(clear_button, argt, i);
-    
-    space = max_width - 4*width;
-    spacing = space/4;
-    
-    if (spacing < 12) spacing = 12;
-
-    i = 0;
-    XtSetArg(argt[i], XmNleftAttachment, XmATTACH_FORM); i++;
-    XtSetArg(argt[i], XmNleftOffset, spacing/2); i++;
-    XtSetValues(ok_button,  argt, i);
-
-    i = 0;
-    XtSetArg(argt[i], XmNleftAttachment,	XmATTACH_WIDGET		); i++;
-    XtSetArg(argt[i], XmNleftWidget, ok_button); i++;
-    XtSetArg(argt[i], XmNleftOffset, spacing); i++;
-    XtSetValues(clear_button,  argt, i);
-
-    i = 0;
-    XtSetArg(argt[i], XmNleftAttachment,	XmATTACH_WIDGET		); i++;
-    XtSetArg(argt[i], XmNleftWidget, clear_button); i++;
-    XtSetArg(argt[i], XmNleftOffset, spacing); i++;
-    XtSetValues(options_button,  argt, i);
-    
-    i = 0;
-    XtSetArg(argt[i], XmNleftAttachment,	XmATTACH_WIDGET		); i++;
-    XtSetArg(argt[i], XmNleftWidget, options_button); i++;
-    XtSetArg(argt[i], XmNleftOffset, spacing); i++;
-    XtSetValues(help_button,  argt, i);
     
     /*
      *  - adjust the copyright vertically to align top with login_matte...

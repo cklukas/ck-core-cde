@@ -201,7 +201,7 @@ int main(int argc, char **argv)
     assert(vg_logo_probe_search_path("Dtlogo3.bm", search_path, "C",
                                      VG_LOGO_TIER_MONO, resolved, sizeof(resolved)));
 
-    /* 4. HiDPI target sizing */
+    /* 4. HiDPI target sizing & screen-bounded aspect-ratio clamping */
     unsigned int dw = 0, dh = 0;
     assert(vg_logo_compute_target_size(956, 956, 1.0, &dw, &dh) && dw == 239 && dh == 239);
     assert(vg_logo_compute_target_size(956, 956, 1.5, &dw, &dh) && dw == 359 && dh == 359);
@@ -209,6 +209,23 @@ int main(int argc, char **argv)
     assert(vg_logo_compute_target_size(956, 956, 3.0, &dw, &dh) && dw == 717 && dh == 717);
     assert(!vg_logo_compute_target_size(956, 956, 4.0, &dw, &dh) && dw == 956 && dh == 956);
     assert(!vg_logo_compute_target_size(239, 239, 2.0, &dw, &dh) && dw == 239 && dh == 239);
+
+    /* Unclamped on normal displays */
+    assert(vg_logo_compute_box_limit(1.0, 1920, 1080) == 239);
+    assert(vg_logo_compute_box_limit(1.5, 1920, 1080) == 359);
+    assert(vg_logo_compute_box_limit(2.0, 2560, 1440) == 478);
+    assert(vg_logo_compute_box_limit(3.0, 3840, 2160) == 717);
+    assert(vg_logo_compute_box_limit(1.0, 800, 600) == 239);
+
+    /* Smoothly bounded on tiny or tightly zoomed displays */
+    assert(vg_logo_compute_box_limit(1.0, 640, 480) == 198);
+    assert(vg_logo_compute_box_limit(3.0, 1920, 1080) == 595);
+
+    /* Oversized non-square banner fits inside the DPI box preserving image aspect */
+    assert(vg_logo_compute_target_size_bounded(1200, 400, 2.0, 2560, 1440, &dw, &dh));
+    assert(dw == 478 && dh == 159);
+    assert(vg_logo_compute_target_size_bounded(400, 1200, 2.0, 2560, 1440, &dw, &dh));
+    assert(dw == 159 && dh == 478);
 
     /* 5. TrueColor 2D area-box downsampling (32-bit ARGB + 16-bit RGB565) */
     {

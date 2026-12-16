@@ -40,12 +40,13 @@
 
 !!######################################################################
 !!
-!!  Motif visuals
+!!  Motif visuals — border/highlight thickness defaults scale with DPI
+!!  in dtgreet unless explicitly overridden here.
 !!
 
-*DtMenuButton*shadowThickness:   1
-*enableThinThickness:1
-*highlightThickness:1
+!! *DtMenuButton*shadowThickness:   1
+!! *enableThinThickness:1
+!! *highlightThickness:1
 *enableButtonTab:       True
 *enableDefaultButton:   True
 *enableEtchedInMenu:    True
@@ -104,20 +105,71 @@ XCOMM endif
 !!
 !!  FONTS
 !!
-!!      labelFont               button and label text
-!!      textFont                help and error dialog text
+!!      Use scalable Xft render tables (FONT_IS_XFT) by default so Motif
+!!      automatically adapts login and chooser fonts to Xft.dpi and live
+!!      display-scale changes.  Legacy Dtlogin*labelFont, Dtlogin*textFont,
+!!      and Dtlogin*greeting.fontList overrides remain supported when set
+!!      explicitly to a non-alias font specification.
 !!
 
 XCOMM if WIDTH < 1024
-Dtlogin*labelFont:     %|nls-8-#labelFont#|
-Dtlogin*textFont:      %|nls-9-#textFont#|
-Dtlogin*greeting.fontList:  %|nls-10-#greeting.fontList#|
-Dtlogin*MessageBox*labelFontList:     %|nls-8-#labelFont#|
+Dtlogin*renderTable:                              variable
+Dtlogin*renderTable.variable.fontType:            FONT_IS_XFT
+Dtlogin*renderTable.variable.fontName:            sans-serif
+Dtlogin*renderTable.variable.fontSize:            9
+Dtlogin*buttonRenderTable:                        variable
+Dtlogin*buttonRenderTable.variable.fontType:      FONT_IS_XFT
+Dtlogin*buttonRenderTable.variable.fontName:      sans-serif
+Dtlogin*buttonRenderTable.variable.fontSize:      9
+Dtlogin*labelRenderTable:                         variable
+Dtlogin*labelRenderTable.variable.fontType:       FONT_IS_XFT
+Dtlogin*labelRenderTable.variable.fontName:       sans-serif
+Dtlogin*labelRenderTable.variable.fontSize:       9
+Dtlogin*textRenderTable:                          fixed
+Dtlogin*textRenderTable.fixed.fontType:           FONT_IS_XFT
+Dtlogin*textRenderTable.fixed.fontName:           monospace
+Dtlogin*textRenderTable.fixed.fontSize:           9
+Dtlogin*XmText*renderTable:                       fixed
+Dtlogin*XmText*renderTable.fixed.fontType:        FONT_IS_XFT
+Dtlogin*XmText*renderTable.fixed.fontName:        monospace
+Dtlogin*XmText*renderTable.fixed.fontSize:        9
+Dtlogin*XmTextField*renderTable:                  fixed
+Dtlogin*XmTextField*renderTable.fixed.fontType:   FONT_IS_XFT
+Dtlogin*XmTextField*renderTable.fixed.fontName:   monospace
+Dtlogin*XmTextField*renderTable.fixed.fontSize:   9
+Dtlogin*greeting.renderTable:                     greeting
+Dtlogin*greeting.renderTable.greeting.fontType:   FONT_IS_XFT
+Dtlogin*greeting.renderTable.greeting.fontName:   sans-serif
+Dtlogin*greeting.renderTable.greeting.fontSize:   14
 XCOMM else
-Dtlogin*labelFont:     %|nls-1-#labelFont#|
-Dtlogin*textFont:      %|nls-2-#labelFont#|
-Dtlogin*greeting.fontList: %|nls-3-#greeting.fontList#|
-Dtlogin*MessageBox*labelFontList: %|nls-1-#labelFont#|
+Dtlogin*renderTable:                              variable
+Dtlogin*renderTable.variable.fontType:            FONT_IS_XFT
+Dtlogin*renderTable.variable.fontName:            sans-serif
+Dtlogin*renderTable.variable.fontSize:            10
+Dtlogin*buttonRenderTable:                        variable
+Dtlogin*buttonRenderTable.variable.fontType:      FONT_IS_XFT
+Dtlogin*buttonRenderTable.variable.fontName:      sans-serif
+Dtlogin*buttonRenderTable.variable.fontSize:      10
+Dtlogin*labelRenderTable:                         variable
+Dtlogin*labelRenderTable.variable.fontType:       FONT_IS_XFT
+Dtlogin*labelRenderTable.variable.fontName:       sans-serif
+Dtlogin*labelRenderTable.variable.fontSize:       10
+Dtlogin*textRenderTable:                          fixed
+Dtlogin*textRenderTable.fixed.fontType:           FONT_IS_XFT
+Dtlogin*textRenderTable.fixed.fontName:           monospace
+Dtlogin*textRenderTable.fixed.fontSize:           10
+Dtlogin*XmText*renderTable:                       fixed
+Dtlogin*XmText*renderTable.fixed.fontType:        FONT_IS_XFT
+Dtlogin*XmText*renderTable.fixed.fontName:        monospace
+Dtlogin*XmText*renderTable.fixed.fontSize:        10
+Dtlogin*XmTextField*renderTable:                  fixed
+Dtlogin*XmTextField*renderTable.fixed.fontType:   FONT_IS_XFT
+Dtlogin*XmTextField*renderTable.fixed.fontName:   monospace
+Dtlogin*XmTextField*renderTable.fixed.fontSize:   10
+Dtlogin*greeting.renderTable:                     greeting
+Dtlogin*greeting.renderTable.greeting.fontType:   FONT_IS_XFT
+Dtlogin*greeting.renderTable.greeting.fontName:   sans-serif
+Dtlogin*greeting.renderTable.greeting.fontSize:   16
 XCOMM endif
 
 
@@ -330,7 +382,14 @@ Dtlogin*pt_BR.languageName   : %|nls-246-##|
 !!
 !!  CHOOSER
 !!
-dtchooser*chlistFont:		%|nls-7-#chlistlFont#|
+dtchooser*chooser_list*renderTable:                fixed
+dtchooser*chooser_list*renderTable.fixed.fontType: FONT_IS_XFT
+dtchooser*chooser_list*renderTable.fixed.fontName: monospace
+dtchooser*chooser_list*renderTable.fixed.fontSize: 10
+dtchooser*list_head*renderTable:                   fixed
+dtchooser*list_head*renderTable.fixed.fontType:    FONT_IS_XFT
+dtchooser*list_head*renderTable.fixed.fontName:    monospace
+dtchooser*list_head*renderTable.fixed.fontSize:    10
 dtchooser*visibleItemCount:	10
 
 !!****************************************************************************
