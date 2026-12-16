@@ -490,7 +490,8 @@ MakeLangMenu( void )
     state = _enumLangStart();
     if (state)
     {
-      while (_enumLangNext(state, &list[nlang].lang, &list[nlang].desc))
+      while (nlang < (int)(sizeof(list) / sizeof(list[0])) &&
+             _enumLangNext(state, &list[nlang].lang, &list[nlang].desc))
       {
         nlang++;
       }

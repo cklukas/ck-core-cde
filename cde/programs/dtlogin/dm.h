@@ -99,7 +99,7 @@
 #define DEF_PATH        "/usr/bin:"     /* same as PATH */
 #define DEF_SUPATH      "/usr/sbin:/usr/bin" /* same as ROOTPATH */
 
-#define LANGLISTSIZE    2048
+#define LANGLISTSIZE    8192
 #define LANGUAGESIZE    50
 #define DELIM           " \t"   /* delimiters in language list             */
 
@@ -921,6 +921,8 @@ extern unsigned char * ReadCatalog(
                         int  set_num,
                         int  msg_num,
                         char *def_str) ;
+extern void SetDefaultLanguage(
+			struct display *d) ;
 extern char ** setLang(
 		        struct display *d, 
 		        char **env , 

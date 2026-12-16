@@ -536,9 +536,9 @@ ManageSession( struct display *d )
 	if ( (d->language != nullptr) && (strlen(d->language) > 0) ) {
 	    defaultLanguage = strdup(d->language);
 	    if (defaultLanguage == nullptr)
-		defaultLanguage = "C";
+		defaultLanguage = "en_US.UTF-8";
 	} else {
-	    defaultLanguage = "C";
+	    defaultLanguage = "en_US.UTF-8";
 	}
     }
 

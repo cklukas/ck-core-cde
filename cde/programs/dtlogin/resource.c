@@ -665,14 +665,6 @@ LoadDisplayResources( struct display *d )
 	CleanUpName (d->name, dpyName, sizeof (dpyName));
 	CleanUpName (d->class ? d->class : d->name, dpyClass, sizeof (dpyClass));
 
-	if((lang = getenv("LANG")) != nullptr)
-	   for (i = NUM_DISPLAY_RESOURCES - 1; i >= 0; i--)  {
-		if(strcmp(DisplayResources[i].name,"language") == 0){
-		  DisplayResources[i].default_value = lang;
-		  break;
-		}
-	   }
-
 	lang = d->language;
 	d->language = nullptr;
 
@@ -685,17 +677,15 @@ LoadDisplayResources( struct display *d )
 			      (char **) (((char *) d) + DisplayResources[i].offset), DisplayResources[i].default_value);
 	}
 
-	if (!strlen(lang) && d->language && strlen(d->language))
+	if (lang != nullptr && !strlen(lang) && d->language && strlen(d->language))
 		*(strncpy(lang, d->language, LANGUAGESIZE) + LANGUAGESIZE) =
 			'\0';
 
 	free(d->language);
 	d->language = lang;
 
-#ifdef _AIX
-    if(d->language == nullptr || strlen(d->language) == 0)
-        SetDefaultLanguage(d);
-#endif /* _AIX */
+	if (d->language != nullptr && strlen(d->language) == 0)
+		SetDefaultLanguage(d);
 
 	d->resources = getFullFileName(d->resources, 2, d->language);
 	d->setup = getFullFileName(d->setup, 0, nullptr);

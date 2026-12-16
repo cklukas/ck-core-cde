@@ -79,7 +79,6 @@ nl_catd		nl_fd = (nl_catd)-1;	/* message catalog file descriptor */
 #endif
 
 #if !defined (ENABLE_DYNAMIC_LANGLIST)
-#define LANGLISTSIZE    2048
 char    languageList[LANGLISTSIZE];     /* global list of languages     */
 #endif /* ENABLE_DYNAMIC_LANGLIST */
 
@@ -518,6 +517,10 @@ ScanExpired( void )
     return scanTimedOut;
 }
 
+#ifndef DEF_NLS_DIR_TEST
+static void ScanSystemLocales( void );
+#endif
+
 void
 MakeLangList( void )
 {
@@ -540,6 +543,10 @@ MakeLangList( void )
     scanTimedOut = 0;
     scanDeadline = langListTimeout > 0 ? time (0) + langListTimeout : 0;
     ScanNLSDir(DEF_NLS_DIR);
+#ifndef DEF_NLS_DIR_TEST
+    if (!ScanExpired())
+        ScanSystemLocales();
+#endif
     if (scanTimedOut) {
         LogError(ReadCatalog(MC_LOG_SET,MC_LOG_NO_SCAN,MC_DEF_LOG_NO_SCAN),
                    DEF_NLS_DIR, langListTimeout);
@@ -722,71 +729,249 @@ ScanNLSDir(char *dirname)
 
 #endif
 
+#ifndef DEF_NLS_DIR_TEST
+static int
+NormalizeUtf8Locale(const char *src, char *dst, size_t dst_size)
+{
+    const char *dot;
+    const char *mod;
+    size_t base_len;
+    size_t mod_len;
+    char codeset[16];
+    size_t cs_len;
+    size_t k;
+
+    if (!src || !src[0] || !dst || dst_size == 0)
+        return 0;
+
+    dot = strchr(src, '.');
+    if (!dot)
+        return 0;
+
+    mod = strchr(dot + 1, '@');
+    cs_len = mod ? (size_t)(mod - (dot + 1)) : strlen(dot + 1);
+    if (cs_len == 0 || cs_len >= sizeof(codeset))
+        return 0;
+
+    for (k = 0; k < cs_len; k++) {
+        unsigned char c = (unsigned char)dot[1 + k];
+        codeset[k] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : (char)c;
+    }
+    codeset[cs_len] = '\0';
+
+    if (strcmp(codeset, "utf8") != 0 && strcmp(codeset, "utf-8") != 0)
+        return 0;
+
+    base_len = (size_t)(dot - src);
+    mod_len = mod ? strlen(mod) : 0;
+    if (base_len + 6 + mod_len + 1 > dst_size)
+        return 0;
+
+    memcpy(dst, src, base_len);
+    memcpy(dst + base_len, ".UTF-8", 6);
+    if (mod_len > 0)
+        memcpy(dst + base_len + 6, mod, mod_len);
+    dst[base_len + 6 + mod_len] = '\0';
+    return 1;
+}
+
+static void
+ScanSystemLocales(void)
+{
+    FILE *fp;
+    char line[128];
+    char norm[128];
+
+    fp = popen("locale -a 2>/dev/null", "r");
+    if (fp == nullptr)
+        return;
+
+    while (fgets(line, sizeof(line), fp) != nullptr && !ScanExpired()) {
+        size_t len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r' ||
+                           line[len - 1] == ' ' || line[len - 1] == '\t'))
+            line[--len] = '\0';
+        if (len == 0 || strcmp(line, "C") == 0 || strcmp(line, "POSIX") == 0)
+            continue;
+        if (NormalizeUtf8Locale(line, norm, sizeof(norm)))
+            AppendLanguage(norm);
+    }
+
+    pclose(fp);
+}
+#endif /* !DEF_NLS_DIR_TEST */
+
 #endif /* ENABLE_DYNAMIC_LANGLIST */
 
-#ifdef _AIX
-#define ENVFILE "/etc/environment"
+static void
+NormalizeLocaleCodeset(const char *src, char *dst, size_t dst_size)
+{
+    const char *dot;
+    const char *mod;
+    size_t base_len;
+    size_t mod_len;
+    char codeset[16];
+    size_t cs_len;
+    size_t k;
 
-/* Refer to the LANG environment variable, first.
- * Or, search a line which includes "LANG=XX_XX" in /etc/environment.
- * If succeeded, set the value to d->language.
+    if (!src || !dst || dst_size == 0)
+        return;
+
+    dot = strchr(src, '.');
+    if (dot != nullptr) {
+        mod = strchr(dot + 1, '@');
+        cs_len = mod ? (size_t)(mod - (dot + 1)) : strlen(dot + 1);
+        if (cs_len > 0 && cs_len < sizeof(codeset)) {
+            for (k = 0; k < cs_len; k++) {
+                unsigned char c = (unsigned char)dot[1 + k];
+                codeset[k] = (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : (char)c;
+            }
+            codeset[cs_len] = '\0';
+            if (strcmp(codeset, "utf8") == 0 || strcmp(codeset, "utf-8") == 0) {
+                base_len = (size_t)(dot - src);
+                mod_len = mod ? strlen(mod) : 0;
+                if (base_len + 6 + mod_len + 1 <= dst_size) {
+                    memcpy(dst, src, base_len);
+                    memcpy(dst + base_len, ".UTF-8", 6);
+                    if (mod_len > 0)
+                        memcpy(dst + base_len + 6, mod, mod_len);
+                    dst[base_len + 6 + mod_len] = '\0';
+                    return;
+                }
+            }
+        }
+    }
+
+    snprintf(dst, dst_size, "%s", src);
+}
+
+static int
+ReadLangFromFile(const char *path, char *out, size_t out_size)
+{
+    FILE *file;
+    char lineBuf[256];
+
+    file = fopen(path, "r");
+    if (file == nullptr)
+        return 0;
+
+    while (fgets(lineBuf, sizeof(lineBuf), file) != nullptr) {
+        char *p = lineBuf;
+        size_t len;
+
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*p == '\0' || *p == '#' || *p == '\n')
+            continue;
+        if (strncmp(p, "export", 6) == 0 && (p[6] == ' ' || p[6] == '\t')) {
+            p += 6;
+            while (*p == ' ' || *p == '\t')
+                p++;
+        }
+        if (strncmp(p, "LANG=", 5) != 0)
+            continue;
+        p += 5;
+        len = strlen(p);
+        while (len > 0 && (p[len - 1] == '\n' || p[len - 1] == '\r' ||
+                           p[len - 1] == ' ' || p[len - 1] == '\t'))
+            p[--len] = '\0';
+        if (len >= 2 && ((p[0] == '"' && p[len - 1] == '"') ||
+                         (p[0] == '\'' && p[len - 1] == '\''))) {
+            p++;
+            len -= 2;
+            p[len] = '\0';
+        }
+        if (len > 0 && strcmp(p, "C") != 0 && strcmp(p, "POSIX") != 0) {
+            snprintf(out, out_size, "%s", p);
+            fclose(file);
+            return 1;
+        }
+    }
+
+    fclose(file);
+    return 0;
+}
+
+/* Determine the default language for a display when Dtlogin*language is not set.
+ * Checks LANG, then system locale configuration files, and falls back to
+ * en_US.UTF-8 rather than legacy 7-bit "C".
  */
 void
 SetDefaultLanguage(struct display *d)
 {
-    FILE *file;
-    char lineBuf[160];
-    int n;
-    char *p;
-    char *lang = nullptr;
+    static const char *const localeFiles[] = {
+        "/etc/locale.conf",
+        "/etc/default/locale",
+        "/etc/environment",
+        nullptr
+    };
+    const char *envLang;
+    char rawLang[LANGUAGESIZE + 1];
+    char resolved[LANGUAGESIZE + 1];
+    int found = 0;
+    int idx;
 
-    if((lang = getenv( "LANG" )) == nullptr ) {
-	if((file = fopen(ENVFILE, "r")) != nullptr) {
-	    while(fgets(lineBuf, sizeof(lineBuf) - 1, file)) {
-		n = strlen(lineBuf);
-		if(n > 1 && lineBuf[0] != '#') {
-		    if(lineBuf[n - 1] == '\n')
-			lineBuf[n - 1] = '\0';
-		    if((p = strstr(lineBuf, "LANG=")) != nullptr) {
-			p += 5;
-			if(strlen(p) == 5 && p[2] == '_') {
-			    lang = p;
-			    break;
-			}
-		    }
-		}
-	    }
-	    fclose(file);
-	}
+    if (d == nullptr || d->language == nullptr)
+        return;
+
+    envLang = getenv("LANG");
+    if (envLang != nullptr && envLang[0] != '\0' &&
+        strcmp(envLang, "C") != 0 && strcmp(envLang, "POSIX") != 0) {
+        snprintf(rawLang, sizeof(rawLang), "%s", envLang);
+        found = 1;
     }
-    if(lang != nullptr && strlen(lang) > 0) {
-    /*
-     * If LANG is set for hft, we need to change it for X.
-     * Currently there are four hft LANG variables.
-     */
-        if(strcmp(lang, "En_JP") == 0)
-            snprintf(d->language, LANGUAGESIZE + 1, "Ja_JP");
-        else if(strcmp(lang, "en_JP") == 0)
-            snprintf(d->language, LANGUAGESIZE + 1, "ja_JP");
-        else if(strcmp(lang, "en_KR") == 0)
-            snprintf(d->language, LANGUAGESIZE + 1, "ko_KR");
-        else if(strcmp(lang, "en_TW") == 0)
-            snprintf(d->language, LANGUAGESIZE + 1, "zh_TW");
-        else
-            *(strncpy(d->language, lang, LANGUAGESIZE) + LANGUAGESIZE) = '\0';
+
+    for (idx = 0; !found && localeFiles[idx] != nullptr; idx++) {
+        if (ReadLangFromFile(localeFiles[idx], rawLang, sizeof(rawLang)))
+            found = 1;
     }
+
+    if (!found)
+        snprintf(rawLang, sizeof(rawLang), "en_US.UTF-8");
+
+    NormalizeLocaleCodeset(rawLang, resolved, sizeof(resolved));
+
+#ifdef _AIX
+    if (strcmp(resolved, "En_JP") == 0)
+        snprintf(d->language, LANGUAGESIZE + 1, "Ja_JP");
+    else if (strcmp(resolved, "en_JP") == 0)
+        snprintf(d->language, LANGUAGESIZE + 1, "ja_JP");
+    else if (strcmp(resolved, "en_KR") == 0)
+        snprintf(d->language, LANGUAGESIZE + 1, "ko_KR");
+    else if (strcmp(resolved, "en_TW") == 0)
+        snprintf(d->language, LANGUAGESIZE + 1, "zh_TW");
+    else
+        snprintf(d->language, LANGUAGESIZE + 1, "%s", resolved);
+#else
+    snprintf(d->language, LANGUAGESIZE + 1, "%s", resolved);
+#endif
 }
-#endif /* _AIX */
 
+static int
+LangListContains(const char *list, const char *target)
+{
+    char copy[LANGLISTSIZE];
+    char *tok;
+    char *saveptr = nullptr;
+
+    if (!list || !list[0] || !target || !target[0])
+        return 0;
+
+    snprintf(copy, sizeof(copy), "%s", list);
+    for (tok = strtok_r(copy, DELIM, &saveptr);
+         tok != nullptr;
+         tok = strtok_r(nullptr, DELIM, &saveptr)) {
+        if (strcmp(tok, target) == 0)
+            return 1;
+    }
+    return 0;
+}
 
 char **
 setLang( struct display *d, char **env , char *langptr)
 {
     char  langlist[LANGLISTSIZE];
-    int   s = 0;
-    char *element = nullptr;
-    int   set_def_lang = FALSE;
-
+    const char *fallback = "en_US.UTF-8";
 
     if (nullptr != langptr)
       Debug("setLang():  langlist = %s\n", langptr);
@@ -795,30 +980,29 @@ setLang( struct display *d, char **env , char *langptr)
 
     if (langptr)
       snprintf(langlist, sizeof(langlist), "%s", langptr);
-    else
-      snprintf(langlist, sizeof(langlist), "%s", getEnv(env, "LANGLIST"));
-
-    if (strlen(langlist) > 0) {
-        element = strtok(langlist, DELIM);
-        while(element) {
-            set_def_lang = FALSE;
-            if (strcmp(element,d->language) == 0){
-                env = setEnv(env, "LANG",  d->language);
-                break;
-            }
-            else
-              set_def_lang = TRUE;
-
-            s += strlen(element) +1;
-            element = strtok(langlist+s, DELIM);
-        }
-    } else
-      set_def_lang = TRUE;
-
-    if (set_def_lang) {
-        env = setEnv(env, "LANG", "C");
-        snprintf(d->language, LANGUAGESIZE + 1, "C");
+    else {
+      char *env_ll = getEnv(env, "LANGLIST");
+      snprintf(langlist, sizeof(langlist), "%s", env_ll ? env_ll : "");
     }
+
+    if (d != nullptr && d->language != nullptr && d->language[0] &&
+        LangListContains(langlist, d->language)) {
+        env = setEnv(env, "LANG", d->language);
+        return env;
+    }
+
+    if (langlist[0] != '\0') {
+        if (LangListContains(langlist, "en_US.UTF-8"))
+            fallback = "en_US.UTF-8";
+        else if (LangListContains(langlist, "C.UTF-8"))
+            fallback = "C.UTF-8";
+        else
+            fallback = "C";
+    }
+
+    env = setEnv(env, "LANG", (char *)fallback);
+    if (d != nullptr && d->language != nullptr)
+        snprintf(d->language, LANGUAGESIZE + 1, "%s", fallback);
     return env;
 }
 

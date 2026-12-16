@@ -310,6 +310,22 @@ Cancel returns to the login screen.
 stand-ins that abort on an invalid handle, in each state the greeter can be in
 at exit; the code from before the change fails all four scenarios.
 
+## Locale auto-discovery and UTF-8 defaults
+
+- `MakeLangList()` supplements the CDE NLS catalog scan with installed UTF-8
+  system locales discovered via `locale -a` (normalized to `.UTF-8`), raises
+  `LANGLISTSIZE` from 2048 to 8192, and bounds `MakeLangMenu()` to its 500-slot
+  language table.
+- When `Dtlogin*language` is unset, `SetDefaultLanguage()` now runs on all
+  platforms (not only AIX), probing `LANG` (when not `C`/`POSIX`),
+  `/etc/locale.conf`, `/etc/default/locale`, and `/etc/environment`,
+  normalizing `.utf8` to `.UTF-8`, and falling back to `en_US.UTF-8` (then
+  `C.UTF-8`, then `C` in `setLang()`, and `en_US.UTF-8` in `Xsession`) instead
+  of 7-bit `C`.
+- `tests/check-locale-discovery.py` exercises `MakeLangList()`,
+  `ScanSystemLocales()`, `SetDefaultLanguage()`, and `setLang()` under
+  ASan/UBSan.
+
 ## Wayland seat and FreeBSD `seatd` portability
 
 - On local Wayland seats (`Dtlogin*displayType: Wayland`), `wayland_seat.c`

@@ -13,7 +13,8 @@ EXTRA_DIST = tests/check-environment.py tests/check-session-path.py \
 	tests/check-xaccess-alias-cycle.py tests/check-xaccess-alias-cycle.c \
 	tests/check-wayland-dtlogin.py \
 	tests/check-wayland-greeter-noxwayland.py \
-	tests/check-desktop-env.py
+	tests/check-desktop-env.py \
+	tests/check-locale-discovery.py
 
 check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-environment.py
@@ -33,6 +34,7 @@ check-local:
 	CC="$(CC)" python3 $(srcdir)/tests/check-greeter-terminate.py
 	CC="$(CC)" python3 $(srcdir)/tests/check-xaccess-alias-cycle.py
 	python3 $(srcdir)/tests/check-desktop-env.py
+	CC="$(CC)" python3 $(srcdir)/tests/check-locale-discovery.py
 if BUILD_DTWM_WAYLAND
 	CC="$(CC)" python3 $(srcdir)/tests/check-wayland-dtlogin.py --compositor ../dtwm/dtwm-wayland
 	python3 $(srcdir)/tests/check-wayland-greeter-noxwayland.py --compositor ../dtwm/dtwm-wayland

@@ -1,3 +1,22 @@
+2026-12-16
+- dtlogin (`cde/programs/dtlogin/dm.h`, `cde/programs/dtlogin/resource.c`,
+  `cde/programs/dtlogin/session.c`, `cde/programs/dtlogin/util.c`,
+  `cde/programs/dtlogin/vglang.c`, `cde/programs/dtlogin/config/Xsession.src`,
+  `cde/programs/dtlogin/Makefile.am`,
+  `cde/programs/dtlogin/tests/check-locale-discovery.py`,
+  `docs/improvements/login-manager.md`):
+  - Auto-discover installed UTF-8 system locales via `locale -a` (normalized to
+    `.UTF-8` with `LANGLISTSIZE` raised to 8192 and `MakeLangMenu()` bounded to
+    its 500-entry array) alongside CDE's NLS directory scan.
+  - Enable `SetDefaultLanguage()` across all platforms to resolve the display's
+    default language from `LANG` (ignoring `C`/`POSIX`), `/etc/locale.conf`,
+    `/etc/default/locale`, and `/etc/environment`, normalizing `.utf8` to
+    `.UTF-8` and defaulting to `en_US.UTF-8` instead of 7-bit `C` across
+    `dtlogin` (`setLang()`, `ManageSession()`) and `Xsession`.
+  - Add `cde/programs/dtlogin/tests/check-locale-discovery.py` covering locale
+    discovery, default language probing, and `setLang()` UTF-8 fallbacks under
+    ASan/UBSan.
+
 2026-12-15
 - dtwm-wayland (cde_bevel.c, dtwm_wayland.h, dtwm_wayland_main.c):
   - Align outer frame resize-corner separation grooves with classic X11 `dtwm`
