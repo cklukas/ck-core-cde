@@ -821,6 +821,9 @@ Dtload.t.bm                     video.m.pm \
 Dtload.t_m.bm                   video.t.pm \
 Dtload.t.pm                     virtualbox.l.pm \
 Dtlogo.pm                       virtualbox.m.pm \
+Dtlogo3.png                     Dtlogo3.pm \
+Dtlogo3.16.pm                   Dtlogo3.gray.pm \
+Dtlogo3.bm                      \
 DtMa.bm                         virtualbox.t.pm \
 Dtmagtp.m.bm                    vlc.l.pm \
 Dtmagtp.m_m.bm                  vlc.m.pm \

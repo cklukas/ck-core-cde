@@ -794,8 +794,6 @@ MenuItemCB( Widget w, XtPointer client_data, XtPointer call_data )
 {
 	int i;
     	char     *logoFile;
-    	char     *logoName;
-	char 	*temp_p;
 	char 	temp[MAXPATHLEN];
 
 #ifdef VG_TRACE
@@ -841,26 +839,7 @@ MenuItemCB( Widget w, XtPointer client_data, XtPointer call_data )
         XtSetArg(argt[i], XmNuserData,          &logoFile          ); i++;
         XtGetValues(w, argt, i);
 
-        /* 
-	 * remove trailing spaces 
-	 */
-	if(strchr(logoFile,' '))
-            temp_p = strtok(logoFile," ");	
-	else
-	    temp_p = logoFile;
- 
-        logoName = _DtGetIconFileName(DefaultScreenOfDisplay(dpyinfo.dpy),
-                          temp_p, nullptr, nullptr, 0);
- 
-        if (logoName == nullptr) {
-           LogError( 
-	     ReadCatalog(MC_LOG_SET,MC_LOG_NO_LOGOBIT,MC_DEF_LOG_NO_LOGOBIT),
-                             logoFile);
-           logoFile = nullptr;
-        }
-        i = 0;
-        XtSetArg(argt[i], XmNimageName, logoName); i++;
-        XtSetValues(logo_pixmap, argt, i);
+        SetLogoImage(logoFile);
 
 	/*
 	 *  Clear Dt toggles...
@@ -1729,8 +1708,6 @@ SetDtLabelAndIcon(void)
   static XmString	blanks = nullptr;
   int			i;
   char           	*logoFile;
-  char           	*logoName;
-  char 			*temp_p;
    
 #ifdef VG_TRACE
   vg_TRACE_EXECUTION("main:  entered SetDtLabelAndIcon ...");
@@ -1802,28 +1779,7 @@ SetDtLabelAndIcon(void)
   XtSetArg(argt[i], XmNlabelString, xmstr); i++;
   XtSetValues(dt_label, argt, i); 
 
-  /* 
-   * remove trailing spaces 
-   */
-  if(strchr(logoFile,' '))
-     temp_p = strtok(logoFile," ");
-  else
-     temp_p = logoFile;
- 
-  logoName = _DtGetIconFileName(
-			DefaultScreenOfDisplay(dpyinfo.dpy),
-                        temp_p, nullptr, nullptr, 0);
- 
-  if (logoName == nullptr) {
-        LogError(
-	ReadCatalog(MC_LOG_SET,MC_LOG_NO_LOGOBIT,MC_DEF_LOG_NO_LOGOBIT),
-                             logoFile);
-        logoFile = nullptr;
-  }
-
-  i = 0;
-  XtSetArg(argt[i], XmNimageName, logoName); i++;
-  XtSetValues(logo_pixmap, argt, i);
+  SetLogoImage(logoFile);
 }
 
 /***************************************************************************

@@ -310,6 +310,30 @@ Cancel returns to the login screen.
 stand-ins that abort on an invalid handle, in each state the greeter can be in
 at exit; the code from before the change fails all four scenarios.
 
+## High-DPI PNG login logo and color-depth fallbacks
+
+- `dtgreet` and `dtchooser` now default `Dtlogin*logo*bitmapFile` to `Dtlogo3`
+  while keeping the classic `Dtlogo.pm` installed alongside it for sites that
+  explicitly configure `Dtlogin*logo*bitmapFile: Dtlogo`.
+- `cde/programs/icons/` installs `Dtlogo3.png` (956×956 24-bit TrueColor PNG,
+  4× the classic 239×239 login logo) together with 239×239 reduced-color
+  variants for constrained displays: `Dtlogo3.pm` (128-color XPM for 8-bit
+  `PseudoColor` / `StaticColor`), `Dtlogo3.16.pm` (16-color XPM for 4-bit or
+  tight colormaps), `Dtlogo3.gray.pm` (16-level grayscale XPM for `GrayScale`
+  / `StaticGray`), and `Dtlogo3.bm` (1-bit monochrome XBM).
+- `dtlogin`'s default `pmSearchPath` (`DEF_PM_PATH`) includes `%B%M.png` ahead
+  of `.pm`, and `vglogo.c` (`SetLogoImage()`) classifies the active X11 visual
+  class, depth, and colormap cell count so 16/24/32-bit `TrueColor` /
+  `DirectColor` displays decode `Dtlogo3.png` through CK Core Motif's PNG
+  loader and smoothly area-downsample it to the display's exact DPI target
+  (239×239 at 96 DPI, 478×478 at 192 DPI, 717×717 at 288 DPI, 956×956 at
+  384 DPI), while lower-color or monochrome visuals automatically step down
+  through the XPM/XBM variants without colormap exhaustion.
+- `tests/check-logo.py` verifies the installed asset formats, legacy `Dtlogo.pm`
+  preservation, visual-tier classification, fallback ordering, legacy
+  `pmSearchPath` probing, HiDPI target sizing, and 16/32-bit TrueColor
+  area-box downsampling under ASan/UBSan.
+
 ## Locale auto-discovery and UTF-8 defaults
 
 - `MakeLangList()` supplements the CDE NLS catalog scan with installed UTF-8

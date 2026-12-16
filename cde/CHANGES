@@ -1,4 +1,29 @@
 2026-12-16
+- dtlogin, icons (`cde/programs/icons/Dtlogo3.{png,pm,16.pm,gray.pm,bm}`,
+  `cde/programs/icons/Makefile.am`, `cde/programs/dtlogin/Makefile.am`,
+  `cde/programs/dtlogin/vg.h`, `cde/programs/dtlogin/vglogo.c`,
+  `cde/programs/dtlogin/vgcallback.c`,
+  `cde/programs/dtlogin/tests/check-logo.py`,
+  `cde/programs/dtlogin/tests/check-wayland-dtlogin.py`,
+  `docs/improvements/login-manager.md`):
+  - Add the high-resolution CDE 3 Orbital Sunrise login artwork alongside the
+    preserved classic `Dtlogo.pm`: `Dtlogo3.png` (956×956 24-bit TrueColor PNG,
+    4× of the classic 239×239 login badge) plus 239×239 reduced-color fallback
+    variants `Dtlogo3.pm` (128-color XPM for 8-bit/PseudoColor displays),
+    `Dtlogo3.16.pm` (16-color XPM for 4-bit/tight colormaps),
+    `Dtlogo3.gray.pm` (16-level grayscale XPM for `GrayScale`/`StaticGray`),
+    and `Dtlogo3.bm` (1-bit monochrome XBM).
+  - Switch `dtgreet`/`dtchooser`'s default `bitmapFile` resource to `Dtlogo3`,
+    extend `DEF_PM_PATH` with `%B%M.png`, and add display-visual/depth
+    classification, sibling search-path fallback, and TrueColor 2D area-box
+    downscaling in `vglogo.c` (`SetLogoImage()`) so HiDPI displays render crisp
+    native pixels (e.g., 478×478 at 192 DPI / 2×, 239×239 at 96 DPI / 1×) while
+    lower-depth visuals automatically select compatible XPM/XBM variants and
+    `Dtlogin*logo*bitmapFile: Dtlogo` continues to display the classic logo.
+  - Add `cde/programs/dtlogin/tests/check-logo.py` validating all `Dtlogo3`
+    assets, legacy `Dtlogo.pm` preservation, visual-tier classification,
+    fallback ordering, legacy search-path probing, HiDPI target sizing, and
+    TrueColor 16/32-bit area downsampling under ASan/UBSan.
 - dtlogin (`cde/programs/dtlogin/dm.h`, `cde/programs/dtlogin/resource.c`,
   `cde/programs/dtlogin/session.c`, `cde/programs/dtlogin/util.c`,
   `cde/programs/dtlogin/vglang.c`, `cde/programs/dtlogin/config/Xsession.src`,

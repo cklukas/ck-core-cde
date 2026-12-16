@@ -650,7 +650,7 @@ exit 0
         icon_cfg = ""
         if stage_icons.is_dir():
             icon_cfg = (
-                f"Dtlogin*pmSearchPath: {stage_icons}/%L/%B%M.pm:{stage_icons}/C/%B%M.pm:{stage_icons}/C/%B\n"
+                f"Dtlogin*pmSearchPath: {stage_icons}/%L/%B%M.png:{stage_icons}/%L/%B%M.pm:{stage_icons}/C/%B%M.png:{stage_icons}/C/%B%M.pm:{stage_icons}/C/%B\n"
                 f"Dtlogin*bmSearchPath: {stage_icons}/%L/%B%M.bm:{stage_icons}/C/%B%M.bm:{stage_icons}/C/%B\n"
             )
 

@@ -392,6 +392,7 @@ extern void LogError( unsigned char *fmt, ... );
 extern void MakeDialog( DialogType dtype) ;
 extern void MakeLangMenu( void ) ;
 extern void MakeLogo( void ) ;
+extern void SetLogoImage( const char *logoFile ) ;
 extern void MakeOptionsMenu( void ) ;
 extern void MenuItemCB( Widget w, XtPointer client_data, XtPointer call_data) ;
 extern void OpenCatalog(void);
