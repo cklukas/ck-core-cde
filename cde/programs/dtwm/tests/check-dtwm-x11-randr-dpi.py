@@ -240,7 +240,7 @@ static int test_live_dpi_cycle(Display *dpy) {
         if (get_client_frame_info(dpy, client, &f, &t)) {
             last_f = f;
             last_t = t;
-            if (t >= (top_96 * 3) / 2) {
+            if (t > 0 && f != frame_96 && t >= (top_96 * 3) / 2) {
                 frame_192 = f;
                 top_192 = t;
                 break;
@@ -256,8 +256,15 @@ static int test_live_dpi_cycle(Display *dpy) {
         return 31;
     }
     int icon_w_192 = 0, icon_h_192 = 0;
-    if (!get_icon_max_size(dpy, &icon_w_192, &icon_h_192) ||
-        icon_w_192 < (icon_w_96 * 3) / 2 || icon_h_192 < (icon_h_96 * 3) / 2) {
+    for (int i = 0; i < 40; ++i) {
+        if (get_icon_max_size(dpy, &icon_w_192, &icon_h_192) &&
+            icon_w_192 >= (icon_w_96 * 3) / 2 &&
+            icon_h_192 >= (icon_h_96 * 3) / 2) {
+            break;
+        }
+        usleep(50000);
+    }
+    if (icon_w_192 < (icon_w_96 * 3) / 2 || icon_h_192 < (icon_h_96 * 3) / 2) {
         fprintf(stderr, "dtwm did not rescale WM_ICON_SIZE at 192 DPI "
                 "(96dpi=%dx%d, 192dpi=%dx%d)\n",
                 icon_w_96, icon_h_96, icon_w_192, icon_h_192);
@@ -309,7 +316,7 @@ static int test_live_dpi_cycle(Display *dpy) {
         if (get_client_frame_info(dpy, client, &f, &t)) {
             last_bf = f;
             last_bt = t;
-            if (t <= top_96 + 2) {
+            if (t > 0 && f != frame_192 && t <= top_96 + 2) {
                 frame_back = f;
                 top_back = t;
                 break;
@@ -317,7 +324,7 @@ static int test_live_dpi_cycle(Display *dpy) {
         }
         usleep(50000);
     }
-    if (frame_back == None || top_back > top_96 + 2) {
+    if (frame_back == None || top_back <= 0 || top_back > top_96 + 2) {
         fprintf(stderr, "dtwm did not fall back to 96 DPI after deleting DPI property "
                 "(frame_192=0x%lx top_96=%d, last_bf=0x%lx last_bt=%d)\n",
                 (unsigned long)frame_192, top_96,
@@ -325,8 +332,16 @@ static int test_live_dpi_cycle(Display *dpy) {
         return 33;
     }
     int icon_w_back = 0, icon_h_back = 0;
-    if (!get_icon_max_size(dpy, &icon_w_back, &icon_h_back) ||
-        icon_w_back > icon_w_96 + 2 || icon_h_back > icon_h_96 + 2) {
+    for (int i = 0; i < 40; ++i) {
+        if (get_icon_max_size(dpy, &icon_w_back, &icon_h_back) &&
+            icon_w_back > 0 && icon_w_back <= icon_w_96 + 2 &&
+            icon_h_back > 0 && icon_h_back <= icon_h_96 + 2) {
+            break;
+        }
+        usleep(50000);
+    }
+    if (icon_w_back <= 0 || icon_w_back > icon_w_96 + 2 ||
+        icon_h_back <= 0 || icon_h_back > icon_h_96 + 2) {
         fprintf(stderr, "dtwm did not restore WM_ICON_SIZE after deleting DPI property "
                 "(96dpi=%dx%d, back=%dx%d)\n",
                 icon_w_96, icon_h_96, icon_w_back, icon_h_back);

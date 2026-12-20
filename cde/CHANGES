@@ -1,4 +1,11 @@
 2026-12-20
+- `cde/programs/dtwm/tests/check-dtwm-x11-randr-dpi.py`:
+  - Fix a polling race during `dtwm` in-place RandR DPI restarts where transient
+    reparent frames with `top == 0` or stale pre-restart frame IDs could match
+    `t <= top_96 + 2` prematurely before `dtwm` finished placing the frame and
+    updating `WM_ICON_SIZE`: require `t > 0` and a new frame ID
+    (`f != frame_96` / `f != frame_192`) and poll `WM_ICON_SIZE` briefly after
+    each transition.
 - `.ckgit/motif-revision`, `.ckgit/ci.yml`:
   - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
     and the rpi4 sister pin in `.ckgit/ci.yml` from `88b0bfd651f5` to
