@@ -1,3 +1,14 @@
+2026-12-20
+- `.ckgit/motif-revision`, `.ckgit/ci.yml`:
+  - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
+    (from `8e61de0ad725`) and the rpi4 sister pin in `.ckgit/ci.yml` (from
+    `1a17a24b5ded`) to `53d2835a81372446ff885ffd04677ca1d21db0e8`, adopting the
+    published ABI 9 fixes (Fontconfig fallback, `XmOutline`/`XmTree` UAF,
+    core-font `XmScale` FontSet crash, `Appearance` `XrmCombineDatabase` UAF,
+    `XmScrolledWindow` XI2 `BadWindow` race, `XmDialogShell` accessibility
+    titles/events, `x86_64` signed-`char` hardening, `DragC` `FinishAction`
+    UAF, and installed `XmMessageBox` SVG dialog icon precedence).
+
 2026-12-16
 - dtlogin, dtgreet, dtchooser (`cde/programs/dtlogin/config/Xresources.src`,
   `cde/programs/dtlogin/config/Dtlogin.src`, `cde/programs/dtlogin/vg.h`,
