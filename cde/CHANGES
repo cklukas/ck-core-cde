@@ -1,6 +1,16 @@
 2026-12-20
 - `.ckgit/motif-revision`, `.ckgit/ci.yml`:
   - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
+    and the rpi4 sister pin in `.ckgit/ci.yml` from `88b0bfd651f5` to
+    `77927f657500914b3ec0517d2c1817bb8e4cd628`, adopting the additive ABI 9
+    widgets, lazy/virtualized data-model providers, and modern layout managers
+    (`XmLabeledScale`, `XmHeaderBar`, lazy `XmTreeView` and virtualized
+    `XmDataGrid` providers, `XmStackLayout`, `XmFlexLayout` / `XmCreateFlowLayout`,
+    `XmGridLayout`, `XmOverlayLayout`, `XmSplitLayout`, and `XmDockLayout`)
+    together with their geometry, focus, drag, overflow, and accessibility
+    edge-case fixes.
+- `.ckgit/motif-revision`, `.ckgit/ci.yml`:
+  - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
     and the rpi4 sister pin in `.ckgit/ci.yml` to
     `88b0bfd651f56c2a34a6eaf810e5d1653b3aee5e`, adopting the `XmMessageBox`
     `XBMLANGPATH`/`XMICONSEARCHPATH` icon override precedence fix, `DragC`
