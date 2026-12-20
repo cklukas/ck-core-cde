@@ -1,6 +1,13 @@
 2026-12-20
 - `.ckgit/motif-revision`, `.ckgit/ci.yml`:
   - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
+    and the rpi4 sister pin in `.ckgit/ci.yml` to
+    `88b0bfd651f56c2a34a6eaf810e5d1653b3aee5e`, adopting the `XmMessageBox`
+    `XBMLANGPATH`/`XMICONSEARCHPATH` icon override precedence fix, `DragC`
+    `FinishAction` re-entrancy / `XmDragCancel` crash fixes, and `-DNO_MULTIBYTE`
+    `TextF.c` hardening fix.
+- `.ckgit/motif-revision`, `.ckgit/ci.yml`:
+  - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
     (from `8e61de0ad725`) and the rpi4 sister pin in `.ckgit/ci.yml` (from
     `1a17a24b5ded`) to `53d2835a81372446ff885ffd04677ca1d21db0e8`, adopting the
     published ABI 9 fixes (Fontconfig fallback, `XmOutline`/`XmTree` UAF,
