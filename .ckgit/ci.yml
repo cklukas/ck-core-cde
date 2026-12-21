@@ -7,7 +7,7 @@ sisters:
     # ckdocs v0.11.0
     ref: fbe21b49d6c5d5afebffa3d3de745351e07c6b5e
   - name: ck-core-motif
-    ref: fdcd7ce64f6742889bd7e89f11d378cea25a7825
+    ref: 2ac2143bdeb2e71930f6832f9a75ffc9d1a8552b
   - name: ck-core-fs-lib
     ref: edd7db6a2bcbf3ea15cfc0d32be31ddc837321e8
 jobs:

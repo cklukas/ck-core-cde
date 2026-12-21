@@ -1,3 +1,12 @@
+2026-12-21
+- `.ckgit/motif-revision`, `.ckgit/ci.yml`:
+  - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
+    and the rpi4 sister pin in `.ckgit/ci.yml` from `fdcd7ce64f67` to
+    `2ac2143bdeb2e71930f6832f9a75ffc9d1a8552b`, adopting the WP-14 optional
+    UI-thread completion marshalling API (`<Xm/Completion.h>`, 19 exported
+    ABI 9 symbols, plus the concurrent `XmCompletionChannelUnref()` mutex
+    race fix) and `XmHeaderBar` `SetValuesAlmost` dynamic layout preservation.
+
 2026-12-20
 - `.ckgit/motif-revision`, `.ckgit/ci.yml`:
   - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
