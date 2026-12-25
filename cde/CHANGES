@@ -1,3 +1,16 @@
+2026-12-25
+- `.ckgit/motif-revision`, `.ckgit/ci.yml`:
+  - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
+    and the rpi4 sister pin in `.ckgit/ci.yml` from `2ac2143bdeb2` to
+    `de1cc0fbeab9474384b61e081155cbd3ec468557`, adopting the formal 2.4.0
+    release metadata, UIL `OBJECTS =` unsigned class-ID / Bison mid-rule stack
+    initialization / non-debug internal-error diagnostic and callable `Uil()`
+    unwind signal-handler restoration hardening, zero-initialized Mrm `.uid`
+    record and context buffers, C pkg-config metadata (`ckmotif-9`,
+    `ckmotif-mrm-9`, `ckmotif-uil-9`), C++17 WP-14 `<Xm/Completion.h>` RAII
+    wrappers, WP-50/WP-05 libFuzzer harnesses, and `XmeFormatUriList()`
+    unsigned-underflow / `#`-comment boundary hardening.
+
 2026-12-21
 - `.ckgit/motif-revision`, `.ckgit/ci.yml`:
   - Advance the pinned CK Core Motif ABI 9 revision in `.ckgit/motif-revision`
